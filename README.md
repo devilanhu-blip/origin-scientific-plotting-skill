@@ -1,20 +1,22 @@
 # Origin scientific plotting skill
 
-[简体中文](README.zh-CN.md) · **v0.5.0-alpha.1** · [Download](https://github.com/devilanhu-blip/origin-scientific-plotting-skill/releases/tag/v0.5.0-alpha.1) · [MIT](LICENSE) · [Validation](docs/validation.md)
+[简体中文](README.zh-CN.md) · **v0.6.0-alpha.1** · [Download](https://github.com/devilanhu-blip/origin-scientific-plotting-skill/releases/tag/v0.6.0-alpha.1) · [MIT](LICENSE) · [Validation](docs/validation.md)
 
-Draw a single Y series with supplied symmetric half-widths, optionally split into two or three phases. Inspect the original rows and both endpoints before creating the editable Origin project. [Walkthrough](docs/half-width.md) · [Simulated heating and cooling data](examples/SIMULATED_half_width.csv).
+Choose a [worksheet area](docs/workbooks.md), compare three live previews and [edit one series](docs/appearance.md). Save reusable style versions locally. A [tested 85 mm PDF profile](docs/pdf-width.md) keeps the original Origin export and measures the scaled vector page.
 
-Open a local CSV, check the axes and compare three styles in a browser. With the optional Windows connector, Studio creates an editable Origin project, exports PNG and PDF, then reopens a copy to test a cell edit and an axis-title edit. All examples are simulated.
+Open a local CSV or select an XLSX area, check the axes and compare three styles in a browser. With the optional Windows connector, Studio creates an editable Origin project, exports PNG and PDF, then reopens a copy to test a cell edit and an axis-title edit. All examples are simulated.
 
 | Goal | Entry point | Output |
 | --- | --- | --- |
 | Explore one X column and one to three Y columns | Studio, Python 3.12 standard library | Local preview, source rows and a saved plan |
 | Compare [ordered phases](docs/ordered.md) or [fit a calibration](docs/calibration.md) | Studio, optionally with `--native` | Phase boundaries or retained standards and residuals |
+| [Revise one series](docs/appearance.md) and reuse a version | Studio → 系列细调 / 实验室预设 | A local versioned appearance without research data |
+| [Request an 85 mm PDF](docs/pdf-width.md) | Studio with `--native` and [pypdf](requirements-layout.txt) | Original vector page, scaled PDF and measured size |
 | Edit a graph in Origin | Studio with `--native` on the [tested Windows build](docs/dependencies.md) | Editable OPJU and a choice of PNG, PDF or both |
 | [Inspect a response with absolute Y half-widths](docs/half-width.md) | Studio, optionally with `--native` | Original-row endpoints and paired Y errors |
 | Preview two ordered series with symmetric Y errors | [Original offline CLI](docs/offline.md) with Pillow | A static PNG, pointwise half-widths and reusable style revisions |
 
-## Try it in under a minute
+## Try the local picker
 
 Extract the release ZIP to a writable folder. From the folder containing `launch.py`, run this with Python 3.12.
 
@@ -22,7 +24,7 @@ Extract the release ZIP to a writable folder. From the folder containing `launch
 python -I -B -X utf8 launch.py --demo
 ```
 
-Use the Chinese-language picker to compare **清晰** (clean), **单色** (monochrome) and **汇报** (presentation). Select **保存计划** to save the plan without starting Origin. Run without `--demo` to choose your CSV. Keep this window open while you work. If the browser does not open, visit the loopback URL printed in the terminal.
+Use the Chinese-language picker to compare **清晰** (clean), **单色** (monochrome) and **汇报** (presentation). Select **保存计划** to save the plan without starting Origin. Run without `--demo` to choose a CSV or XLSX file or try the built-in workbook. Keep this window open while you work. If the browser does not open, visit the loopback URL printed in the terminal.
 
 ## Make a native figure
 
@@ -40,6 +42,8 @@ Choose `经过时间 [s]` and `相对压力 [kPa]`, check the units, then select
 ![Origin export of the simulated pressure example, including two measurements at three seconds](docs/gallery/SIMULATED-native-scatter.png)
 
 *Native Origin export from a 12-row [simulated pressure table](examples/SIMULATED_independent_observations.csv). The two readings at three seconds remain distinct. No fit, interpolation or error bars.*
+
+For the optional single-column layout, also install the pinned dependency in [requirements-layout.txt](requirements-layout.txt) into the same environment. Select **图件格式 → PDF 页宽 → 85 mm**. [Measured example](docs/pdf-width.md)
 
 ## Agent use
 

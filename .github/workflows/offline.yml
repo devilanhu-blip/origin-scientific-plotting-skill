@@ -22,14 +22,14 @@ jobs:
       - name: Assemble and verify the proposed release ZIP
         shell: pwsh
         run: python -I -B -X utf8 tools/package_snapshot.py (Join-Path $env:RUNNER_TEMP 'reviewed-archive')
-      - name: Install the locked wheel in an isolated environment
+      - name: Install locked preview and PDF test dependencies in an isolated environment
         shell: pwsh
         run: |
           $venv = Join-Path $env:RUNNER_TEMP 'alpha-venv'
           python -m venv $venv
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $py = Join-Path $venv 'Scripts/python.exe'
-          & $py -I -m pip --isolated install --only-binary=:all: --require-hashes -r requirements.txt
+          & $py -I -m pip --isolated install --only-binary=:all: --require-hashes -r requirements.txt -r requirements-layout.txt
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           "ALPHA_PY=$py" >> $env:GITHUB_ENV
       - name: Fetch the verified CI fonts

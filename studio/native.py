@@ -1,8 +1,9 @@
 """Origin Studio | one accepted plan, one isolated worker, one new project."""
 from __future__ import annotations
 import csv, json, shutil, math
+from contextlib import contextmanager
 
-from . import native_fit, native_errors
+from . import native_fit, native_errors, page_layout
 from .artifacts import generated_names
 from .selection import file_hash, persist, require, revalidate
 
@@ -62,8 +63,29 @@ def table_vectors(data):
     return [list(column) for column in zip(*(vectors(row) for row in data["rows"]), strict=True)]
 
 
+@contextmanager
+def checked_source(data, out):
+    if data.get("format") == "xlsx":
+        from .xlsx_loader import inspect_xlsx, sheet_reader
+        book = out / "input_snapshot.xlsx"
+        require(file_hash(book) == data["sha256"], "Workbook snapshot changed")
+        snap = inspect_xlsx(book, data["sheet"], data["cell_range"])
+        fields = ("sha256", "headers", "sheet", "cell_range", "header_row", "column_letters", "range_sha256")
+        require(all(snap.source[key] == data[key] for key in fields), "Worksheet selection changed")
+        for axis in input_axes(data):
+            letter = data["column_letters"][axis["column"]-1]
+            require(axis["excel_column"] == letter and axis["header_cell"] == letter+str(data["header_row"]),
+                    "Wrong workbook column mapping")
+        yield snap.source["headers"], sheet_reader(snap)
+    else:
+        with (out / "input_snapshot.csv").open(encoding="utf-8-sig", newline="") as f:
+            reader = csv.reader(f, strict=True)
+            yield next(reader), reader
+
+
 def validate_xy(plan, out):
     """Independently map every planned series to the same physical source row."""
+    page_layout.check_request(plan["delivery"])
     data = plan["data_analysis"]
     axes = input_axes(data)
     count = len(y_columns(data))
@@ -114,13 +136,17 @@ def validate_xy(plan, out):
         task.update(mode="standards", fit={"model":"linear", **data["calibration"]})
     if "error" in data:
         task.update(error=data["error"], error_bindings=data["error_bindings"])
+    if plan["delivery"]["page"] == "85mm":
+        task["layout"] = plan["delivery"]["layout"]
+    if data.get("format") == "xlsx":
+        task.update(sheet=data["sheet"], cell_range=data["cell_range"], range_sha256=data["range_sha256"])
+        for column, axis in zip(columns, axes, strict=True):
+            column["header_cell"] = axis["header_cell"]
     persist(out / "task.json", task)
-    with (out / "input_snapshot.csv").open(encoding="utf-8-sig", newline="") as f, (
+    with checked_source(data, out) as (headers, reader), (
         out / "rows.csv"
     ).open(encoding="utf-8-sig", newline="") as table:
-        reader = csv.reader(f, strict=True)
         saved = csv.reader(table, strict=True)
-        headers = next(reader)
         require(next(saved) == ["source_row", *names], "Parsed table columns changed")
         indices = [headers.index(a["header"]) for a in axes]
         require(
@@ -146,6 +172,9 @@ def validate_xy(plan, out):
             else:
                 line = reader.line_num + 1
                 cells = next(reader)
+            if data.get("format") == "xlsx":
+                require(row["cell_refs"] == [letter + str(line) for letter in data["column_letters"]],
+                        f"Wrong source cell at row {line}")
             actual = [cells[i] for i in indices]
             require(
                 line == row["source_row"]
@@ -155,7 +184,7 @@ def validate_xy(plan, out):
                     math.isfinite(v) and float(cell) == v
                     for cell, v in zip(actual, vectors(row), strict=True)
                 ),
-                f"Source and canonical table differ at CSV row {line}",
+                f"Source and canonical table differ at source row {line}",
             )
         require(next(reader, None) is None and next(saved, None) is None, "Extra observations in input")
     persist(out / "validation.json", dict(passed=True, rows=len(data["rows"]), columns=names))
@@ -237,6 +266,7 @@ def build(s, plan):
     x, y = d["x"], d["y"]
     rows = d["rows"]
     s.calibration = "calibration" in d
+    s.column_width = plan["delivery"]["page"] == "85mm"
     legend = display_legend(plan)
     s.half_width = "error" in d
     axes = input_axes(d)
@@ -248,7 +278,9 @@ def build(s, plan):
             index, s.expected[index], lname=text, units=axis["unit"],
             axis="" if s.half_width else ("Y" if index else "X")
         )
-    sheet.from_list(len(axes), [r["source_row"] for r in rows], lname="CSV source row", axis="N")
+    workbook = d.get("format") == "xlsx"
+    origin_label = "Excel row" if workbook else "CSV source row"
+    sheet.from_list(len(axes), [r["source_row"] for r in rows], lname=origin_label, axis="N")
     if s.half_width:
         native_errors.designate(op, sheet)
     s.protected = True
@@ -264,6 +296,12 @@ def build(s, plan):
         "Style": plan["appearance"]["preset"],
         "Method": plan["chart_semantics"]["kind"]+" / source order / no fit",
     }
+    if s.column_width:
+        info["PDF format"] = "85 mm page / vector scaling of original Origin PDF"
+    if workbook:
+        info.update({"Worksheet": d["sheet"], "Cells": d["cell_range"], "Range SHA-256": d["range_sha256"],
+                     "X column": "Excel " + x["header_cell"],
+                     "Y columns": "Excel " + ", ".join(c["header_cell"] for c in y_columns(d))})
     if s.calibration:
         fit = d["calibration"]
         info["Method"] = "Origin FitLinear / unweighted / free intercept"
@@ -271,9 +309,11 @@ def build(s, plan):
         info["Residual"] = "Observed Y minus fitted Y"
     else:
         for i, item in enumerate(legend, 1):
-            info[f"Series {i}"] = f"CSV {item['column']} / {item['label']}"
+            origin = "Excel " + d["column_letters"][item["column"]-1] if workbook else f"CSV {item['column']}"
+            info[f"Series {i}"] = f"{origin} / {item['label']}"
     if s.half_width:
-        info["Y error column"] = "CSV " + str(d["error"]["column"])
+        info["Y error column"] = ("Excel " + d["error"]["header_cell"] if workbook else
+                                  "CSV " + str(d["error"]["column"]))
         info["Y error semantics"] = "Symmetric absolute half-width / not a fitting weight"
         info["Y error source"] = d["error"]["source"]
         info["Y error definition"] = d["error"]["definition"]
@@ -316,12 +356,19 @@ def style_graph(s, plan, graph):
             label.remove()
     font = op.lt_float("font(微软雅黑)")
     require(font > 1, "需要本地中文字体")
+    # The exported native page is larger than the requested PDF width. Enlarge labels first.
+    if s.column_width:
+        left, top, width, height = 20, 16, (51 if multi else 73), 62
+        tick_pt, axis_pt, title_pt, legend_pt = 24, 25, 28, 24
+    else:
+        left, top, width, height = 17, 14, (56 if multi else 76), 69
+        tick_pt, axis_pt, title_pt, legend_pt = 13, 14, 16, 11
     require(
         op.lt_exec(
             "page.basecolor=color(white);layer.color=color(white);layer.unit=1;"
-            f"layer.left=17;layer.top=14;layer.width={56 if multi else 76};layer.height=69;"
+            f"layer.left={left};layer.top={top};layer.width={width};layer.height={height};"
             f"layer.x.label.font={font};layer.y.label.font={font};"
-            "layer.x.label.pt=13;layer.y.label.pt=13;"
+            f"layer.x.label.pt={tick_pt};layer.y.label.pt={tick_pt};"
         ),
         "绘图样式设置失败",
     )
@@ -335,10 +382,11 @@ def style_graph(s, plan, graph):
     obj = layer.label("OA_Title")
     require(obj is not None, "Origin did not create a title")
     obj.text = title
-    for key, position in [("x", 0.5), ("y", 1.05)]:
-        low, high, _ = layer.axis(key).limits
-        obj.set_float(key, low + (high - low) * position)
-    for name, sz in [("OA_Title", 16), ("XB", 14), ("YL", 14)]:
+    if not s.column_width:
+        for key, position in [("x", 0.5), ("y", 1.05)]:
+            low, high, _ = layer.axis(key).limits
+            obj.set_float(key, low + (high - low) * position)
+    for name, sz in [("OA_Title", title_pt), ("XB", axis_pt), ("YL", axis_pt)]:
         label = layer.label(name)
         require(label is not None, "缺少图形标题或轴题")
         label.set_float("font", font)
@@ -365,14 +413,16 @@ def style_graph(s, plan, graph):
         require(box is not None, "未创建原生图例")
         box.text = legend_text(legend)
         box.set_float("font", font)
-        box.set_float("fsize", 11)
+        box.set_float("fsize", legend_pt)
         box.set_float("background", 0)
         box.set_float("show", 1)
         box.color = "#20262B"
-        for k, position in [("x", 1.23), ("y", 0.80)]:
+        for k, position in [("x", 1.27 if s.column_width else 1.23), ("y", 0.77 if s.column_width else 0.80)]:
             lo, hi, _ = layer.axis(k).limits
             box.set_float(k, lo + (hi - lo) * position)
     require(op.lt_exec("doc -uw;"), "刷新失败")
+    if s.column_width:
+        page_layout.position(op, layer, obj, box if multi else None, left, top, width, height)
     return graph
 
 
@@ -422,6 +472,11 @@ def observe(s):
         source_rows=sheet.to_list(sheet.cols-1),
         legend=legend,
     )
+    if s.column_width:
+        result["page_fonts"] = {
+            name: layer.label(name).get_float("fsize")
+            for name in (["XB", "YL", "OA_Title", "Legend"] if count > 1 else ["XB", "YL", "OA_Title"])
+        }
     if s.half_width:
         result["errors"] = native_errors.read(op, layer, sheet)
         result["y_limits"] = list(layer.axis("y").limits[:2])
@@ -534,7 +589,12 @@ def exercise(s, out, plan):
     project = s.save(out / "project.opju")
     sha = file_hash(project)
     generated = {"project.opju": sha}
-    for name in ("graph.png", "graph.pdf"):
+    if s.column_width:
+        expected = {"XB": 25, "YL": 25, "OA_Title": 28}
+        if "plots" in before:
+            expected["Legend"] = 24
+        require(before["page_fonts"] == expected, f"Native font readback differs {before['page_fonts']}")
+    for name in ("graph.png", page_layout.ORIGIN_PDF if s.column_width else "graph.pdf"):
         s.check("export " + name)
         destination = out / name
         require(not destination.exists(), "Output already exists")
@@ -543,6 +603,8 @@ def exercise(s, out, plan):
             result and destination.is_file() and destination.stat().st_size > 0, "Origin export failed"
         )
         generated[name] = file_hash(out / name)
+    if s.column_width:
+        generated.update(page_layout.finish(out, generated[page_layout.ORIGIN_PDF]))
     del g
     probes = out / "reopen"
     probes.mkdir()
@@ -552,6 +614,8 @@ def exercise(s, out, plan):
     reopened = observe(s)
     persist(probes / "readback.json", reopened)
     compare(reopened, plan)
+    if s.column_width:
+        require(reopened["page_fonts"] == before["page_fonts"], "Reopening changed the label sizes")
     checks = {}
     if s.half_width:
         states = native_errors.prove_pairs(s, reopened["errors"])

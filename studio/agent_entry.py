@@ -1,10 +1,13 @@
-"""Inspect CSV data and plan ordered scatter, line or line-and-symbol plots offline."""
+"""Inspect CSV or a selected XLSX rectangle and compile an offline plan."""
 import argparse
 import json
+from pathlib import Path
+import re
 import sys
 
-from .plan import compile_plan, digest
+from .plan import compile_plan, digest, validate_options
 from .source import SourceError, inspect_csv, issue
+from .xlsx_loader import inspect_xlsx
 
 
 def _receipt(status, diagnostics, source=None, plan=None):
@@ -13,28 +16,56 @@ def _receipt(status, diagnostics, source=None, plan=None):
     )
 
 
-def prepare(path, request=None):
-    """Return a JSON-compatible receipt. This function reads only the supplied CSV."""
+def _cell_locations(issues, source):
+    if not source or source.get("format") != "xlsx" or not source.get("sheet"):
+        return issues
+    for diagnostic in issues:
+        column = re.search(r"column\[(\d+)\]", diagnostic["location"])
+        if column:
+            row = re.search(r"row\[(\d+)\]", diagnostic["location"])
+            line = int(row[1]) if row else source["header_row"]
+            letter = source["column_letters"][int(column[1])-1]
+            diagnostic["location"] = f"{source['sheet']}!{letter}{line} {diagnostic['location']}"
+    return issues
+
+
+def prepare(path, request=None, *, runs=None):
+    """Return a JSON-compatible receipt from one read of the local file."""
     if request is None:
         request = {}
     if not isinstance(request, dict):
         return _receipt("REJECTED", [issue("REQUEST", "request", "请求必须是字段对象。")])
     source = None
     try:
-        snapshot = inspect_csv(path)
+        if Path(path).suffix.lower() == ".xlsx":
+            snapshot = inspect_xlsx(path, request.get("sheet"), request.get("cell_range"))
+        else:
+            snapshot = inspect_csv(path)
         source = snapshot.source
-        status, plan, diagnostics = compile_plan(snapshot, request)
-        return _receipt(status, diagnostics, source, plan)
+        if source.get("format") == "xlsx" and source["sheet"] is None:
+            issues = list(validate_options(request))
+            if request.get("expected_sha256", source["sha256"]) != source["sha256"]:
+                issues.append(issue("SOURCE_CHANGED", "expected_sha256", "工作簿内容已改变，请重新读取。"))
+            if "expected_range_sha256" in request:
+                issues.append(issue("RANGE_CHANGED", "expected_range_sha256", "请先重新选择原工作表和区域。"))
+            if issues:
+                return _receipt("REJECTED", issues, source)
+            return _receipt("NEEDS_CONFIRMATION", [
+                issue("RANGE_REQUIRED", "sheet/cell_range", "请选择可见工作表和包含表头的矩形区域。")
+            ], source)
+        status, plan, diagnostics = compile_plan(snapshot, request, runs=runs)
+        return _receipt(status, _cell_locations(diagnostics, source), source, plan)
     except SourceError as exc:
-        return _receipt("REJECTED", [exc.diagnostic], source)
+        return _receipt("REJECTED", _cell_locations([exc.diagnostic], source), source)
     except OSError as exc:
-        return _receipt("REJECTED", [issue("SOURCE_IO", "source", f"无法读取 CSV，{exc.strerror}。")])
+        return _receipt("REJECTED", [issue("SOURCE_IO", "source", f"无法读取文件，{exc.strerror}。")])
 
 
-def revise_plan(plan, choice):
+def revise_plan(plan, choice, *, runs=None):
     """Recheck the source and reconstruct the original plan before applying a style or format."""
-    if not isinstance(choice, dict) or not choice or set(choice) - {"preset", "formats"}:
-        return _receipt("REJECTED", [issue("REVISION", "choice", "仅可修改 preset 或 formats。")])
+    editable = {"preset", "formats", "style_overrides", "style_ref", "page"}
+    if not isinstance(choice, dict) or not choice or set(choice) - editable:
+        return _receipt("REJECTED", [issue("REVISION", "choice", "仅可修改风格、局部属性、图件格式或 PDF 页宽。")])
     try:
         data = plan["data_analysis"]
         request = dict(
@@ -44,6 +75,14 @@ def revise_plan(plan, choice):
             preset=plan["appearance"]["preset"],
             formats=plan["delivery"]["formats"],
         )
+        if plan["delivery"]["page"] != "origin_default":
+            request["page"] = plan["delivery"]["page"]
+        if data.get("format") == "xlsx":
+            request.update(sheet=data["sheet"], cell_range=data["cell_range"],
+                           expected_range_sha256=data["range_sha256"])
+        for key in ("style_ref", "style_overrides"):
+            if key in plan["appearance"]:
+                request[key] = plan["appearance"][key]
         if "ys" in data:
             request["y"] = [axis["header"] for axis in data["ys"]]
             request["y_quantity"] = data["y"]["quantity"]
@@ -78,12 +117,23 @@ def revise_plan(plan, choice):
         path = data["source_ref"]
     except (KeyError, TypeError, IndexError):
         return _receipt("REJECTED", [issue("INVALID_PLAN", "plan", "请提供完整候选计划。")])
-    original = prepare(path, request)
+    original = prepare(path, request, runs=runs)
     if original["plan"] is None:
         return original
     if digest(original["plan"]) != digest(plan):
         return _receipt("REJECTED", [issue("PLAN_CHANGED", "plan", "候选计划已改变，请重新核对。")])
-    return prepare(path, {**request, **choice})
+    if "style_ref" in choice or "preset" in choice:
+        for key in ("style_ref", "style_overrides", "preset"):
+            request.pop(key, None)
+    changes = choice.get("style_overrides")
+    if isinstance(changes, dict) and changes and "style_overrides" in request:
+        combined = dict(request["style_overrides"])
+        for target, values in changes.items():
+            if not isinstance(values, dict) or not values:
+                return _receipt("REJECTED", [issue("STYLE_INVALID", "style_overrides", "局部修改需要外观属性。")])
+            combined[target] = {**combined.get(target, {}), **values}
+        choice = {**choice, "style_overrides": combined}
+    return prepare(path, {**request, **choice}, runs=runs)
 
 
 def _unique_fields(pairs):
@@ -102,7 +152,12 @@ class ArgumentParser(argparse.ArgumentParser):
 
 def parse_args(argv):
     parser = ArgumentParser(description=__doc__, allow_abbrev=False, argument_default=argparse.SUPPRESS)
-    parser.add_argument("path", nargs="?", help="UTF-8 CSV 文件路径")
+    parser.add_argument("path", nargs="?", help="UTF-8 CSV 或 XLSX 文件路径")
+    parser.add_argument("--sheet", help="XLSX 中完整的工作表名称")
+    parser.add_argument("--cell-range", help="包含首行表头的矩形区域，如 C4:F12")
+    parser.add_argument("--expected-range-sha256", help="已核对的工作表选区摘要")
+    parser.add_argument("--style-overrides", help="按逻辑系列编号指定的外观 JSON 对象")
+    parser.add_argument("--style-ref", help="已保存的本机风格 ID、版本、摘要 JSON 对象")
     parser.add_argument("--data-kind", help="SIMULATED 或 MEASURED")
     parser.add_argument("--fit-reason", help="标准范围内采用线性模型的实验依据")
     parser.add_argument("--all-standards", action="store_true", help="明确全表均为标准样")
@@ -121,6 +176,7 @@ def parse_args(argv):
     parser.add_argument("--connect-reason", help="按原序连线的依据")
     parser.add_argument("--segments", help="原始起止行与图例标签组成的 JSON 数组，每段含 start、end、label")
     parser.add_argument("--formats", nargs="+", help="png pdf")
+    parser.add_argument("--page", help="PDF 页面目标宽度，当前可选 85mm；省略时使用原生默认页")
     parser.add_argument("--request", help="完整 JSON 请求，单独使用")
     args = sys.argv[1:] if argv is None else argv
     seen = set()
@@ -137,15 +193,16 @@ def parse_args(argv):
         candidates = []
         for key in ("y", "labels", "formats"):
             values = options.get(key, [])
-            if len(values) > 1 and values[-1].casefold().endswith(".csv"):
+            if len(values) > 1 and values[-1].casefold().endswith((".csv", ".xlsx")):
                 candidates.append(values)
         if len(candidates) != 1:
-            parser.error("请提供唯一的 CSV 路径，存在歧义时将路径放在选项之前。")
+            parser.error("请提供唯一的数据文件路径，存在歧义时将路径放在选项之前。")
         path = candidates[0].pop()
     if "y" in options and len(options["y"]) == 1:
         options["y"] = options["y"][0]
-    if "segments" in options:
-        options["segments"] = json.loads(options["segments"], object_pairs_hook=_unique_fields)
+    for field in ("segments", "style_overrides", "style_ref"):
+        if field in options:
+            options[field] = json.loads(options[field], object_pairs_hook=_unique_fields)
     if "request" in options:
         if len(options) != 1:
             raise ValueError("--request 与单项选项不可混用。")

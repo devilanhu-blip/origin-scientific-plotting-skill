@@ -380,6 +380,8 @@ class UIContract(unittest.TestCase):
         originals = ("project.opju", "graph.png", "graph.pdf")
         if "calibration" in plan["data_analysis"]:
             originals += ("calibration.json",)
+        if plan["delivery"]["page"] == "85mm":
+            originals += ("origin-original.pdf", "layout.json")
         for name in originals:
             (folder / name).write_bytes(f"SIMULATED placeholder for {name}".encode())
         for name in files:
@@ -418,6 +420,8 @@ class UIContract(unittest.TestCase):
             (folder / "rows.csv").write_bytes(b"SIMULATED changed rows")
         elif self.scenario == "changed_calibration":
             (folder / "calibration.json").write_bytes(b"SIMULATED changed calibration")
+        elif self.scenario == "changed_measurements":
+            (folder / "layout.json").write_bytes(b"SIMULATED changed measurements")
         elif self.scenario == "changed_confirmation":
             receipt = read(folder / "confirmation.json")
             receipt["confirmed"] = "SIMULATED modified timestamp"
@@ -836,6 +840,149 @@ class UIContract(unittest.TestCase):
         with self.assertRaises(selection.ChoiceError):
             self.app.dispatch("submit", browser_submission(self.offer(), self.path.read_bytes()))
         self.assertFalse(self.runs.exists())
+        self.worker.assert_not_called()
+
+    def test_layout_delivery_and_offline_fallback(self):
+        self.worker.side_effect = self.fake_worker
+        self.studio.allow_native = True
+        with patch.object(web, "dependency_issue", return_value="pypdf unavailable"):
+            offer = self.offer(page="85mm", formats=["pdf"])
+            self.assertIn("pypdf", offer["native_issue"])
+            with self.assertRaisesRegex(selection.ChoiceError, "pypdf"):
+                self.app.dispatch("submit", submission(offer, "native"))
+            self.worker.assert_not_called()
+            self.app.dispatch("submit", submission(offer, "plan"))
+            self.assertEqual(self.finish()["status"], "done")
+        for case in ("wrong_generated:origin-original.pdf","changed_measurements","normal"):
+            self.worker.reset_mock()
+            self.scenario = case
+            with patch.object(web, "dependency_issue", return_value=""):
+                offer = self.offer(page="85mm", formats=["pdf"])
+                self.app.dispatch("submit", submission(offer, "native"))
+                result = self.finish()
+            self.worker.assert_called_once()
+            if case == "normal":
+                self.assertEqual(result["status"], "done")
+                files = [f["name"] for f in result["files"]]
+                self.assertIn("页面尺寸与字号", files)
+                self.assertIn("查看 Origin 原始 PDF", files)
+                self.assertEqual(sorted(p.name for p in (self.app.folder/"delivery").iterdir()),
+                                 ["graph.pdf", "project.opju"])
+            else:
+                self.assertEqual(result["status"], "failed")
+                self.assertFalse(result["files"])
+
+    def test_style_library_and_local_override_http(self):
+        with self.local_http() as call:
+            def post(key, data, expected=200):
+                status, raw = call(key, data)
+                self.assertEqual(status, expected, raw[:280])
+                return json.loads(raw)
+            session = post("channels", {})["session"]
+            base = dict(data_kind="SIMULATED", x="时间 [s]", y=["通道 C [mV]", "通道 A [mV]"],
+                        y_quantity="电压", labels=["试样丙", "试样甲"])
+            versions = []
+            for number, color in enumerate(("#006D65", "#7836AB", "#B84630"), 1):
+                c = dict(base, style_overrides={"y2":{"symbol":"circle", "fill":"open", "color":color}})
+                p = post("offer", dict(session=session, choice=c))
+                self.assertEqual(set(p["baseline"]), {"mono", "clean", "talk"})
+                self.assertEqual(p["style"]["series"][0], p["baseline"]["clean"]["series"][0])
+                self.assertEqual(p["style"]["series"][1]["color"], color)
+                if versions:
+                    self.assertEqual(science, p["digests"]["data_analysis"])
+                science = p["digests"]["data_analysis"]
+                save = dict(session=session, plan_id=p["plan_id"], name="SIMULATED 光谱组")
+                post("save-style", dict(save, plan_id="outdated"), 400)
+                saved = post("save-style", save)
+                versions.append(saved)
+                self.assertEqual(saved["ref"]["version"], number)
+            self.assertEqual(post("list-styles", {})["styles"], versions)
+            ref = versions[1]["ref"]
+            edition = post("read-style", dict(ref=ref))
+            self.assertEqual(edition["slots"][1]["color"], "#7836AB")
+            self.assertNotIn("试样丙", json.dumps(edition, ensure_ascii=False))
+            post("read-style", dict(ref={**ref,"sha256":"0"*64}), 400)
+            single = dict(data_kind="SIMULATED", x=base["x"], y=base["y"][0], style_ref=ref)
+            post("offer", dict(session=session,choice=single), 400)
+            another = dict(base, labels=["一号","二号"], style_ref=ref, formats=["pdf"])
+            replay = post("offer", dict(session=session, choice=another))
+            self.assertEqual(replay["style"]["series"][1]["color"], "#7836AB")
+            self.assertEqual(replay["style"]["style_ref"], ref)
+            self.assertEqual(replay["legend"][0]["label"], "一号")
+            self.assertEqual(replay["delivery"]["formats"], ["pdf"])
+            self.assertEqual(replay["digests"]["data_analysis"], science)
+            self.assertIn(post("submit", submission(replay))["status"], ("running", "done"))
+            self.assertEqual(self.finish()["status"], "done")
+        self.worker.assert_not_called()
+
+    def test_workbook_http_select_change_and_snapshot(self):
+        from studio.workbook_demo import example_workbook
+        raw, ranges = example_workbook()
+        headers = {"Content-Type":web.XLSX_MIME,
+                   "X-Workbook-Name":quote("SIMULATED_原始表 + 2.xlsx", safe="")}
+        with self.local_http() as call:
+            status, body = call("import-xlsx", raw, **headers)
+            self.assertEqual(status, 200, body[:200])
+            initial = json.loads(body)
+            self.assertTrue(initial["browser_import"])
+            self.assertEqual(initial["source"]["format"], "xlsx")
+            self.assertIsNone(initial["source"]["cell_range"])
+            self.assertEqual(len(initial["source"]["sheets"]), 3)
+            refresh = json.loads(call("state")[1])
+            self.assertIsNone(refresh["source"])
+            self.assertTrue(refresh["requires_file"])
+            area = dict(session=initial["session"], sheet="升降温", cell_range="C4:F14")
+            self.assertEqual(call("range", area)[0], 400)
+            self.assertEqual(call("range", dict(area, browser_sha256="0"*64))[0], 400)
+            area["browser_sha256"] = sha256(raw).hexdigest()
+            self.assertEqual(call("range", dict(area, path="other.xlsx"))[0], 400)
+            self.assertEqual(call("range", dict(area, cell_range="C1:F90"))[0], 400)
+            status, body = call("range", area)
+            self.assertEqual(status, 200, body[:200])
+            source = json.loads(body)
+            self.assertNotEqual(source["session"], initial["session"])
+            self.assertEqual(source["source"]["column_letters"], list("CDEF"))
+            self.assertEqual(source["source"]["preview_rows"], [5,6,7])
+            xy = dict(data_kind="SIMULATED", x="温度 [K]", y="电压 [mV]")
+            status, body = call("offer", dict(session=source["session"], choice=xy))
+            self.assertEqual(status, 200, body[:200])
+            prior = json.loads(body)
+            self.assertEqual(prior["x"]["header_cell"], "D4")
+            self.assertEqual(prior["cell_refs"][0], ["C5","D5","E5","F5"])
+            area.update(session=source["session"], sheet="标准曲线")
+            self.assertEqual(call("range", dict(area, browser_sha256="bad"))[0], 400)
+            status, body = call("range", area)
+            self.assertEqual(status, 200, body[:200])
+            current = json.loads(body)
+            self.assertTrue(current["browser_import"])
+            self.assertNotEqual(current["source"]["range_sha256"], prior["range_sha256"])
+            self.assertEqual(call("submit", browser_submission(prior, raw))[0], 400)
+            choice = dict(data_kind="SIMULATED", x="浓度 [mg/L]", y="吸光度 [1]",
+                          fit="calibration", role_column="角色", standard_value="标准",
+                          fit_reason="模拟方法规定标准范围内吸光度与浓度呈线性")
+            status, body = call("offer", dict(session=current["session"], choice=choice))
+            self.assertEqual(status, 200, body[:200])
+            plan = json.loads(body)
+            self.assertEqual(plan["calibration"]["standard_rows"], [6,7,9,11,12,13,14])
+            self.assertEqual(call("submit", browser_submission(plan, raw))[0], 200)
+            self.assertEqual(self.finish()["status"], "done")
+            self.assertEqual((self.app.folder/"input_snapshot.xlsx").read_bytes(), raw)
+            self.assertFalse((self.app.folder/"input_snapshot.csv").exists())
+            self.assertEqual(read(self.app.folder/"plan.json")["data_analysis"]["sheet"], "标准曲线")
+        self.worker.assert_not_called()
+
+    def test_workbook_http_rejects_wrong_file_and_media(self):
+        from studio.workbook_demo import example_workbook
+        raw, _ = example_workbook()
+        with self.local_http() as call:
+            for name in ("file.csv", "tmp/file.xlsx", "CON.xlsx", "../source.xlsx", "book.xlsm"):
+                fields = {"Content-Type":web.XLSX_MIME, "X-Workbook-Name":quote(name, safe="")}
+                self.assertEqual(call("import-xlsx", raw, **fields)[0], 400)
+            fields = {"Content-Type":web.XLSX_MIME, "X-Workbook-Name":"table.xlsx"}
+            self.assertEqual(call("import-xlsx", b"broken", **fields)[0], 400)
+            self.assertEqual(call("import-xlsx", b"", **{"Content-Type":"text/csv"})[0], 403)
+            self.assertEqual(call("import", b"", **fields)[0], 403)
+            self.assertFalse(self.runs.exists())
         self.worker.assert_not_called()
 
     def test_http_import_invalid_input(self):

@@ -12,6 +12,9 @@
 | [Single Y with absolute Y half-widths](half-width.md), one to three phases | Rows and endpoints | Separate native error objects | Separate workflow below |
 | Two independent ordered series, each with its own Y and error columns | No | No | Offline PNG only |
 | [Standard curve](calibration.md) with explicit inclusion | Linear plan and residuals | FitLinear report and linked line | No |
-| Excel, other fits, error estimation, 3D, multi-panel | No | No | No |
+| [XLSX, one visible sheet and a literal rectangular range](workbooks.md) | Preview, header cells and source rows | Rechecks workbook bytes and selected cells | No |
+| [Edit individual slots and save lab editions](appearance.md) | Yes | Reopened styles checked | Separate style system |
+| [85 mm PDF page](pdf-width.md) | Plan only | Optional pinned pypdf and measured vector output | No |
+| Other fits, error estimation, 3D, multi-panel | No | No | No |
 
 The first public native profile targets 64-bit Windows, CPython 3.12 and an installed Origin 2026b build 10.3.5.243. The pilot used simulated data on one host. Applicability to a new experiment, an untested version or other machines requires separate verification. [Studio](studio.md) · [Offline CLI](offline.md) · [Validation](validation.md)

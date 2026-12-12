@@ -15,14 +15,21 @@ from pathlib import Path
 from urllib.parse import quote, unquote
 from .source import CSV_LIMIT
 from .artifacts import generated_names
+from .page_layout import dependency_issue
 from .selection import ChoiceError, require, file_hash, ROOT, DEMO, redirected, revalidate
 from .agent_entry import _unique_fields
+from .plan import appearance, EXTRA_COLORS
 
 HTML = ROOT / "studio/index.html"
 CHANNELS = ROOT / "examples/SIMULATED_sensor_channels.csv"
 CYCLE = ROOT / "examples/SIMULATED_cycle.csv"
 CALIBRATION = ROOT / "examples/SIMULATED_calibration.csv"
 WIDTHS = ROOT / "examples/SIMULATED_half_width.csv"
+GALLERY = {
+    "gallery/widths": "SIMULATED-cycle-widths.png",
+    "gallery/calibration": "SIMULATED-linear-standards.png",
+    "gallery/scatter": "SIMULATED-native-scatter.png",
+}
 
 
 def channels_demo(studio):
@@ -37,24 +44,28 @@ def channels_demo(studio):
 
 LAUNCHER = ROOT / "launch.py"
 LIMIT = 32768
+XLSX_MIME = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 
 
-def local_csv(runs, name, content):
+def local_source(runs, name, content, *, workbook):
     """Use the browser's basename and a content address, never a client path."""
-    require(0 < len(content) <= CSV_LIMIT, "请选择非空且不超过 16 MiB 的 CSV")
+    require(0 < len(content) <= CSV_LIMIT, "请选择非空且不超过 16 MiB 的文件")
     require(
         isinstance(name, str)
         and name == name.strip()
         and len(name) <= 100
         and not re.search(r'[<>:"/\\|?*\x00-\x1f]', name)
         and not re.match(r"(?i)^(?:con|prn|aux|nul|conin\$|conout\$|(?:com|lpt)[1-9¹²³]) *\.", name)
-        and Path(name).suffix.casefold() == ".csv",
-        "请使用有效的 CSV 文件名，不要传入路径",
+        and Path(name).suffix.casefold() == (".xlsx" if workbook else ".csv"),
+        "请使用有效的表格文件名，不要传入路径",
     )
-    try:
-        content.decode("utf-8-sig")
-    except UnicodeDecodeError as exc:
-        raise ChoiceError("请选择 UTF-8 编码的 CSV") from exc
+    if workbook:
+        require(content.startswith(b"PK\x03\x04"), "请选择有效的 XLSX 工作簿")
+    else:
+        try:
+            content.decode("utf-8-sig")
+        except UnicodeDecodeError as exc:
+            raise ChoiceError("请选择 UTF-8 编码的 CSV") from exc
     key = hashlib.sha256(content).hexdigest()
     root = runs / "imports"
     folder = root / key
@@ -69,6 +80,24 @@ def local_csv(runs, name, content):
     except FileExistsError:
         require(path.is_file() and file_hash(path) == key, "已有文件副本发生变化，请检查本机目录")
     return path
+
+
+def local_csv(runs, name, content):
+    return local_source(runs, name, content, workbook=False)
+
+
+def base_styles(offer, choices):
+    """Render all baseline swatches with the same slot mapping as the planner."""
+    count = len(offer["style"].get("series", [])) or 1
+    profiles = {}
+    for item in choices:
+        key = item["id"]
+        base = appearance(key, count, offer["kind"], bool(offer["segments"]))
+        if "calibration" in offer:
+            base["fit_line"] = dict(color=EXTRA_COLORS[key][0], line="solid",
+                                    line_width=2.5 if key == "talk" else 1.5)
+        profiles[key] = base
+    return profiles
 
 
 def launch(folder):
@@ -136,6 +165,8 @@ class App:
         self.last = time.monotonic()
         self.worker = None
         self.folder = None
+        self.demo_book_digest = None
+        self.demo_areas = {}
         self.token = secrets.token_urlsafe(32)
         self.prefix = "/" + secrets.token_urlsafe(18) + "/"
         self.page = HTML.read_text("utf8").replace("__STUDIO_TOKEN__", self.token).encode("utf8")
@@ -146,6 +177,8 @@ class App:
             names = [("delivery/" + n, n) for n in receipt["files"]]
             if "calibration.json" in receipt["generated_sha256"]:
                 names.append(("calibration.json", "拟合参数与残差"))
+            if "layout.json" in receipt["generated_sha256"]:
+                names.extend([("layout.json", "页面尺寸与字号"), ("origin-original.pdf", "查看 Origin 原始 PDF")])
             names.extend(
                 (name, "查看验收 " + name[-3:].upper())
                 for name in ("graph.png", "graph.pdf")
@@ -179,14 +212,24 @@ class App:
                 self.complete = self.once
                 print(json.dumps(self.job, ensure_ascii=False), flush=True)
 
+    def workbook_status(self, state):
+        source = state.get("source")
+        if (self.demo_book_digest and source and not state["browser_import"]
+                and source.get("sha256") == self.demo_book_digest and source.get("format") == "xlsx"):
+            state.update(workbook_demo=True, table_ranges=self.demo_areas.copy())
+        return state
+
     def import_csv(self, name, content):
+        return self.import_source(name, content, workbook=False)
+
+    def import_source(self, name, content, *, workbook):
         with self.lock:
             require(
                 not self.closing and not self.complete and self.job["status"] != "running",
-                "当前会话不能更换 CSV",
+                "当前会话不能更换文件",
             )
             self.studio.cancel()
-            new = local_csv(self.studio.runs, name, content)
+            new = local_source(self.studio.runs, name, content, workbook=workbook)
             state = self.studio.load(new, browser_import=True)
             self.job = {"status": "idle"}
             return state
@@ -199,17 +242,22 @@ class App:
             "cycle": set(),
             "calibration": set(),
             "widths": set(),
+            "workbook": set(),
             "cancel": set(),
             "close": set(),
             "reload": set(),
+            "range": {"session", "sheet", "cell_range"},
             "offer": {"session", "choice"},
+            "list-styles": set(),
+            "save-style": {"session", "plan_id", "name"},
+            "read-style": {"ref"},
             "submit": {"token", "plan_id", "action"},
             "folder": set(),
         }
-        if key == "submit" and self.studio.browser_import:
-            keys["submit"].add("browser_sha256")
-        require(key in keys and set(data) == keys[key], "不支持的请求")
         with self.lock:
+            if key in ("submit", "range") and self.studio.browser_import:
+                keys[key].add("browser_sha256")
+            require(key in keys and set(data) == keys[key], "不支持的请求")
             require(not self.closing and not self.complete, "当前选择会话已结束")
             require(self.job["status"] != "running", "请等待本次任务完成")
             s = self.studio
@@ -225,9 +273,19 @@ class App:
                 require(self.folder is not None and self.folder.is_dir(), "没有可用结果")
                 os.startfile(self.folder)
                 return {"opened": True}
+            if key == "workbook":
+                from .workbook_demo import BOOK_NAME, example_workbook
+                s.cancel()
+                content, areas = example_workbook()
+                path = local_source(s.runs, BOOK_NAME, content, workbook=True)
+                state = s.load(path)
+                self.demo_book_digest = hashlib.sha256(content).hexdigest()
+                self.demo_areas = areas
+                self.job = {"status": "idle"}
+                return self.workbook_status(state)
             if key in ("demo", "channels", "cycle", "calibration", "widths", "reload"):
                 s.cancel()
-                require(key != "reload" or not s.browser_import, "浏览器选入的 CSV 必须重新选择原件")
+                require(key != "reload" or not s.browser_import, "浏览器选入的文件必须重新选择原件")
                 path = {"demo": DEMO, "channels": CHANNELS, "cycle":CYCLE, "calibration": CALIBRATION, "widths": WIDTHS, "reload": s.path}.get(key)
                 if not path:
                     return s.state()
@@ -237,9 +295,32 @@ class App:
                 state["calibration_demo"] = path.resolve() == CALIBRATION.resolve()
                 state["widths_demo"] = path.resolve() == WIDTHS.resolve()
                 self.job = {"status": "idle"}
-                return state
+                return self.workbook_status(state)
+            if key == "range":
+                s.cancel()
+                require(s.source and s.source.get("format") == "xlsx", "请先选择一个工作簿")
+                if s.browser_import:
+                    require(data["browser_sha256"] == s.source["sha256"], "工作簿已变化，请重新选择原件")
+                require(all(isinstance(data[k], str) for k in ("session", "sheet", "cell_range")),
+                        "请核对工作表及单元格区域")
+                state = s.select_range(data["session"], data["sheet"], data["cell_range"])
+                self.job = {"status": "idle"}
+                return self.workbook_status(state)
+            if key == "list-styles":
+                return {"styles": s.list_styles()}
+            if key == "save-style":
+                return s.save_style(**data)
+            if key == "read-style":
+                return s.read_style(data["ref"])
             if key == "offer":
-                return s.offer(**data)
+                offer = s.offer(**data)
+                offer["baseline"] = base_styles(offer, s.state()["styles"])
+                if offer["delivery"]["page"] == "85mm" and not offer["native_issue"]:
+                    offer["native_issue"] = dependency_issue()
+                return offer
+            if data["action"] == "native" and s.current and s.current["plan"]["delivery"]["page"] == "85mm":
+                issue = dependency_issue()
+                require(not issue, issue)
             folder = s.confirm(**data)
             self.folder = folder
             self.job = dict(status="running", folder=str(folder), action=data["action"])
@@ -299,23 +380,30 @@ class Handler(BaseHTTPRequestHandler):
                 self.headers.get("Origin") != self.server.origin
                 or self.headers.get("X-Studio") != app.token
                 or self.headers.get("Content-Type")
-                != ("text/csv" if key == "import" else "application/json")
+                != {"import": "text/csv", "import-xlsx": XLSX_MIME}.get(key, "application/json")
             ):
                 return self.send(403, {"error": "请求未来自本次选择页"})
             size = int(self.headers.get("Content-Length", "0"))
-            if key == "import":
-                require(0 < size <= CSV_LIMIT, "CSV 为空或超过 16 MiB")
-                name = unquote(self.headers.get("X-CSV-Name", ""), errors="strict")
+            if key in ("import", "import-xlsx"):
+                require(0 < size <= CSV_LIMIT, "表格为空或超过 16 MiB")
+                workbook = key == "import-xlsx"
+                field = "X-Workbook-Name" if workbook else "X-CSV-Name"
+                name = unquote(self.headers.get(field, ""), errors="strict")
                 data = self.rfile.read(size)
                 require(len(data) == size, "CSV 未完整传入")
                 app.last = time.monotonic()
-                return self.send(200, app.import_csv(name, data))
+                return self.send(200, app.import_source(name, data, workbook=workbook))
             require(0 < size <= LIMIT, "请求过长")
             payload = json.loads(self.rfile.read(size).decode("utf8"), object_pairs_hook=_unique_fields)
             app.last = time.monotonic()
             return self.send(200, app.dispatch(key, payload))
         if not key:
             return self.send(200, app.page, "text/html; charset=utf-8")
+        if key in GALLERY:
+            directory = ROOT / "docs" / "gallery"
+            sample = directory / GALLERY[key]
+            require(sample.resolve().parent == directory.resolve() and not redirected(sample), "示例文件无效")
+            return self.send(200, sample.read_bytes(), "image/png")
         if key == "state":
             with app.lock:
                 state = dict(app.studio.state(), once=app.once, channels_demo=channels_demo(app.studio))
@@ -324,6 +412,7 @@ class Handler(BaseHTTPRequestHandler):
                 state["widths_demo"] = bool(app.studio.path and app.studio.path.resolve() == WIDTHS.resolve())
                 if state["browser_import"]:
                     state.update(source=None, session=None, requires_file=True)
+                app.workbook_status(state)
             return self.send(200, state)
         if key == "status":
             return self.send(200, app.job)

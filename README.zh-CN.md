@@ -1,15 +1,17 @@
 # Origin 科研绘图 Skill
 
-[English](README.md) · **v0.5.0-alpha.1** · [下载](https://github.com/devilanhu-blip/origin-scientific-plotting-skill/releases/tag/v0.5.0-alpha.1) · [MIT 许可证](LICENSE) · [验收范围](docs/validation.md)
+[English](README.md) · **v0.6.0-alpha.1** · [下载](https://github.com/devilanhu-blip/origin-scientific-plotting-skill/releases/tag/v0.6.0-alpha.1) · [MIT 许可证](LICENSE) · [验收范围](docs/validation.md)
 
-单个 Y 现在可按原行绘制对称绝对半宽，支持散点、折线、点线和两到三个阶段。核对每行端点后，生成可编辑的 Origin 工程和所选图件。[误差棒使用说明](docs/half-width.md) · [模拟升降温表](examples/SIMULATED_half_width.csv)。
+可从 [Excel 工作表](docs/workbooks.md) 选择矩形区域，比较三种风格，再[单独调整一条系列并保存实验室版本](docs/appearance.md)。[85 mm 单栏 PDF](docs/pdf-width.md) 会保留 Origin 原始导出并测量成品。
 
-选一份 UTF-8 CSV，核对坐标和单位，在浏览器比较三种风格。装有受支持版本 Origin 的 Windows 用户，还可以让 Studio 创建原生工作簿和图页，导出图件，并在副本上验证保存后仍能编辑。
+选一份 UTF-8 CSV 或一块 XLSX 工作表区域，核对坐标和单位，在浏览器比较三种风格。装有受支持版本 Origin 的 Windows 用户，还可以让 Studio 创建原生工作簿和图页，导出图件，并在副本上验证保存后仍能编辑。
 
 | 想做什么 | 入口 | 成果 |
 |---|---|---|
 | 预览一列 X 和一至三列 Y | Studio 默认模式，Python 3.12 标准库 | 浏览器草图、数据行与计划 |
 | [分段绘图](docs/ordered.md)或[线性校准](docs/calibration.md) | Studio，可加 `--native` | 段内原序，或仅选定标准的拟合参数与残差 |
+| [局部改色、版本回放](docs/appearance.md) | 系列细调、实验室预设 | 可复用的本机样式版本 |
+| [制作 85 mm PDF](docs/pdf-width.md) | 原生模式加 [PDF 依赖](requirements-layout.txt) | 原始导出、缩放成品及尺寸记录 |
 | 得到可编辑 Origin 工程 | Studio 加 `--native`，需要[受测本机环境](docs/dependencies.md) | OPJU，另选 PNG、PDF 或两者 |
 | [单 Y 逐行绝对半宽](docs/half-width.md) | Studio，可加 `--native` | 上下端点、原生误差棒和分段图 |
 | 绘制两个带对称 Y 误差棒的系列 | [原离线 CLI](docs/offline.md)，需 Pillow | 静态 PNG，可保存和回放本机风格 |
@@ -22,7 +24,7 @@
 python -I -B -X utf8 launch.py --demo
 ```
 
-核对内置模拟表，切换清晰、单色和汇报风格，点击“保存计划”。去掉 `--demo` 可换自己的 CSV。使用期间保留终端窗口。若没有自动打开浏览器，可打开终端显示的本机地址。刷新页面后，浏览器选入的 CSV 需要重新选择。
+核对内置模拟表，切换清晰、单色和汇报风格，点击“保存计划”。去掉 `--demo` 可选自己的 CSV、XLSX 或内置示例。使用期间保留终端窗口。若没有自动打开浏览器，可打开终端显示的本机地址。刷新页面后，浏览器选入的表格 需要重新选择。
 
 ## 确认后调用 Origin
 
@@ -40,6 +42,8 @@ $py = (Resolve-Path '.venv/Scripts/python.exe').Path
 ![模拟压力表的 Origin 原生散点图](docs/gallery/SIMULATED-native-scatter.png)
 
 图为 [12 行模拟 CSV](examples/SIMULATED_independent_observations.csv) 的 Origin 原生导出，3 秒处保留两个压力读数。无拟合、连线和误差棒。
+
+需要单栏测试时，在同一环境另行安装 [PDF 依赖](requirements-layout.txt)。选“图件格式 → PDF 页宽 → 85 mm”。[查看测量方式和排版示例](docs/pdf-width.md)
 
 ## 在 Agent 对话中使用
 

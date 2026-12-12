@@ -1,5 +1,9 @@
 # Changes
 
+## v0.6.0-alpha.1 · Workbook ranges, local presets and 85 mm PDFs
+
+Choose a [worksheet area](docs/workbooks.md), compare three live previews and [edit one series](docs/appearance.md). Save reusable style versions locally. A [tested 85 mm PDF profile](docs/pdf-width.md) keeps the original Origin export and measures the scaled vector page.
+
 ## v0.5.0-alpha.1 · Native error bars on ordered response curves
 
 Draw a single Y series with supplied symmetric half-widths, optionally split into two or three phases. Inspect the original rows and both endpoints before creating the editable Origin project. [Walkthrough](docs/half-width.md) · [Simulated heating and cooling data](examples/SIMULATED_half_width.csv).

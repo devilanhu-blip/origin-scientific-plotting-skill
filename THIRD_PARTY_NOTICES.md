@@ -13,3 +13,7 @@ The project source and tests, presets, documentation, bundled simulated CSV and 
 ## OriginLab software
 
 Origin and OriginPro are OriginLab products. Studio's optional worker uses the separately installed [originpro](https://pypi.org/project/originpro/1.1.15/) and [OriginExt](https://pypi.org/project/originext/1.2.5/) packages, [NumPy](https://numpy.org/doc/stable/license.html) and [pandas](https://pandas.pydata.org/docs/getting_started/overview.html). The software and bindings are not bundled. The original error-bar CLI and browser previews work without Origin. [OriginLab](https://www.originlab.com/demodownload.aspx) · [Dependency scope](docs/dependencies.md)
+
+## Optional vector PDF processing
+
+The 85 mm page profile uses the separately installed [pypdf 6.20.0](https://pypi.org/project/pypdf/6.20.0/) package. Its [BSD-3-Clause license](https://github.com/py-pdf/pypdf/blob/6.20.0/LICENSE) applies to that dependency. No copy of the package is included in this archive.

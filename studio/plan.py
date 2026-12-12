@@ -7,6 +7,7 @@ import unicodedata
 from .calibration import FIELDS, MIN_STANDARDS, calibrate, validate_calibration
 from .half_width import FIELDS as ERROR_FIELDS, bind_error, validate_error
 from .source import UNIT_ALIASES, UNKNOWN_UNITS, describe, issue, selected_rows
+from .style_presets import StyleLibrary, apply_style, check as check_style
 
 VERSION = "P3"
 MIN_ROWS = 2
@@ -49,8 +50,14 @@ ALLOWED = {
     "labels",
     "data_kind",
     "preset",
+    "style_overrides",
+    "style_ref",
     "formats",
+    "page",
     "expected_sha256",
+    "expected_range_sha256",
+    "sheet",
+    "cell_range",
     "kind",
     "connect",
     "connect_reason",
@@ -96,6 +103,11 @@ def validate_options(request):
         or len(set(formats)) != len(formats)
     ):
         yield issue("FORMATS", "formats", "请选择 PNG、PDF 或两者，每种格式仅列一次。")
+    elif "page" in request:
+        if request["page"] != "85mm":
+            yield issue("PAGE", "page", "指定 PDF 页宽时仅支持 85mm，使用原生默认页请省略此选项。")
+        elif "pdf" not in formats:
+            yield issue("PAGE_REQUIRES_PDF", "formats", "85 mm 为 PDF 页面宽度，请选择 PDF 或两种图件。")
     if "data_kind" in request and request["data_kind"] not in ("SIMULATED", "MEASURED"):
         yield issue("DATA_KIND", "data_kind", "数据类别应为 SIMULATED 或 MEASURED。")
 
@@ -360,11 +372,19 @@ def appearance(preset, count, kind, segmented):
     return style
 
 
-def compile_plan(snapshot, request):
+def compile_plan(snapshot, request, *, runs=None):
     source = snapshot.source
     diagnostics = list(validate_options(request))
+    is_excel = source.get("format") == "xlsx"
+    if is_excel:
+        if request.get("expected_range_sha256", source["range_sha256"]) != source["range_sha256"]:
+            diagnostics.append(issue("RANGE_CHANGED", "expected_range_sha256", "工作表选区已改变，请重新核对。"))
+    else:
+        for field in ("sheet", "cell_range", "expected_range_sha256"):
+            if field in request:
+                diagnostics.append(issue("CSV_RANGE", field, "工作表与区域选项只用于 XLSX。"))
     if "expected_sha256" in request and request["expected_sha256"] != source["sha256"]:
-        diagnostics.append(issue("SOURCE_CHANGED", "expected_sha256", "来源摘要不一致，请重新核对 CSV。"))
+        diagnostics.append(issue("SOURCE_CHANGED", "expected_sha256", "来源摘要不一致，请重新核对数据文件。"))
     if not snapshot.records:
         diagnostics.append(issue("NO_DATA", "row[2]", "只有表头，实际观测数为 0。"))
     if "data_kind" not in request:
@@ -446,7 +466,14 @@ def compile_plan(snapshot, request):
             dict(id=part["id"], label=part["label"], column=y["column"], header=y["header"])
             for part in segments
         ]
-    style = appearance(request.get("preset", "clean"), chart["series"], kind, bool(segments))
+    saved = None
+    preset = request.get("preset", "clean")
+    if "style_ref" in request:
+        saved = StyleLibrary(runs).read(request["style_ref"])
+        check_style("preset" not in request or preset == saved["preset"],
+                    "preset", "内置风格与指定的本机预设版本不一致。")
+        preset = saved["preset"]
+    style = appearance(preset, chart["series"], kind, bool(segments))
     if error:
         bind_error(snapshot, request, error, data, chart)
         style["error_color"] = style["color"]
@@ -458,6 +485,13 @@ def compile_plan(snapshot, request):
                      row_range=[rows[0]["source_row"], rows[-1]["source_row"]])
         style["fit_line"] = dict(color=EXTRA_COLORS[style["preset"]][0], line="solid",
                                  line_width=2.5 if style["preset"] == "talk" else 1.5)
+    if is_excel:
+        for field in ("format", "sheet", "cell_range", "range_sha256", "header_row", "column_letters"):
+            data[field] = source[field]
+        for group in (rows, data.get("source_rows", [])):
+            for row in group:
+                row["cell_refs"] = [f"{col}{row['source_row']}" for col in source["column_letters"]]
+    apply_style(style, chart, request, saved)
     style["preset_sha256"] = digest(style)
     formats = [f for f in ("png", "pdf") if f in request.get("formats", ["png", "pdf"])]
     delivery = dict(
@@ -467,6 +501,11 @@ def compile_plan(snapshot, request):
         files=["project.opju", *[f"graph.{f}" for f in formats]],
         attachments=["rows.csv", "plan.json", "evidence.json"],
     )
+    if request.get("page") == "85mm":
+        delivery.update(
+            page="85mm",
+            layout=dict(width_mm=85, tolerance_mm=0.1, min_font_pt=7.0, purpose="tested single-column request"),
+        )
     groups = dict(data_analysis=data, chart_semantics=chart, appearance=style, delivery=delivery)
     version = "P2" if len(ys) > 1 else "P1"
     if segments or chart["connect"]:
@@ -475,6 +514,8 @@ def compile_plan(snapshot, request):
         version = "P4"
     if error:
         version = "P5"
+    if is_excel:
+        version = "P6a"
     execution = dict(
         target_engine="origin",
         capability_version=version,

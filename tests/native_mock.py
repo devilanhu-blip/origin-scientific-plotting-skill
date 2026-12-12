@@ -378,5 +378,77 @@ class PairedErrorContract(unittest.TestCase):
                 errors.prove_pairs(session, self.data["error_bindings"])
 
 
+class WorkbookContract(unittest.TestCase):
+    """Read the real workbook bytes independently of the saved row table."""
+    def setUp(self):
+        from studio import web
+        tmp = TemporaryDirectory(prefix="SIMULATED_xlsx_")
+        self.addCleanup(tmp.cleanup)
+        self.app = web.App(selection.Studio(runs=Path(tmp.name)))
+
+    def make_plan(self):
+        state = self.app.dispatch("workbook", {})
+        area = self.app.dispatch("range", dict(session=state["session"], sheet="升降温", cell_range="C4:F14"))
+        choice = dict(data_kind="SIMULATED", x="温度 [K]", y="电压 [mV]", error_column="半宽 [mV]",
+                      error_source="模拟仪器记录", error_definition="电压的对称绝对半宽")
+        offer = self.app.dispatch("offer", dict(session=area["session"], choice=choice))
+        out = self.app.studio.confirm(offer["token"], offer["plan_id"], "plan")
+        return out, json.loads((out/"plan.json").read_text("utf8"))
+
+    def test_native_sheet_reconciliation(self):
+        out, plan = self.make_plan()
+        native.validate_xy(plan, out)
+        task = json.loads((out/"task.json").read_text("utf8"))
+        self.assertEqual(task["sheet"], "升降温")
+        self.assertEqual(task["cell_range"], "C4:F14")
+        self.assertEqual([c["header_cell"] for c in task["columns"]], ["D4", "E4", "F4"])
+
+    def test_workbook_refuses_altered_cell_or_snapshot(self):
+        for case in ("sheet", "range", "cell", "rows", "bytes"):
+            out, plan = self.make_plan()
+            data = plan["data_analysis"]
+            if case == "sheet":
+                data["sheet"] = "标准曲线"
+            if case == "range":
+                data["cell_range"] = "C4:F13"
+            if case == "cell":
+                data["rows"][0]["cell_refs"][2] = "F5"
+            if case == "rows":
+                f = out/"rows.csv"
+                f.write_bytes(f.read_bytes().replace(b"0.04", b"0.4"))
+            if case == "bytes":
+                f = out/"input_snapshot.xlsx"
+                f.write_bytes(f.read_bytes()+b"SIMULATED")
+            with self.subTest(case=case), self.assertRaises(ValueError):
+                native.validate_xy(plan, out)
+
+
+class OutputSizeContract(unittest.TestCase):
+    def test_measured_page_gate(self):
+        from studio import page_layout
+        raw = dict(width_mm=255, height_mm=180, vector_ops={"l":154,"S":34}, glyph_count=82)
+        scaled = dict(raw, width_mm=85.01, height_mm=60, min_font_pt=7.25,
+                      text_margins_pt={"left":3.1,"top":6.0,"right":2.0,"bottom":7.0})
+        self.assertAlmostEqual(page_layout.verify_dimensions(raw, scaled), 1/3)
+        cases = [dict(min_font_pt=6.99),dict(width_mm=85.15),dict(height_mm=61),
+                 dict(text_margins_pt={"left": -1}),dict(glyph_count=81),dict(vector_ops={})]
+        for case in cases:
+            with self.subTest(change=case), self.assertRaises(ValueError):
+                page_layout.verify_dimensions(raw, {**scaled, **case})
+
+    def test_require_layout_inputs_before_native_work(self):
+        from studio import page_layout
+        expected = dict(page="85mm",formats=["pdf"],layout=page_layout.PROFILE)
+        with patch.object(page_layout, "dependency_issue", return_value=""):
+            page_layout.check_request(expected)
+            for values in (dict(layout={}), dict(page="90mm"), dict(formats=["png"]),dict(page="origin_default")):
+                with self.subTest(change=values), self.assertRaises(ValueError):
+                    page_layout.check_request({**expected, **values})
+        with patch.object(page_layout, "dependency_issue", return_value="missing pypdf"):
+            page_layout.check_request(dict(page="origin_default", formats=["png"]))
+            with self.assertRaisesRegex(ValueError, "missing pypdf"):
+                page_layout.check_request(expected)
+
+
 if __name__ == "__main__":
     unittest.main()

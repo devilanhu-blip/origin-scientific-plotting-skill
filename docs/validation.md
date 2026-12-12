@@ -1,5 +1,9 @@
 # Validation record
 
+## v0.6.0-alpha.1 · Workbook ranges, local presets and 85 mm PDFs
+
+Simulated XLSX tests covered different values in identically shaped sheets, direct browser selection, a non-A1 header, literal cells and rejection of ambiguous formats. Three native style revisions changed only series two. A second input reused one saved edition. Five native layouts plus a separate browser run produced vector pages about 85.00 × 60.34 mm with a minimum observed text size of 7.49 pt. The original PDF, scaled PDF and PNG were inspected. The 85 mm target applies to the visible PDF page. Desktop Excel, WPS, another Origin workstation and specific journal compliance remain unverified.
+
 ## v0.5.0-alpha.1 · Native error bars on ordered response curves
 
 Simulated checks on one Windows workstation covered zero half-widths, repeated X, negative Y, endpoints crossing zero and plots with one, two and three phases. The edited verification copy changed both Y and the half-width. In a two-phase case, five display states were inspected before and after the edit. Studio controls the two objects in each pair explicitly. Hiding just one object manually may leave the other visible. PNG and PDF pages were inspected. Some caps overlap at repeated X.
@@ -42,6 +46,6 @@ Use the [Studio walkthrough](studio.md) and [tested environment](dependencies.md
 
 ## Limits
 
-The native evidence applies to one workstation, a specific Origin build and simulated inputs. It does not validate your model, unit conversions, measurement uncertainty, publication dimensions, PDF text editability or compatibility with other builds. The legacy two-series profile remains an offline PNG renderer. See the [Studio error-bar profile](half-width.md) for native support. Earlier private pilots used different code and are not counted as evidence for this release.
+The native evidence applies to one workstation, a specific Origin build and simulated inputs. It does not validate your model, unit conversions, measurement uncertainty, other publication dimensions, PDF text editability or compatibility with other builds. The legacy two-series profile remains an offline PNG renderer. See the [Studio error-bar profile](half-width.md) for native support. Earlier private pilots used different code and are not counted as evidence for this release.
 
-For the previous public release, see the [archived Alpha.1 validation record](https://github.com/devilanhu-blip/origin-scientific-plotting-skill/blob/v0.1.0-alpha.1/docs/validation.md).
+For the initial public release, see the [archived Alpha.1 validation record](https://github.com/devilanhu-blip/origin-scientific-plotting-skill/blob/v0.1.0-alpha.1/docs/validation.md).

@@ -33,7 +33,9 @@ def native_issue():
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description="选择数据、图型、风格和输出格式，预览并保存计划或确认 Origin 绘制。", allow_abbrev=False)
-    parser.add_argument("csv", type=Path, nargs="?", help="本机 UTF-8 CSV 文件")
+    parser.add_argument("csv", type=Path, nargs="?", help="本机 UTF-8 CSV 或 XLSX 工作簿")
+    parser.add_argument("--sheet", help="指定工作簿中的一个可见工作表")
+    parser.add_argument("--cell-range", help="含表头的明确矩形区域，如 C4:F12")
     parser.add_argument("--demo", action="store_true", help="打开随附的模拟传感器表")
     parser.add_argument("--no-browser", action="store_true", help="只输出本次选择页地址")
     parser.add_argument("--once", action="store_true", help="完成一份任务后退出")
@@ -42,8 +44,11 @@ def main(argv=None):
     mode.add_argument("--native", action="store_true", help="允许确认后调用本机 Origin，需安装原生依赖")
     parser.add_argument("--worker", help=argparse.SUPPRESS)
     args = parser.parse_args(argv)
+    if args.sheet is not None or args.cell_range is not None:
+        if not (args.sheet and args.cell_range and args.csv and args.csv.suffix.lower() == ".xlsx"):
+            parser.error("工作簿的 --sheet 和 --cell-range 应配套使用，并提供 XLSX 文件。")
     if args.csv and args.demo:
-        parser.error("请在自有 CSV 和模拟案例中选择一种。")
+        parser.error("请在自有表格和模拟案例中选择一种。")
     if args.worker is not None:
         if not args.native or not RUN_NAME.fullmatch(args.worker):
             parser.error("后台任务需要 --native 和有效的任务号。")
@@ -70,6 +75,8 @@ def main(argv=None):
     if args.csv or args.demo:
         try:
             studio.load(DEMO if args.demo else args.csv)
+            if args.sheet:
+                studio.select_range(studio.session_id, args.sheet, args.cell_range)
         except ChoiceError as exc:
             parser.error(str(exc))
     return serve(studio, show=not args.no_browser, once=args.once)

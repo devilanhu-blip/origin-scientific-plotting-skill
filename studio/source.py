@@ -145,10 +145,31 @@ def segment_candidates(records, column):
     return runs
 
 
+def table_snapshot(path, raw, headers, records):
+    """Build identical table metadata from physically numbered CSV or sheet records."""
+    columns = [describe(h, i) for i, h in enumerate(headers, 1)]
+    for index, column in enumerate(columns):
+        column["segment_candidates"] = segment_candidates(records, index)
+    source = dict(
+        name=path.name,
+        source_ref=str(path.resolve()),
+        sha256=sha256(raw).hexdigest(),
+        encoding="UTF-8",
+        headers=headers,
+        row_count=len(records),
+        columns=columns,
+        record_lines=[line for line, _ in records],
+        preview=[row for _, row in records[:3]],
+        preview_rows=[line for line, _ in records[:3]],
+        row_range=[records[0][0], records[-1][0]] if records else [],
+    )
+    return Snapshot(source, records)
+
+
 def inspect_csv(source_ref):
     path = Path(source_ref)
     if path.suffix.casefold() != ".csv":
-        raise SourceError("CSV_FORMAT", "source", "请选择 UTF-8 CSV 文件。")
+        raise SourceError("CSV_FORMAT", "source", "请选择 UTF-8 CSV 或 XLSX 文件。")
     with path.open("rb") as stream:
         raw = stream.read(CSV_LIMIT + 1)
     if len(raw) > CSV_LIMIT:
@@ -187,23 +208,7 @@ def inspect_csv(source_ref):
             records.append((line, row))
     except csv.Error as exc:
         raise SourceError("CSV_FORMAT", f"row[{reader.line_num}]", f"CSV 格式错误，{exc}") from exc
-    columns = [describe(h, i) for i, h in enumerate(headers, 1)]
-    for index, column in enumerate(columns):
-        column["segment_candidates"] = segment_candidates(records, index)
-    source = dict(
-        name=path.name,
-        source_ref=str(path.resolve()),
-        sha256=sha256(raw).hexdigest(),
-        encoding="UTF-8",
-        headers=headers,
-        row_count=len(records),
-        columns=columns,
-        record_lines=[line for line, _ in records],
-        preview=[row for _, row in records[:3]],
-        preview_rows=[line for line, _ in records[:3]],
-        row_range=[records[0][0], records[-1][0]] if records else [],
-    )
-    return Snapshot(source, records)
+    return table_snapshot(path, raw, headers, records)
 
 
 def read_number(token, line, axis):

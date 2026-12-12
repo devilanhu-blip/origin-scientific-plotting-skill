@@ -1,6 +1,6 @@
 ---
 name: origin-alpha
-description: 为 UTF-8 CSV 提供本机可视化选图。可用已验证构建的 Windows Origin 绘制共享 X 的 1–3 个散点、折线或点线系列（单 Y 可分段），按明确依据做线性标准曲线或单 Y 逐行对称绝对半宽误差棒，生成可编辑 OPJU 和 PNG/PDF。另有独立的双系列对称 Y 误差棒离线预览。
+description: Use Origin Studio for local scientific plots from CSV or a selected XLSX range. 核对实验表，在浏览器选图型与风格，按需用本机 Origin 创建可编辑 OPJU、线性标准曲线、分段图或对称 Y 误差棒，并交付 PNG、PDF。
 ---
 
 # Origin scientific plotting
@@ -13,9 +13,13 @@ Keep scatter as the default. For connected data, confirm acquisition order and t
 
 For two or three Y columns, confirm they represent the same quantity and unit. Confirm their individual labels and order. Never normalize or merge unresolved units. The selection order controls native plot and legend order. Check each plot's actual data references and ensure the copy-edit probe changes only the target series. [Shared-X guide](../../../docs/shared-x.md)
 
-1. Identify the selected CSV and the experimental purpose. For a local picker without Origin, run `python -I -B -X utf8 launch.py --once` and optionally append the quoted CSV path. With no path, the operator can choose a local CSV. Add `--demo` only for the built-in simulation. Browser preview requires no third-party Python packages.
+1. Identify the selected table and experimental purpose. If given an XLSX workbook, review [worksheet ranges](../../../docs/workbooks.md) and require an explicit sheet and rectangular area including headers. For a local picker without Origin, run `python -I -B -X utf8 launch.py --once` and optionally append the quoted input path. With no path, the operator can choose a local CSV or XLSX. Add `--demo` only for the built-in simulation. Browser preview requires no third-party Python packages.
 2. When the user wants an editable project, check the [optional environment](../../../docs/dependencies.md), then add `--native` at launch. The user confirms the axes, units, style and output files in the current page. Wait for the result. Protect any open Origin instance. Do not send internal worker commands or substitute a static draft for the requested project.
 3. Read the final JSON and inspect only that run. Check the source, physical rows, OPJU readback, edited copy and cleanup. Open the PNG and render all PDF pages for actual visual review. Record cropping, overlaps, units and any watermark. Report what was checked and link the matching files in `delivery/`. A plan saved without native execution is a plan only. [Details](../../../docs/studio.md)
+
+## Styles and page width
+
+Use [individual styles and saved editions](../../../docs/appearance.md) for a series-specific change. Confirm the target series by its label and column or phase. Compare data and chart digests before and after a style change. The lab library uses order and plot characteristics. Recheck new labels and units when reusing a version. The operator can select a [measured 85 mm PDF](../../../docs/pdf-width.md) under 图件格式. Review the unscaled Origin PDF and final PDF, and verify the measured page and text size in `layout.json`. Keep default sizing unless a width was requested.
 
 ## Linear standard curves
 

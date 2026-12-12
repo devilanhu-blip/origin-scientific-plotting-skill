@@ -6,7 +6,6 @@ import json
 import os
 import re
 import secrets
-import stat
 import time
 import uuid
 from copy import deepcopy
@@ -17,14 +16,16 @@ from .agent_entry import prepare
 from .calibration import FIELDS
 from .half_width import FIELDS as ERROR_FIELDS
 from .plan import PRESETS
-from .source import CSV_LIMIT
+from .source import CSV_LIMIT, SourceError
+from .style_presets import StyleLibrary, redirected
 
 ROOT = Path(__file__).resolve().parents[1]
 DEMO = ROOT / "examples/SIMULATED_sensor_response.csv"
 RUNS = ROOT / "runs"
 STYLES = {"clean": "清晰", "mono": "单色", "talk": "汇报"}
 KEYS = {"x", "y", "x_unit", "y_unit", "y_quantity", "labels", "data_kind", "formats", "preset",
-        "kind", "connect", "connect_reason", "segments", "fit", *FIELDS, *ERROR_FIELDS}
+        "kind", "connect", "connect_reason", "segments", "fit", *FIELDS, *ERROR_FIELDS,
+        "style_ref", "style_overrides", "page"}
 
 
 class ChoiceError(ValueError):
@@ -40,17 +41,6 @@ def file_hash(path):
     return hashlib.sha256(Path(path).read_bytes()).hexdigest()
 
 
-def redirected(path):
-    """Reject symbolic links and Windows reparse points, including junctions."""
-    try:
-        info = path.lstat()
-    except FileNotFoundError:
-        return False
-    return stat.S_ISLNK(info.st_mode) or bool(
-        getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT
-    )
-
-
 def persist(path, obj):
     with path.open("x", encoding="utf-8") as f:
         json.dump(obj, f, ensure_ascii=False, indent=2, allow_nan=False)
@@ -59,7 +49,9 @@ def persist(path, obj):
 def request_for(source, choice):
     require(type(choice) is dict and not set(choice) - KEYS, "请求含未登记的选项，请重新选择")
     for k, v in choice.items():
-        if k in ("connect", "all_standards"):
+        if k in ("style_ref", "style_overrides"):
+            require(type(v) is dict, f"{k} 需要明确的字段对象")
+        elif k in ("connect", "all_standards"):
             require(type(v) is bool, f"{k} 必须为布尔值")
         elif k == "segments":
             require(isinstance(v, list) and 2 <= len(v) <= 3, "请指定两个或三个分段")
@@ -72,7 +64,12 @@ def request_for(source, choice):
             require(type(v) is str and len(v) <= 500, "列名或单位无效")
     if source["name"].upper().startswith("SIMULATED"):
         require(choice.get("data_kind") == "SIMULATED", "模拟文件须保留模拟数据标记")
-    return dict(**deepcopy(choice), expected_sha256=source["sha256"])
+    request = dict(**deepcopy(choice), expected_sha256=source["sha256"])
+    if source.get("format") == "xlsx":
+        require(source["sheet"] and source["cell_range"], "请先选择工作表和包含表头的矩形区域")
+        request.update(sheet=source["sheet"], cell_range=source["cell_range"],
+                       expected_range_sha256=source["range_sha256"])
+    return request
 
 
 def native_issue(plan):
@@ -89,13 +86,17 @@ def native_issue(plan):
     return ""
 
 
-def compile_checked(path, request):
-    r = prepare(path, request)
+def compile_checked(path, request, *, runs=None):
+    r = prepare(path, request, runs=runs)
     if not r["plan"] or r["status"] not in ("PLAN_READY", "OFFLINE_ONLY"):
         raise ChoiceError(
             "；".join(f"{e['location']}　{e['reason']}" for e in r["diagnostics"][:5]) or "请检查列、单位与数据来源"
         )
     return r["plan"]
+
+
+def snapshot_name(data):
+    return "input_snapshot.xlsx" if data.get("format") == "xlsx" else "input_snapshot.csv"
 
 
 def snapshot(plan, folder):
@@ -104,7 +105,7 @@ def snapshot(plan, folder):
     with Path(data["source_ref"]).open("rb") as f:
         raw = f.read(CSV_LIMIT + 1)
     require(hashlib.sha256(raw).hexdigest() == data["sha256"], "原表已变化，任务停止")
-    with (folder / "input_snapshot.csv").open("xb") as f:
+    with (folder / snapshot_name(data)).open("xb") as f:
         f.write(raw)
     with (folder / "rows.csv").open("x", encoding="utf-8-sig", newline="") as f:
         w = csv.writer(f)
@@ -126,6 +127,7 @@ class Studio:
 
     def __init__(self, path=None, *, runs=RUNS, allow_native=False):
         self.runs = Path(runs)
+        self.library = StyleLibrary(self.runs)
         self.allow_native = allow_native
         self.current = None
         self.path = self.source = None
@@ -146,6 +148,19 @@ class Studio:
         self.session_id = secrets.token_urlsafe(18)
         return self.state()
 
+    def select_range(self, session, sheet, cell_range):
+        require(session == self.session_id and self.source, "当前来源已更换，请重新核对")
+        self.cancel()
+        require(self.source.get("format") == "xlsx", "仅 XLSX 支持选择工作表和区域")
+        require(isinstance(sheet, str) and isinstance(cell_range, str) and sheet.strip() and cell_range.strip(),
+                "请提供明确的工作表名称和矩形区域")
+        result = prepare(self.path, dict(sheet=sheet, cell_range=cell_range, expected_sha256=self.source["sha256"]))
+        if not result["source"] or result["status"] == "REJECTED":
+            raise ChoiceError("；".join(f"{i['location']}　{i['reason']}" for i in result["diagnostics"]))
+        self.source = result["source"]
+        self.session_id = secrets.token_urlsafe(18)
+        return self.state()
+
     def enabled(self):
         if callable(self.allow_native):
             return bool(self.allow_native(source=self.source))
@@ -154,7 +169,7 @@ class Studio:
     def state(self):
         src = None
         if self.source:
-            src = {k: v for k, v in self.source.items() if k != "source_ref"}
+            src = deepcopy({k: v for k, v in self.source.items() if k != "source_ref"})
             src["simulated"] = src["name"].upper().startswith("SIMULATED")
             src["demo"] = self.path.resolve() == DEMO.resolve()
         return dict(
@@ -170,7 +185,7 @@ class Studio:
         require(session == self.session_id and self.source, "当前表格已更换，请刷新")
         self.current = None
         request = request_for(self.source, choice)
-        plan = compile_checked(self.path, request)
+        plan = compile_checked(self.path, request, runs=self.runs)
         data = plan["data_analysis"]
         chart = plan["chart_semantics"]
         nonce = secrets.token_urlsafe(24)
@@ -198,6 +213,10 @@ class Studio:
         )
         if "legend" in chart:
             response["legend"] = chart["legend"]
+        if data.get("format") == "xlsx":
+            response.update(sheet=data["sheet"], cell_range=data["cell_range"], format="xlsx",
+                            range_sha256=data["range_sha256"], column_letters=data["column_letters"],
+                            cell_refs=[row["cell_refs"] for row in data["rows"]])
         if "calibration" in data:
             response["calibration"] = deepcopy(data["calibration"])
         if "error" in data:
@@ -213,7 +232,30 @@ class Studio:
             )
         else:
             response["rows"] = [[r["source_row"], r["x"], r["y"]] for r in data["rows"]]
-        return response
+        return deepcopy(response)
+
+    def list_styles(self):
+        try:
+            return self.library.list()
+        except (SourceError, OSError) as exc:
+            raise ChoiceError(f"无法读取本机预设，{exc}") from exc
+
+    def read_style(self, ref):
+        try:
+            return self.library.read(ref)
+        except (SourceError, OSError) as exc:
+            raise ChoiceError(f"本机预设不可用，{exc}") from exc
+
+    def save_style(self, session, plan_id, name):
+        item = self.current
+        require(session == self.session_id and item and time.monotonic() < item["until"],
+                "当前预览已失效，请重新选择")
+        plan = compile_checked(self.path, item["request"], runs=self.runs)
+        require(plan["plan_id"] == plan_id and plan == item["plan"], "请从当前预览保存风格")
+        try:
+            return self.library.save(plan, name)
+        except (SourceError, OSError) as exc:
+            raise ChoiceError(f"无法保存风格，{exc}") from exc
 
     def cancel(self):
         self.current = None
@@ -231,7 +273,7 @@ class Studio:
             require(browser_sha256 is None, "当前数据源已切换")
         require(time.monotonic() < item["until"], "确认已过期，请重新预览")
         require(action in ("plan", "native"), "请选择导出计划或调用 Origin")
-        plan = compile_checked(self.path, item["request"])
+        plan = compile_checked(self.path, item["request"], runs=self.runs)
         require(plan["plan_id"] == plan_id and plan == item["plan"], "计划或预设已变化，请重新核对")
         if action == "native":
             require(self.enabled(), "本次为离线模式，未启动 Origin")
@@ -295,10 +337,10 @@ def revalidate(folder):
         and receipt["target"] == str(canonical)
         and receipt["plan_id"] == plan["plan_id"]
         and receipt["selected"] == plan["delivery"]["files"]
-        and receipt["source_sha256"] == data["sha256"] == file_hash(folder / "input_snapshot.csv")
+        and receipt["source_sha256"] == data["sha256"] == file_hash(folder / snapshot_name(data))
         and receipt["rows_sha256"] == file_hash(folder / "rows.csv"),
         "确认与文件不匹配",
     )
-    now = compile_checked(Path(data["source_ref"]), receipt["request"])
+    now = compile_checked(Path(data["source_ref"]), receipt["request"], runs=RUNS)
     require(plan == now and not native_issue(now), "重新核对未通过")
     return now
