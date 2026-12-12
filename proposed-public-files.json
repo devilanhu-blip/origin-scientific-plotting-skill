@@ -1,5 +1,5 @@
 {
-  "candidate": "v0.6.0-alpha.1",
+  "candidate": "v0.7.0-alpha.1",
   "authorization": "MAINTAINER_REQUESTED_STAGED_RELEASE",
   "scope": "Origin Studio and the offline two-series workflow. Only listed project files and simulated examples. Third-party software, workstations, experiments and private outcomes excluded.",
   "groups": [
@@ -174,6 +174,21 @@
         "tests/test_p6b_offline.py",
         "tests/test_p6c_offline.py",
         "tests/test_pdf_profile.py"
+      ]
+    },
+    {
+      "purpose": "v0.7.0-alpha.1 new files",
+      "rights_review": "Project-authored resources, simulated data or tests only.",
+      "files": [
+        "docs/agent.md",
+        "docs/diagnostics.md",
+        "examples/SIMULATED_cycle_selection.json",
+        "studio/diagnostics.py",
+        "studio/review.py",
+        "tests/test_agent_review.py",
+        "tests/test_p7_data_kind.py",
+        "tests/test_p7_diagnostics.py",
+        "tools/ci_studio.py"
       ]
     }
   ]

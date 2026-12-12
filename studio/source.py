@@ -4,9 +4,11 @@ from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
 from hashlib import sha256
 import io
+import json
 import math
 from pathlib import Path
 import re
+import unicodedata
 
 # The limits, reserved value and decimal round-trip check follow Alpha planner.py.
 CSV_LIMIT = 16 * 1024 * 1024
@@ -40,6 +42,40 @@ UNIT_FACTOR = re.compile(
     r"(?:\^?[+−-]?[0-9]+|[⁺⁻]?[⁰¹²³⁴⁵⁶⁷⁸⁹]+)?"
 )
 BRACKETS = {"(": ")", "（": "）", "[": "]"}
+
+# Fingerprint parsed cells rather than paths, quoting, a BOM or line endings.
+# The offline runtime must also recognize copies without the examples directory.
+SIMULATED_TABLES = {
+    "2775291fbe68fdaedc6414281a11d9ee94b387692c35f8dbb2e49f235e0f5520",
+    "bd25e4dd138b14e050c447351c8654229c19246e081c60f81dfed8546801551d",
+    "fae950bc4bb8643f8b358bd5ab55cd6670f4faa6e399da51e7b1423cc74fef73",
+    "7df280b4317770f30036bf51bf58cdbfb2232f0a05c80ba539f8a390be9e9f3c",
+    "df4aa506bf80a576273ad2cd052539f89a23002ea6b63c6e0bedaee3c0436220",
+    "2368d6895ac815703f1e51ded8404147e7aebc4a841ff75d242c4fcdbf4c1abe",
+    "c69935f10f8c4fbf85fab03409f1e07d7c421762aa2d50d2d96ed8559560a303",
+}
+SIMULATION_MARKER = re.compile(
+    r"(?<![a-z0-9])simulated(?![a-z0-9])|(?<!非)(?<!不是)模拟(?:实验|测试|测量)?数据",
+    re.ASCII | re.I,
+)
+
+
+def simulation_marker(value):
+    return bool(SIMULATION_MARKER.search(unicodedata.normalize("NFKC", value)))
+
+
+def simulated_table(name, headers, records):
+    if name.upper().startswith("SIMULATED") or simulation_marker(name):
+        return True
+    if any(simulation_marker(header) for header in headers):
+        return True
+    if any(simulation_marker(cell) for _, values in records for cell in values):
+        return True
+    if len(records) <= 100:
+        table = [headers, *(values for _, values in records)]
+        text = json.dumps(table, ensure_ascii=False, separators=(",", ":"))
+        return sha256(text.encode("utf8")).hexdigest() in SIMULATED_TABLES
+    return False
 
 
 def issue(code, location, reason):
@@ -152,6 +188,7 @@ def table_snapshot(path, raw, headers, records):
         column["segment_candidates"] = segment_candidates(records, index)
     source = dict(
         name=path.name,
+        simulated=simulated_table(path.name, headers, records),
         source_ref=str(path.resolve()),
         sha256=sha256(raw).hexdigest(),
         encoding="UTF-8",

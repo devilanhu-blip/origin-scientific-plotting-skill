@@ -191,7 +191,10 @@ def validate_xy(plan, out):
 
 
 def axis_text(c):
-    return c["quantity"] + " / " + c["unit"]
+    unit = c["unit"]
+    if "/" in unit and not (unit.startswith("(") and unit.endswith(")")):
+        unit = "(" + unit + ")"
+    return c["quantity"] + " / " + unit
 
 
 def title_for(d):
@@ -200,7 +203,8 @@ def title_for(d):
         label = d["y"]["quantity"] + "标准曲线" if len(d["y"]["quantity"]) <= 18 else "线性标准曲线"
     elif len(label) > 24:
         label = "实验数据"
-    return label + ("（模拟数据）" if d["data_kind"] == "SIMULATED" else "")
+    suffix = {"SIMULATED": "（模拟数据）", "PROCESSED": "（已处理数据）"}
+    return label + suffix.get(d["data_kind"], "")
 
 
 def checked_session(folder, plan):

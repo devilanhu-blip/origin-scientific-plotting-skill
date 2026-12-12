@@ -1,0 +1,71 @@
+"""Pass validated scientific choices to the local UI. Never start a worker from an input file."""
+from copy import deepcopy
+import json
+from pathlib import Path
+
+from .agent_entry import _unique_fields
+from .selection import ChoiceError, require, KEYS
+
+MAX_REQUEST = 32768
+
+
+def _reject(value):
+    raise ValueError("Non-finite numeric literal")
+
+
+def read_request(path):
+    path = Path(path)
+    require(path.suffix.lower() == ".json", "预填方案需要 JSON 文件")
+    try:
+        with path.open("rb") as stream:
+            content = stream.read(MAX_REQUEST + 1)
+        if not content or len(content) > MAX_REQUEST:
+            raise ValueError()
+        request = json.loads(content.decode("utf-8-sig"), object_pairs_hook=_unique_fields, parse_constant=_reject)
+        require(type(request) is dict, "请提供绘图请求对象")
+        names = {"expected_sha256", "expected_range_sha256", "sheet", "cell_range"}
+        require(not set(request) - KEYS - names, "仅接受绘图选项，不接受路径、执行命令或已保存的回执")
+        json.dumps(request, ensure_ascii=False, allow_nan=False).encode("utf8")
+        return request
+    except ChoiceError:
+        raise
+    except (ValueError, RecursionError, OSError, OverflowError) as exc:
+        raise ChoiceError("无法读取预填方案，请核对 JSON 格式、重复字段及 32 KiB 上限") from exc
+
+
+def prefill(studio, request):
+    """Bind to the selected path and sheet. Expose only display fields to the current page."""
+    request = deepcopy(request)
+    source = studio.source
+    require(source and not studio.browser_import, "请选择本机数据文件")
+    require(request.pop("expected_sha256", source["sha256"]) == source["sha256"], "原表与预填方案的摘要不符")
+    if "sheet" in request or "cell_range" in request:
+        sheet = request.pop("sheet", None)
+        area = request.pop("cell_range", None)
+        require(not source.get("cell_range"), "工作表和区域请只在命令行或预填方案中指定一次")
+        studio.select_range(studio.session_id, sheet, area)
+        source = studio.source
+    if "expected_range_sha256" in request:
+        require(source.get("range_sha256") and request.pop("expected_range_sha256") == source["range_sha256"],
+                "选区与预填方案的摘要不符")
+    offer = studio.offer(studio.session_id, request)
+    try:
+        ref = offer["style"].get("style_ref")
+        preset_name = studio.read_style(ref)["name"] if ref else ""
+        prepared = dict(
+            data_kind=offer["data_kind"], x=offer["x"], y=offer["y"], ys=offer.get("ys"),
+            kind=offer["kind"], connect=offer["connect"], connect_reason=offer["connect_reason"],
+            segments=offer.get("segments", []), legend=offer.get("legend", []),
+            error=offer.get("error"), style=offer["style"], preset_name=preset_name,
+            delivery=offer["delivery"], plan_id=offer["plan_id"],
+        )
+        if "calibration" in offer:
+            fit = offer["calibration"]
+            prepared["fit"] = {k: fit[k] for k in ("reason", "all_standards", "role_column", "standard_value")}
+        prepared["explicit_units"] = {k: request[k].strip() for k in ("x_unit", "y_unit", "error_unit")
+                                      if k in request}
+        studio.proposal = (studio.session_id, prepared)
+        return deepcopy(prepared)
+    finally:
+        # A prefill is a suggestion. A fresh browser offer and user confirmation are mandatory.
+        studio.cancel()

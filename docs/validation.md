@@ -1,5 +1,9 @@
 # Validation record
 
+## v0.7.0-alpha.1 · Agent review and local diagnostics
+
+The simulated end-to-end run used two phases from one workbook region with separate absolute half-widths, local edits to the second series and a measured 85 mm PDF. The picker reproduced the proposed plan, detected a format change and matched the restored selection. The worker reopened the project and tested a copy. Native PNG, original PDF and scaled PDF were inspected. Standard-library control cases refused native startup when the bindings were missing. Doctor checks metadata only. Separate native workstations, third-party end users and cross-session ChatGPT behavior remain unverified. The [Windows workflow](../.github/workflows/offline.yml) exercises a standard-library-only workbook and verifies that a missing native binding cannot lead to a native result. Its status log records the observed registration state, without claiming a licensed native test.
+
 ## v0.6.0-alpha.1 · Workbook ranges, local presets and 85 mm PDFs
 
 Simulated XLSX tests covered different values in identically shaped sheets, direct browser selection, a non-A1 header, literal cells and rejection of ambiguous formats. Three native style revisions changed only series two. A second input reused one saved edition. Five native layouts plus a separate browser run produced vector pages about 85.00 × 60.34 mm with a minimum observed text size of 7.49 pt. The original PDF, scaled PDF and PNG were inspected. The 85 mm target applies to the visible PDF page. Desktop Excel, WPS, another Origin workstation and specific journal compliance remain unverified.
@@ -46,6 +50,6 @@ Use the [Studio walkthrough](studio.md) and [tested environment](dependencies.md
 
 ## Limits
 
-The native evidence applies to one workstation, a specific Origin build and simulated inputs. It does not validate your model, unit conversions, measurement uncertainty, other publication dimensions, PDF text editability or compatibility with other builds. The legacy two-series profile remains an offline PNG renderer. See the [Studio error-bar profile](half-width.md) for native support. Earlier private pilots used different code and are not counted as evidence for this release.
+The public native evidence applies to one workstation, a specific Origin build and simulated inputs. It does not validate your model, unit conversions, measurement uncertainty, other publication dimensions, PDF text editability or compatibility with other builds. The legacy two-series profile remains an offline PNG renderer. See the [Studio error-bar profile](half-width.md) for native support. Earlier private pilots used different code and are not counted as evidence for this release.
 
 For the initial public release, see the [archived Alpha.1 validation record](https://github.com/devilanhu-blip/origin-scientific-plotting-skill/blob/v0.1.0-alpha.1/docs/validation.md).

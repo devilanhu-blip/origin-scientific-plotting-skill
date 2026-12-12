@@ -41,9 +41,25 @@ def file_hash(path):
     return hashlib.sha256(Path(path).read_bytes()).hexdigest()
 
 
+class _Written:
+    """Bind publication to bytes emitted by the writer, not a later read of the output."""
+
+    def __init__(self, raw):
+        self.raw = raw
+        self.sha = hashlib.sha256()
+
+    def write(self, text):
+        block = text.encode("utf8")
+        require(self.raw.write(block) == len(block), "文件未写完整")
+        self.sha.update(block)
+        return len(text)
+
+
 def persist(path, obj):
-    with path.open("x", encoding="utf-8") as f:
-        json.dump(obj, f, ensure_ascii=False, indent=2, allow_nan=False)
+    with path.open("xb") as raw:
+        writer = _Written(raw)
+        json.dump(obj, writer, ensure_ascii=False, indent=2, allow_nan=False)
+    return writer.sha.hexdigest()
 
 
 def request_for(source, choice):
@@ -62,7 +78,7 @@ def request_for(source, choice):
             )
         elif k != "formats":
             require(type(v) is str and len(v) <= 500, "列名或单位无效")
-    if source["name"].upper().startswith("SIMULATED"):
+    if source.get("simulated") or source["name"].upper().startswith("SIMULATED"):
         require(choice.get("data_kind") == "SIMULATED", "模拟文件须保留模拟数据标记")
     request = dict(**deepcopy(choice), expected_sha256=source["sha256"])
     if source.get("format") == "xlsx":
@@ -107,7 +123,9 @@ def snapshot(plan, folder):
     require(hashlib.sha256(raw).hexdigest() == data["sha256"], "原表已变化，任务停止")
     with (folder / snapshot_name(data)).open("xb") as f:
         f.write(raw)
-    with (folder / "rows.csv").open("x", encoding="utf-8-sig", newline="") as f:
+    with (folder / "rows.csv").open("xb") as binary:
+        f = _Written(binary)
+        f.write("\ufeff")
         w = csv.writer(f)
         multiple = "ys" in data
         keys = [entry["id"] for entry in plan["chart_semantics"]["legend"]] if multiple else ["y"]
@@ -119,7 +137,8 @@ def snapshot(plan, folder):
             if "error" in data:
                 tokens.append(r["h_text"])
             w.writerow([r["source_row"], r["x_text"], *tokens])
-    persist(folder / "plan.json", plan)
+    plan_hash = persist(folder / "plan.json", plan)
+    return {snapshot_name(data): data["sha256"], "rows.csv": f.sha.hexdigest(), "plan.json": plan_hash}
 
 
 class Studio:
@@ -130,6 +149,7 @@ class Studio:
         self.library = StyleLibrary(self.runs)
         self.allow_native = allow_native
         self.current = None
+        self._confirmed = None
         self.path = self.source = None
         self.browser_import = False
         self.session_id = secrets.token_urlsafe(18)
@@ -170,7 +190,7 @@ class Studio:
         src = None
         if self.source:
             src = deepcopy({k: v for k, v in self.source.items() if k != "source_ref"})
-            src["simulated"] = src["name"].upper().startswith("SIMULATED")
+            src["simulated"] = src.get("simulated", False) or src["name"].upper().startswith("SIMULATED")
             src["demo"] = self.path.resolve() == DEMO.resolve()
         return dict(
             source=src,
@@ -268,7 +288,7 @@ class Studio:
         )
         self.current = None
         if self.browser_import:
-            require(browser_sha256 == self.source["sha256"], "请重新选择原始 CSV，不能用缓存的副本代替本次文件核对")
+            require(browser_sha256 == self.source["sha256"], "请重新选择原始表格，不能用缓存的副本代替本次文件核对")
         else:
             require(browser_sha256 is None, "当前数据源已切换")
         require(time.monotonic() < item["until"], "确认已过期，请重新预览")
@@ -284,7 +304,8 @@ class Studio:
             folder.mkdir(parents=True, exist_ok=False)
         except FileExistsError as exc:
             raise ChoiceError("输出目录已存在，未覆盖。请重新预览") from exc
-        snapshot(plan, folder)
+        self._confirmed = None
+        written = snapshot(plan, folder)
         receipt = dict(
             schema="origin-studio/confirmation-1",
             run=folder.name,
@@ -292,7 +313,8 @@ class Studio:
             plan_id=plan_id,
             request=item["request"],
             source_sha256=plan["data_analysis"]["sha256"],
-            rows_sha256=file_hash(folder / "rows.csv"),
+            rows_sha256=written["rows.csv"],
+            plan_sha256=written["plan.json"],
             source_mode="browser" if self.browser_import else "path",
             browser_sha256=browser_sha256,
             target=str(folder.resolve()),
@@ -300,13 +322,32 @@ class Studio:
             confirmed=datetime.now().astimezone().isoformat(timespec="seconds"),
             native_authorized=action == "native",
         )
-        persist(folder / "confirmation.json", receipt)
+        written["confirmation.json"] = persist(folder / "confirmation.json", receipt)
         if action == "plan":
-            persist(
+            written["evidence.json"] = persist(
                 folder / "evidence.json",
                 dict(status="OFFLINE_ONLY", native_execution="NOT_EXECUTED", plan_id=plan_id),
             )
+        self._confirmed = (receipt, written, self.path)
         return folder
+
+    def verify_publication(self, folder, action):
+        """Use the in-memory approval for the current app, including offline jobs."""
+        require(self._confirmed is not None, "没有可用于交付的本次确认")
+        receipt, written, source = self._confirmed
+        canonical = folder.resolve(strict=True)
+        require(not redirected(self.runs) and not redirected(folder.parent) and not redirected(folder)
+                and canonical.parent == self.runs.resolve(strict=True)
+                and receipt["run"] == folder.name and str(canonical) == receipt["target"]
+                and receipt["action"] == action and receipt["native_authorized"] is (action == "native"),
+                "交付目录或确认动作不匹配")
+        for name, digest in written.items():
+            p = folder / name
+            require(not redirected(p) and p.is_file() and file_hash(p) == digest,
+                    f"确认后文件已改变，未交付 {name}")
+        require(source == self.path and file_hash(source) == receipt["source_sha256"],
+                "确认后来源已改变，请重新选择原件")
+        return receipt["plan_id"], written.copy()
 
 
 def revalidate(folder):
@@ -336,6 +377,7 @@ def revalidate(folder):
         and receipt["run"] == folder.name
         and receipt["target"] == str(canonical)
         and receipt["plan_id"] == plan["plan_id"]
+        and receipt["plan_sha256"] == file_hash(folder / "plan.json")
         and receipt["selected"] == plan["delivery"]["files"]
         and receipt["source_sha256"] == data["sha256"] == file_hash(folder / snapshot_name(data))
         and receipt["rows_sha256"] == file_hash(folder / "rows.csv"),

@@ -91,6 +91,17 @@ class NativeContract(unittest.TestCase):
         self.session.close()
         self.assertEqual(self.host.exits, 1)
 
+    def test_native_versions_match_the_diagnostic(self):
+        from studio.diagnostics import TESTED_PACKAGES
+        tested = {k:v for k,v in TESTED_PACKAGES.items() if k != "pypdf"}
+        with patch.object(guard, "version", side_effect=tested.__getitem__):
+            guard.check_native_versions()
+            for name in tuple(tested):
+                with self.subTest(package=name), patch.dict(tested, {name:"0.0.1"}):
+                    with self.assertRaisesRegex(RuntimeError, name):
+                        guard.check_native_versions()
+        self.assertEqual(self.host.exits, 0)
+
     def test_existing_project_untouched(self):
         self.host.alive = True
         with self.assertRaises(RuntimeError):

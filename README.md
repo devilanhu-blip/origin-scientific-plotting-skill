@@ -1,8 +1,8 @@
 # Origin scientific plotting skill
 
-[简体中文](README.zh-CN.md) · **v0.6.0-alpha.1** · [Download](https://github.com/devilanhu-blip/origin-scientific-plotting-skill/releases/tag/v0.6.0-alpha.1) · [MIT](LICENSE) · [Validation](docs/validation.md)
+[简体中文](README.zh-CN.md) · **v0.7.0-alpha.1** · [Download](https://github.com/devilanhu-blip/origin-scientific-plotting-skill/releases/tag/v0.7.0-alpha.1) · [MIT](LICENSE) · [Validation](docs/validation.md)
 
-Choose a [worksheet area](docs/workbooks.md), compare three live previews and [edit one series](docs/appearance.md). Save reusable style versions locally. A [tested 85 mm PDF profile](docs/pdf-width.md) keeps the original Origin export and measures the scaled vector page.
+An agent can [prefill the picker](docs/agent.md) with the agreed axes, units, range, styles and formats. Review and adjust them before launching Origin. The [read-only diagnostic](docs/diagnostics.md) distinguishes offline use, the native environment and the optional 85 mm profile. One-shot results include local file paths and checksums.
 
 Open a local CSV or select an XLSX area, check the axes and compare three styles in a browser. With the optional Windows connector, Studio creates an editable Origin project, exports PNG and PDF, then reopens a copy to test a cell edit and an axis-title edit. All examples are simulated.
 
@@ -15,6 +15,14 @@ Open a local CSV or select an XLSX area, check the axes and compare three styles
 | Edit a graph in Origin | Studio with `--native` on the [tested Windows build](docs/dependencies.md) | Editable OPJU and a choice of PNG, PDF or both |
 | [Inspect a response with absolute Y half-widths](docs/half-width.md) | Studio, optionally with `--native` | Original-row endpoints and paired Y errors |
 | Preview two ordered series with symmetric Y errors | [Original offline CLI](docs/offline.md) with Pillow | A static PNG, pointwise half-widths and reusable style revisions |
+
+## First check
+
+Use the full project folder with Python 3.12. [Read the diagnostic guide](docs/diagnostics.md) to interpret a blocked item. A successful process exit only means that the check finished.
+
+```powershell
+python -I -B -X utf8 launch.py --doctor
+```
 
 ## Try the local picker
 
@@ -45,9 +53,15 @@ Choose `经过时间 [s]` and `相对压力 [kPa]`, check the units, then select
 
 For the optional single-column layout, also install the pinned dependency in [requirements-layout.txt](requirements-layout.txt) into the same environment. Select **图件格式 → PDF 页宽 → 85 mm**. [Measured example](docs/pdf-width.md)
 
-## Agent use
+## Use the project from an agent
 
-Open this project in a compatible agent workspace and load the [Skill](.agents/skills/origin-alpha/SKILL.md). Try asking it to open the picker, retain the source order and bring the selected OPJU and PNG back after checking the project. [Studio guide](docs/studio.md) · [Scope](docs/capabilities.md)
+Open the complete release directory as the workspace and use [origin-alpha](.agents/skills/origin-alpha/SKILL.md). Ask the agent to retain the acquisition order, show three styles and return an editable project after you confirm. The agent can prepare the options file for you. Try a built-in simulated proposal first.
+
+```powershell
+python -I -B -X utf8 launch.py --once examples/SIMULATED_half_width.csv --review examples/SIMULATED_cycle_selection.json
+```
+
+This example opens offline. Add `--native` if you want to authorize Origin rendering from the page on a supported workstation. After a one-shot submission, the terminal returns local file paths and SHA-256 digests. [How the handoff works](docs/agent.md) · [Studio guide](docs/studio.md) · [Capabilities](docs/capabilities.md)
 
 ## Two-series error-bar gallery
 

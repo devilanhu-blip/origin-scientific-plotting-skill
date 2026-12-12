@@ -2,6 +2,8 @@
 
 | Capability | Studio browser | Optional native worker | Original CLI |
 | --- | --- | --- | --- |
+| [Review a proposal](agent.md) or classify provided, processed values | Yes | Explicit operator decision | No |
+| [Check the environment](diagnostics.md) | Run `launch.py --doctor` separately | No activation | Separate preview doctor |
 | Single-series scatter without errors | Yes | Yes, on the tested host profile | No |
 | Shared X, two or three Y columns with a common quantity and unit | Yes | Yes, with a native legend | No |
 | Ordered lines, line with markers, single-Y phases | Yes | Yes | Independent preview profile |

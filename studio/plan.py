@@ -108,8 +108,13 @@ def validate_options(request):
             yield issue("PAGE", "page", "指定 PDF 页宽时仅支持 85mm，使用原生默认页请省略此选项。")
         elif "pdf" not in formats:
             yield issue("PAGE_REQUIRES_PDF", "formats", "85 mm 为 PDF 页面宽度，请选择 PDF 或两种图件。")
-    if "data_kind" in request and request["data_kind"] not in ("SIMULATED", "MEASURED"):
-        yield issue("DATA_KIND", "data_kind", "数据类别应为 SIMULATED 或 MEASURED。")
+    if "data_kind" in request and request["data_kind"] not in ("SIMULATED", "MEASURED", "PROCESSED"):
+        yield issue("DATA_KIND", "data_kind", "数据类别应为 SIMULATED、MEASURED 或 PROCESSED。")
+
+
+def validate_kind(source, request):
+    if source.get("simulated") and request.get("data_kind") in ("MEASURED", "PROCESSED"):
+        return issue("SIMULATED_SOURCE", "data_kind", "已标注的模拟材料或随附示例必须保留 SIMULATED 类别。")
 
 
 def select_axis(source, request, role, diagnostics):
@@ -388,7 +393,9 @@ def compile_plan(snapshot, request, *, runs=None):
     if not snapshot.records:
         diagnostics.append(issue("NO_DATA", "row[2]", "只有表头，实际观测数为 0。"))
     if "data_kind" not in request:
-        diagnostics.append(issue("DATA_KIND_REQUIRED", "data_kind", "请确认模拟数据或实测数据。"))
+        diagnostics.append(issue("DATA_KIND_REQUIRED", "data_kind", "请确认模拟、实验测量或已处理实验数据。"))
+    elif problem := validate_kind(source, request):
+        diagnostics.append(problem)
     x = select_axis(source, request, "x", diagnostics)
     ys, y = select_y_axes(source, request, x, diagnostics)
     kind = check_connection(request, diagnostics)

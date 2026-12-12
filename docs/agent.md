@@ -1,0 +1,44 @@
+# From a request to an editable graph · 对话式选图
+
+[中文首页](../README.zh-CN.md) · [Skill](../.agents/skills/origin-alpha/SKILL.md) · [Studio](studio.md) · [Diagnostics](diagnostics.md)
+
+A local agent with filesystem and process access can prepare the picker, wait for a choice and verify the files. Use the complete release directory. A copy of the Skill markdown by itself cannot control Origin or run the connector.
+
+## 让 Agent 帮你操作
+
+把完整项目作为工作区打开。支持项目级 Skill 的客户端可以调用 `$origin-alpha`。如果没有自动识别，请让 Agent 阅读仓库内的 [SKILL.md](../.agents/skills/origin-alpha/SKILL.md)。
+
+> 用项目里的选图台核对这份表。保留原顺序。先让我比较几种风格，确认后用本机 Origin 绘制。给我可编辑工程和 PDF，并检查工程是否能改数。没有明确的误差或模型依据就只画散点。
+
+有明确观察顺序或实验方法时，可以一起说明。比如以下请求可用于模拟演示。
+
+> 使用模拟升降温表。以温度为 X、电压为 Y，按采集顺序分别连线，不要跨段。误差列是逐行给定的电压对称绝对半宽。黑白打印，回程用空心三角和虚线。先给我看方案。
+
+## Two practical routes
+
+**Let the operator select fields.** From the project root, run `python -I -B -X utf8 launch.py --once`. Add the quoted CSV or XLSX path if known. Use `--native` when a native result is requested and the [tested installation](dependencies.md) is available. For interactive multi-version work, omit `--once` and end the session from the page.
+
+**Prefill previously agreed choices.** Keep paths separate from scientific controls. Pass a small UTF-8 JSON request and the input path. The caller prepares that file so the operator need not edit JSON. A built-in request can be tried immediately.
+
+```powershell
+python -I -B -X utf8 launch.py --once examples/SIMULATED_half_width.csv --review examples/SIMULATED_cycle_selection.json
+```
+
+The [sample request](../examples/SIMULATED_cycle_selection.json) is tied to the original [simulated table](../examples/SIMULATED_half_width.csv). The same command with `--native` enables the Origin confirmation dialog. Use `--no-browser` if the agent can present the local loopback address to the user. The temporary URL is private to the workstation.
+
+### Agent implementation checklist
+
+1. Ask the planner for the source summary using `prepare(path, {})` in `studio.agent_entry`. Check the data category, headers, units, physical lines and the method requested. For an XLSX file use one explicit [sheet and rectangle](workbooks.md). If the purpose is unclear, let the user select in the picker.
+2. For a complete request call `prepare(path, request)`. Keep `expected_sha256` and, for a workbook, `expected_range_sha256` from the reviewed source. Missing or conflicting values should be resolved at the reported field. Use `SIMULATED` for synthetic data, `MEASURED` for actual readings and `PROCESSED` for already computed real experimental columns. Marking data processed does not validate or reproduce the upstream calculation.
+3. Write **the request object** to a new private JSON file, at most 32 KiB. Do not put local paths, commands, worker options, authorization or a full serialized plan in it. The same fields are used by the API and `--review`. For a workbook supply the sheet and range in the JSON or on the command line, once. Use a fresh local file for a new decision.
+4. Run the picker under the same interpreter. The initial preview must reproduce the proposed plan identity. The operator can change it. Only the last reviewed selection is effective. Wait for **确认并开始绘制** when native delivery is requested. Never call the internal worker directly.
+5. Read the final JSON line. Verify `status`, `action`, `native_execution`, `plan_id`, `folder` and each file's relative `path` and `sha256`. Use the local file paths even after the browser session ends. Files under `delivery/` are selected outputs. Other files identify verification exports and records. A saved plan, cancelled session or failed run is not a native delivery.
+6. For native jobs, require `action="native"`, `status="done"` and `native_execution="FINISHED"`. Reconcile `plan.json`, `confirmation.json`, `evidence.json` and `reopen/readback.json` with the source. Check that the original hash matches the delivered project and the copy edit was restored. Inspect the PNG and all PDF pages visually, including the native original for a sized PDF. Report what was checked, any ambiguity and links to the selected files. Keep private runs off public issue trackers.
+
+## Scope of the scientific choices
+
+- [Shared X](shared-x.md) and [ordered phases](ordered.md) preserve selected order. A connecting line does not specify a fitted model.
+- [Standard curves](calibration.md) require a model rationale and explicit standards. [Error bars](half-width.md) require a separately supplied same-unit absolute half-width with its source and meaning.
+- [Local styles](appearance.md) affect appearance. The optional [85 mm PDF](pdf-width.md) targets visible page width. Neither choice supplies experimental assumptions.
+
+An agent without access to the local process, filesystem or the installed application can explain the workflow or prepare options. Native delivery requires a suitable local host and a completed run.

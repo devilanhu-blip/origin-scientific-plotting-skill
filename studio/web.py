@@ -13,7 +13,7 @@ import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import quote, unquote
-from .source import CSV_LIMIT
+from .source import CSV_LIMIT, inspect_csv
 from .artifacts import generated_names
 from .page_layout import dependency_issue
 from .selection import ChoiceError, require, file_hash, ROOT, DEMO, redirected, revalidate
@@ -100,7 +100,7 @@ def base_styles(offer, choices):
     return profiles
 
 
-def launch(folder):
+def launch(folder, approved=None):
     command = [
         sys.executable,
         "-I",
@@ -115,6 +115,7 @@ def launch(folder):
     # Bind the worker to the specific receipt via a private, one-use stdin pipe.
     plan = revalidate(folder)
     confirmation = file_hash(folder / "confirmation.json")
+    require(approved is None or approved == confirmation, "原生确认已改变，未启动")
     p = subprocess.run(command, cwd=ROOT, input=confirmation, capture_output=True, encoding="utf8")
     if p.returncode:
         with (folder / "worker-error.txt").open("x", encoding="utf8") as f:
@@ -124,7 +125,8 @@ def launch(folder):
             if error:
                 raise ChoiceError(error)
         raise ChoiceError((p.stderr.strip().splitlines() or ["Origin 子进程失败"])[-1])
-    receipt = json.loads((folder / "evidence.json").read_text("utf8"))
+    evidence_bytes = (folder / "evidence.json").read_bytes()
+    receipt = json.loads(evidence_bytes.decode("utf8"))
     expected = plan["delivery"]["files"]
     require(
         receipt.get("status") == "NATIVE_VERIFIED_VISUAL_PENDING"
@@ -150,7 +152,7 @@ def launch(folder):
             == receipt["sha256"][name],
             "交付文件与原生导出不一致",
         )
-    return receipt
+    return receipt, hashlib.sha256(evidence_bytes).hexdigest()
 
 
 class App:
@@ -172,8 +174,9 @@ class App:
         self.page = HTML.read_text("utf8").replace("__STUDIO_TOKEN__", self.token).encode("utf8")
 
     def publish(self, folder, action):
+        approved_id, written = self.studio.verify_publication(folder, action)
         if action == "native":
-            receipt = launch(folder)
+            receipt, written["evidence.json"] = launch(folder, written["confirmation.json"])
             names = [("delivery/" + n, n) for n in receipt["files"]]
             if "calibration.json" in receipt["generated_sha256"]:
                 names.append(("calibration.json", "拟合参数与残差"))
@@ -186,20 +189,38 @@ class App:
             )
         else:
             names = []
+            receipt = json.loads((folder / "evidence.json").read_text("utf8"))
+            require(receipt["status"] == "OFFLINE_ONLY" and receipt["native_execution"] == "NOT_EXECUTED",
+                    "离线计划的执行状态不符")
+        require(receipt["plan_id"] == approved_id, "任务确认与返回的计划不一致")
         names.extend((n, n) for n in ("rows.csv", "plan.json", "evidence.json"))
-        docs = []
+        docs, pending = [], {}
         with self.lock:
             for rel, label in names:
                 file = folder / rel
-                require(file.resolve().is_relative_to(folder.resolve()) and file.is_file(), "产物异常")
+                require(file.resolve().is_relative_to(folder.resolve()) and file.is_file()
+                        and not redirected(file) and not redirected(file.parent), "产物异常")
                 uid = "result/" + secrets.token_urlsafe(12)
                 sha = file_hash(file)
+                if rel in written:
+                    require(sha == written[rel], "交付记录已变化")
                 if action == "native" and file.name in receipt["sha256"]:
                     require(sha == receipt["sha256"][file.name], "取用文件时检测到内容变化")
-                self.files[uid] = (file, sha)
-                docs.append(dict(name=label, url=uid))
+                purpose = ("delivery" if rel.startswith("delivery/") else
+                           "review" if file.suffix in (".pdf", ".png") else "record")
+                item = dict(name=label, path=rel, sha256=sha, purpose=purpose)
+                if not self.once:
+                    pending[uid] = (file, sha)
+                    item["url"] = uid
+                docs.append(item)
+            self.studio.verify_publication(folder, action)
+            require(all(file_hash(folder / item["path"]) == item["sha256"] for item in docs),
+                    "交付前检测到文件变化")
+            self.files.update(pending)
             msg = "工程编辑和数据读回通过。请检查图件的裁切、单位、文字与图例。" if action == "native" else "计划已保存。本次未启动 Origin。"
-            self.job = dict(status="done", message=msg, action=action, folder=str(folder), files=docs)
+            self.job = dict(status="done", message=msg, action=action, folder=str(folder), files=docs,
+                            plan_id=receipt["plan_id"], native_execution=receipt["native_execution"],
+                            visual_review=receipt.get("visual_review","not_applicable"))
             print(json.dumps(self.job, ensure_ascii=False), flush=True)
             self.complete = self.once
 
@@ -221,6 +242,27 @@ class App:
 
     def import_csv(self, name, content):
         return self.import_source(name, content, workbook=False)
+
+    def source_page(self, session, page, browser_sha256=None):
+        s = self.studio
+        require(s.source and session == s.session_id, "当前表格已更换，无法查看旧行")
+        require(type(page) is int and page >= 1, "页码无效")
+        if s.browser_import:
+            require(browser_sha256 == s.source["sha256"], "请重新选择原始表格")
+        if s.source.get("format") == "xlsx":
+            from .xlsx_loader import inspect_xlsx
+            require(s.source.get("cell_range"), "请先选择工作表区域")
+            snapshot = inspect_xlsx(s.path, s.source["sheet"], s.source["cell_range"])
+            require(snapshot.source["range_sha256"] == s.source["range_sha256"], "选区内容已更改")
+        else:
+            snapshot = inspect_csv(s.path)
+        require(snapshot.source["sha256"] == s.source["sha256"], "文件已改变，请重新读取原表")
+        count = len(snapshot.records)
+        pages = max(1, (count+39)//40)
+        require(page <= pages, "页码超出记录范围")
+        offset = (page-1)*40
+        items = [[n, *row] for n, row in snapshot.records[offset:offset+40]]
+        return dict(page=page, pages=pages, count=count, rows=items, sha256=s.source["sha256"])
 
     def import_source(self, name, content, *, workbook):
         with self.lock:
@@ -247,6 +289,7 @@ class App:
             "close": set(),
             "reload": set(),
             "range": {"session", "sheet", "cell_range"},
+            "source-page": {"session", "page"},
             "offer": {"session", "choice"},
             "list-styles": set(),
             "save-style": {"session", "plan_id", "name"},
@@ -255,12 +298,14 @@ class App:
             "folder": set(),
         }
         with self.lock:
-            if key in ("submit", "range") and self.studio.browser_import:
+            if key in ("submit", "range", "source-page") and self.studio.browser_import:
                 keys[key].add("browser_sha256")
             require(key in keys and set(data) == keys[key], "不支持的请求")
             require(not self.closing and not self.complete, "当前选择会话已结束")
             require(self.job["status"] != "running", "请等待本次任务完成")
             s = self.studio
+            if key == "source-page":
+                return self.source_page(**data)
             if key == "close":
                 s.cancel()
                 self.closing = True
@@ -412,6 +457,9 @@ class Handler(BaseHTTPRequestHandler):
                 state["widths_demo"] = bool(app.studio.path and app.studio.path.resolve() == WIDTHS.resolve())
                 if state["browser_import"]:
                     state.update(source=None, session=None, requires_file=True)
+                proposal = getattr(app.studio, "proposal", None)
+                if proposal and state["session"] == proposal[0] and not state["browser_import"]:
+                    state["proposal"] = proposal[1]
                 app.workbook_status(state)
             return self.send(200, state)
         if key == "status":
@@ -460,4 +508,7 @@ def serve(studio, *, show=True, once=False):
             deadline = time.monotonic() + 4
             while time.monotonic() < deadline:
                 server.handle_request()
+    if once and not app.complete:
+        status = "cancelled" if app.closing else "expired"
+        print(json.dumps(dict(status=status, action=None, files=[], native_execution="NOT_EXECUTED")), flush=True)
     return int(app.job["status"] == "failed")

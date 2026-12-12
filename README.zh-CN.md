@@ -1,8 +1,8 @@
 # Origin 科研绘图 Skill
 
-[English](README.md) · **v0.6.0-alpha.1** · [下载](https://github.com/devilanhu-blip/origin-scientific-plotting-skill/releases/tag/v0.6.0-alpha.1) · [MIT 许可证](LICENSE) · [验收范围](docs/validation.md)
+[English](README.md) · **v0.7.0-alpha.1** · [下载](https://github.com/devilanhu-blip/origin-scientific-plotting-skill/releases/tag/v0.7.0-alpha.1) · [MIT 许可证](LICENSE) · [验收范围](docs/validation.md)
 
-可从 [Excel 工作表](docs/workbooks.md) 选择矩形区域，比较三种风格，再[单独调整一条系列并保存实验室版本](docs/appearance.md)。[85 mm 单栏 PDF](docs/pdf-width.md) 会保留 Origin 原始导出并测量成品。
+Agent 可以把对话中已经核对的条件[预填到选图台](docs/agent.md)，用户仍可调整后确认。新增[只读诊断](docs/diagnostics.md)，分别检查离线、原生和 85 mm 版式。一次性结果返回实际文件路径和摘要。
 
 选一份 UTF-8 CSV 或一块 XLSX 工作表区域，核对坐标和单位，在浏览器比较三种风格。装有受支持版本 Origin 的 Windows 用户，还可以让 Studio 创建原生工作簿和图页，导出图件，并在副本上验证保存后仍能编辑。
 
@@ -15,6 +15,14 @@
 | 得到可编辑 Origin 工程 | Studio 加 `--native`，需要[受测本机环境](docs/dependencies.md) | OPJU，另选 PNG、PDF 或两者 |
 | [单 Y 逐行绝对半宽](docs/half-width.md) | Studio，可加 `--native` | 上下端点、原生误差棒和分段图 |
 | 绘制两个带对称 Y 误差棒的系列 | [原离线 CLI](docs/offline.md)，需 Pillow | 静态 PNG，可保存和回放本机风格 |
+
+## 先检查环境
+
+把完整发行包解压到本机可写目录，用准备运行选图台的 Python 3.12 执行以下命令。检查全程不启动 Origin。请分别看离线、原生和版式结果。[诊断指南](docs/diagnostics.md)
+
+```powershell
+python -I -B -X utf8 launch.py --doctor
+```
 
 ## 先试选图，不用安装 Origin
 
@@ -46,6 +54,14 @@ $py = (Resolve-Path '.venv/Scripts/python.exe').Path
 需要单栏测试时，在同一环境另行安装 [PDF 依赖](requirements-layout.txt)。选“图件格式 → PDF 页宽 → 85 mm”。[查看测量方式和排版示例](docs/pdf-width.md)
 
 ## 在 Agent 对话中使用
+
+将完整发行目录作为工作区打开。告诉 Agent 实验变量、已知方法和想要的图件即可，让它负责准备选项。以下命令可以直接打开一份预填好的模拟方案。
+
+```powershell
+python -I -B -X utf8 launch.py --once examples/SIMULATED_half_width.csv --review examples/SIMULATED_cycle_selection.json
+```
+
+默认仅预览和保存计划。需要原生工程时，在受支持的环境加入 `--native`，在页面核对后确认。一次性任务结束后，Agent 按最后一条 JSON 回执中的本机路径和摘要检查交付。[交接示例](docs/agent.md)
 
 在支持项目 Skill 的工作区加载 [origin-alpha](.agents/skills/origin-alpha/SKILL.md)。下面是一条示例请求。
 

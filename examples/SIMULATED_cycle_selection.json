@@ -1,0 +1,37 @@
+{
+  "data_kind": "SIMULATED",
+  "expected_sha256": "9ade3be903b3a40d593de5c6153405555c94c2e83d9b04cf50865d862d1bd7cc",
+  "x": "温度 [K]",
+  "y": "电压 [mV]",
+  "kind": "linesymbol",
+  "connect": true,
+  "connect_reason": "模拟升温与降温按各段的原始采集顺序连接",
+  "segments": [
+    {
+      "start": 2,
+      "end": 6,
+      "label": "升温"
+    },
+    {
+      "start": 7,
+      "end": 11,
+      "label": "降温"
+    }
+  ],
+  "error_column": "半宽 [mV]",
+  "error_source": "模拟仪器逐条给出的电压限值",
+  "error_definition": "每条电压记录的对称绝对半宽，与 Y 同单位",
+  "preset": "mono",
+  "style_overrides": {
+    "s2": {
+      "symbol": "triangle",
+      "fill": "open",
+      "symbol_size": 7,
+      "line": "dash",
+      "line_width": 2
+    }
+  },
+  "formats": [
+    "pdf"
+  ]
+}

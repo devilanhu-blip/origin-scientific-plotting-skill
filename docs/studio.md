@@ -8,6 +8,8 @@ With 64-bit Python 3.12, run from the repository root or a freshly extracted ZIP
 
 | Command | Behavior |
 | --- | --- |
+| `python -I -B -X utf8 launch.py --doctor` | [Report platform, dependencies and session status](diagnostics.md) without starting Origin. |
+| `python -I -B -X utf8 launch.py --review REQUEST.json input.csv` | [Review the agent's proposal](agent.md). The input path is passed separately. |
 | `python -I -B -X utf8 launch.py` | Choose a CSV or XLSX and save a plan. No Origin connection. |
 | `python -I -B -X utf8 launch.py --demo` | Open the simulated sensor data in preview mode. |
 | `python -I -B -X utf8 launch.py --native` | Allow native execution after confirmation, subject to the [version checks](dependencies.md). |
@@ -18,7 +20,7 @@ Append `--no-browser` if your agent can present the temporary local address. The
 ## Select and review
 
 1. Choose **选择 CSV 或 Excel** or a simulated example. For a [workbook](workbooks.md), select a visible sheet and one rectangular range including its header row. The browser sends the selected bytes to a local loopback server. A copy is kept in `runs/imports/` even if you cancel. Refreshing the page requires selecting the original again. A command-line file is read from the supplied path.
-2. Confirm **数据类别** (measured or simulated), X and Y. A CSV must be comma-separated UTF-8 with a unique header row. Use explicit quantities such as `时间 [s]`. Unknown units need confirmation. A unit of `1` denotes a dimensionless quantity. Changing a unit label does not convert values.
+2. Select **核对原表** to page through the CSV records or the chosen worksheet area, 40 rows at a time. Physical row numbers are retained. Confirm **数据类别** (`MEASURED` for original readings, `PROCESSED` for existing columns derived from real experiments, `SIMULATED` for synthetic data), X and Y. A CSV must be comma-separated UTF-8 with a unique header row. An explicit simulation marker or recognized built-in sample prevents relabeling it as real data. This guard cannot authenticate arbitrary source files. Use explicit quantities such as `时间 [s]`. Unknown units need confirmation. A unit of `1` denotes a dimensionless quantity. Changing a unit label does not convert values.
 3. Leave analysis off for ordinary plots. For [symmetric Y errors](half-width.md), choose one Y column and a different half-width column, provide its source and definition and inspect the endpoints. For [linear standards](calibration.md), select the role and review included rows and residuals. In **图型分析**, review any order and inclusion rules. Choose **清晰** (clean), **单色** (mono) or **汇报** (presentation) and the delivery format. To [adjust one series](appearance.md), open **系列细调**. Save editions in **实验室预设**. The **图件格式** panel offers PNG, PDF or both and an [optional 85 mm PDF](pdf-width.md). The preview uses your selected data. Screen dimensions and tick marks can differ from the native graph. Overlapping observations stay in source order.
 4. **保存计划** saves an offline plan. To obtain an editable project, start with `--native`, click **用 Origin 绘制**, inspect the summary, and click **确认并开始绘制**. An existing Origin session blocks the job. No automatic attachment or forced exit. Leave the new instance alone until the job finishes.
 5. Open **打开结果目录**. Check the actual PNG and PDF for units, legibility, overlaps, cropping and watermarks. To change the style, select another preset and submit again. This builds a fresh project and preserves previous output. Manual edits to a previous project do not propagate.

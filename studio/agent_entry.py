@@ -5,7 +5,7 @@ from pathlib import Path
 import re
 import sys
 
-from .plan import compile_plan, digest, validate_options
+from .plan import compile_plan, digest, validate_kind, validate_options
 from .source import SourceError, inspect_csv, issue
 from .xlsx_loader import inspect_xlsx
 
@@ -44,6 +44,8 @@ def prepare(path, request=None, *, runs=None):
         source = snapshot.source
         if source.get("format") == "xlsx" and source["sheet"] is None:
             issues = list(validate_options(request))
+            if problem := validate_kind(source, request):
+                issues.append(problem)
             if request.get("expected_sha256", source["sha256"]) != source["sha256"]:
                 issues.append(issue("SOURCE_CHANGED", "expected_sha256", "工作簿内容已改变，请重新读取。"))
             if "expected_range_sha256" in request:
@@ -158,7 +160,7 @@ def parse_args(argv):
     parser.add_argument("--expected-range-sha256", help="已核对的工作表选区摘要")
     parser.add_argument("--style-overrides", help="按逻辑系列编号指定的外观 JSON 对象")
     parser.add_argument("--style-ref", help="已保存的本机风格 ID、版本、摘要 JSON 对象")
-    parser.add_argument("--data-kind", help="SIMULATED 或 MEASURED")
+    parser.add_argument("--data-kind", help="SIMULATED 模拟、MEASURED 实测、PROCESSED 使用者已整理或计算的真实实验列。仅使用给定值，不核定原计算。")
     parser.add_argument("--fit-reason", help="标准范围内采用线性模型的实验依据")
     parser.add_argument("--all-standards", action="store_true", help="明确全表均为标准样")
     parser.add_argument("--role-column", help="混表中样品角色列的完整表头")

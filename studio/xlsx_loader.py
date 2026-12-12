@@ -12,7 +12,7 @@ import zlib
 from pathlib import Path
 from xml.etree import ElementTree as ET
 
-from .source import CSV_LIMIT, MAX_ROWS, Snapshot, SourceError, table_snapshot
+from .source import CSV_LIMIT, MAX_ROWS, SourceError, simulation_marker, table_snapshot
 
 XLSX_LIMIT = CSV_LIMIT
 MAX_PARTS = 512
@@ -311,7 +311,10 @@ def worksheet(book, name, title, area, strings, styles):
                 require(text_size <= MAX_PART, "LIMIT", where, "选区文本过长。")
                 values[col,line] = text
     bounds = Rectangle(left,top,right,bottom) if right else None
-    return bounds, values
+    # Markers may span formatting runs in a single cell, including above the
+    # selected rectangle. Never join text from different cells.
+    marked = any(simulation_marker(rich_text(node)) for node in root.iter(XML + "is"))
+    return bounds, values, marked
 
 
 def build_table(path, raw, metadata, area, values):
@@ -346,13 +349,13 @@ def read_workbook(book, path, raw, sheet, cell_range):
     require(1 <= len(nodes) <= MAX_SHEETS, "LIMIT", "workbook", "需包含 1 到 64 张工作表。")
     names, paths, sheets = set(), set(), []
     strings, styles = [], [True]
-    if sheet is not None:
-        for kind, target in targets.values():
-            if kind == "sharedStrings":
-                root = xml_part(book, target, XML+"sst")
-                strings = [rich_text(si) for si in root.findall(XML+"si")]
-            if kind == "styles":
-                styles = read_styles(book, target)
+    for kind, target in targets.values():
+        if kind == "sharedStrings":
+            root = xml_part(book, target, XML+"sst")
+            strings = [rich_text(si) for si in root.findall(XML+"si")]
+        if kind == "styles" and sheet is not None:
+            styles = read_styles(book, target)
+    simulated = any(simulation_marker(text) for text in strings)
     selected = None
     for node in nodes:
         title = node.get("name", "")
@@ -366,13 +369,16 @@ def read_workbook(book, path, raw, sheet, cell_range):
         if title == sheet:
             require(not hidden, "HIDDEN_SHEET", title, "不能选择隐藏工作表。")
             area = rectangle(cell_range, f"{title}!{cell_range}", selection=True)
-        bounds, values = worksheet(book, name, title, area, strings, styles)
+        bounds, values, marked = worksheet(book, name, title, area, strings, styles)
+        simulated = simulated or marked or simulation_marker(title)
         sheets.append(dict(name=title, range=bounds.name if bounds else None, hidden=hidden))
         if area:
             require(bounds and bounds.contains(area.left, area.top) and bounds.contains(area.right, area.bottom),
                     "RANGE", f"{sheet}!{area.name}", "选区超出已存单元格范围。")
             selected = area, values
     metadata = dict(format="xlsx", sheets=sheets, sheet=sheet, encoding="OOXML")
+    if simulated:
+        metadata["simulated"] = True
     if sheet is None:
         snapshot = table_snapshot(path, raw, [], [])
         snapshot.source.update(metadata, cell_range=None, range_sha256=None, header_row=None, column_letters=[])

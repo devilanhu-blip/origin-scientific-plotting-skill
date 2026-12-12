@@ -22,6 +22,8 @@ jobs:
       - name: Assemble and verify the proposed release ZIP
         shell: pwsh
         run: python -I -B -X utf8 tools/package_snapshot.py (Join-Path $env:RUNNER_TEMP 'reviewed-archive')
+      - name: Check Studio with the standard library and no Origin modules
+        run: python -I -B -S -X utf8 tools/ci_studio.py
       - name: Install locked preview and PDF test dependencies in an isolated environment
         shell: pwsh
         run: |

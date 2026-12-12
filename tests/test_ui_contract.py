@@ -842,6 +842,72 @@ class UIContract(unittest.TestCase):
         self.assertFalse(self.runs.exists())
         self.worker.assert_not_called()
 
+    def test_publication_must_use_confirmed_bytes(self):
+        for action in ("plan", "native"):
+            for target in ("rows.csv","plan.json","input_snapshot.csv","confirmation.json",
+                           "evidence.json","source","rows_and_receipt"):
+                if action == "native" and target == "evidence.json":
+                    continue
+                with self.subTest(action=action, target=target):
+                    self.path.write_text(CSV, "utf-8-sig")
+                    s = selection.Studio(self.path, runs=self.runs, allow_native=True)
+                    app = web.App(s, once=True)
+                    offer = app.dispatch("offer",dict(session=s.session_id,choice=CHOICE))
+                    folder = s.confirm(**submission(offer,action))
+                    if target=="source":
+                        self.path.write_text(CSV.replace("-2","20"),"utf-8-sig")
+                    elif target=="rows_and_receipt":
+                        rows=folder/"rows.csv"
+                        rows.write_bytes(rows.read_bytes().replace(b"0.500",b"500"))
+                        receipt=read(folder/"confirmation.json")
+                        receipt["rows_sha256"]=sha(rows)
+                        (folder/"confirmation.json").write_text(json.dumps(receipt),"utf8")
+                    elif target.endswith(".json"):
+                        data=read(folder/target)
+                        if target=="plan.json":
+                            data["data_analysis"]["rows"][0]["y"]=22
+                        else:
+                            data["plan_id"]="b"*64
+                        (folder/target).write_text(json.dumps(data),"utf8")
+                    else:
+                        (folder/target).write_bytes(b"SIMULATED altered bytes")
+                    app.work(folder,action)
+                    self.assertEqual(app.job["status"], "failed")
+                    self.assertEqual(app.job["files"], [])
+                    self.assertEqual(app.files,{})
+                    self.assertFalse((folder/"delivery").exists())
+        self.worker.assert_not_called()
+
+    def test_agent_receipt_uses_local_paths_and_hashes_without_live_urls(self):
+        self.app.once = True
+        job = self.mock_submit("normal")
+        self.assertTrue(self.app.complete)
+        self.assertEqual(job["native_execution"], "FINISHED")
+        self.assertEqual(job["plan_id"], read(self.app.folder / "plan.json")["plan_id"])
+        self.assertEqual(self.app.files, {})
+        delivered = [f["path"] for f in job["files"] if f["purpose"] == "delivery"]
+        self.assertEqual(delivered, ["delivery/project.opju", "delivery/graph.pdf"])
+        self.assertEqual([f["path"] for f in job["files"] if f["purpose"] == "review"], ["graph.png"])
+        for f in job["files"]:
+            self.assertNotIn("url", f)
+            self.assertEqual(f["sha256"], sha(self.app.folder / f["path"]))
+
+    def test_agent_prefill_session_and_clear(self):
+        from studio.review import prefill
+        suggestion = prefill(self.studio, CHOICE)
+        self.assertIsNone(self.studio.current)
+        with self.local_http() as call:
+            first = json.loads(call("state")[1])
+            self.assertEqual(first["proposal"]["plan_id"], suggestion["plan_id"])
+            self.assertNotIn("token",first["proposal"])
+            self.assertNotIn("source_ref",first["proposal"])
+            offer = json.loads(call("offer",dict(session=first["session"],choice=CHOICE))[1])
+            self.assertEqual(offer["plan_id"],suggestion["plan_id"])
+            self.assertEqual(call("demo",{})[0],200)
+            self.assertNotIn("proposal",json.loads(call("state")[1]))
+            self.assertEqual(call("submit",submission(offer))[0],400)
+        self.worker.assert_not_called()
+
     def test_layout_delivery_and_offline_fallback(self):
         self.worker.side_effect = self.fake_worker
         self.studio.allow_native = True
@@ -915,6 +981,43 @@ class UIContract(unittest.TestCase):
             self.assertEqual(self.finish()["status"], "done")
         self.worker.assert_not_called()
 
+    def test_page_through_all_reviewed_rows_with_original_tokens(self):
+        rows = [f"{n},0.{n:03d},备注,{90-n}" for n in range(85)]
+        raw = (HEADER + "\n".join(rows) + "\n").encode("utf8")
+        with self.local_http() as call:
+            status, state = upload(call, self.path.name, raw)
+            self.assertEqual(status, 200)
+            payload = dict(session=state["session"], page=1)
+            self.assertEqual(call("source-page", payload)[0], 400)
+            payload["browser_sha256"] = sha256(raw).hexdigest()
+            all_rows = []
+            for index, length in enumerate([40,40,5],1):
+                status, body = call("source-page", dict(payload, page=index))
+                self.assertEqual(status,200,body[:180])
+                result = json.loads(body)
+                self.assertEqual((result["page"], result["count"], result["pages"]), (index,85,3))
+                self.assertEqual(len(result["rows"]),length)
+                all_rows.extend(result["rows"])
+            self.assertEqual(all_rows, [[i,*row.split(",")] for i,row in enumerate(rows,2)])
+            for bad in (dict(page=0),dict(page=4),dict(page=True),dict(page="1"),
+                        dict(session="stale"),dict(browser_sha256="bad"),dict(path="other.csv")):
+                self.assertEqual(call("source-page",{**payload,**bad})[0],400)
+            self.studio.path.write_bytes(raw.replace(b"0.003", b"9.000"))
+            self.assertEqual(call("source-page",payload)[0],400)
+            self.assertEqual(call("demo",{})[0],200)
+            self.assertEqual(call("source-page",payload)[0],400)
+        self.worker.assert_not_called()
+
+    def test_source_page_keeps_multiline_record_numbers(self):
+        session = self.studio.session_id
+        result = self.app.dispatch("source-page", dict(session=session,page=1))
+        self.assertEqual([r[0] for r in result["rows"]],[2,4,5,6])
+        with self.path.open(encoding="utf-8-sig", newline="") as f:
+            self.assertEqual(result["rows"][0][3], list(csv.reader(f))[1][2])
+        self.path.write_bytes(b"SIMULATED replacement")
+        with self.assertRaises(ValueError):
+            self.app.dispatch("source-page", dict(session=session,page=1))
+
     def test_workbook_http_select_change_and_snapshot(self):
         from studio.workbook_demo import example_workbook
         raw, ranges = example_workbook()
@@ -943,6 +1046,10 @@ class UIContract(unittest.TestCase):
             self.assertNotEqual(source["session"], initial["session"])
             self.assertEqual(source["source"]["column_letters"], list("CDEF"))
             self.assertEqual(source["source"]["preview_rows"], [5,6,7])
+            request = dict(session=source["session"], page=1, browser_sha256=sha256(raw).hexdigest())
+            status, body = call("source-page", request)
+            self.assertEqual(status, 200, body[:200])
+            self.assertEqual(json.loads(body)["rows"][-1], [14,"降温","290","0.92","0.05"])
             xy = dict(data_kind="SIMULATED", x="温度 [K]", y="电压 [mV]")
             status, body = call("offer", dict(session=source["session"], choice=xy))
             self.assertEqual(status, 200, body[:200])

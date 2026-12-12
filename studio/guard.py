@@ -62,6 +62,15 @@ def _deny(*args, **kwargs):
     raise RuntimeError("Studio 禁止隐式启动、附着和关闭 Origin")
 
 
+def check_native_versions():
+    """Apply the same tested package profile as the explicit diagnostic, before activation."""
+    from .diagnostics import TESTED_PACKAGES
+    for name, expected in TESTED_PACKAGES.items():
+        if name != "pypdf":
+            _check(version(name) == expected,
+                   f"当前 {name} 版本未经验证。受测版本为 {expected}，请先运行 --doctor。")
+
+
 class Host:
     """Only used in a disposable, isolated process. No changes on disk."""
 
@@ -69,6 +78,7 @@ class Host:
         _check(
             sys.flags.isolated
             and sys.dont_write_bytecode
+            and sys.implementation.name == "cpython"
             and sys.version_info[:2] == (3, 12)
             and sys.platform == "win32"
             and sys.maxsize > 2**32,
@@ -82,10 +92,7 @@ class Host:
             file_version(self.program) == (10, 3, 5, 243),
             "Native support is limited to Origin 2026b build 10.3.5.243. No instance was started.",
         )
-        _check(
-            version("originpro") == "1.1.15" and version("OriginExt") == "1.2.5",
-            "本版本仅验证 originpro 1.1.15 与 OriginExt 1.2.5",
-        )
+        check_native_versions()
         import OriginExt
 
         self.factory = OriginExt.Application

@@ -1,5 +1,6 @@
 """Open the local Studio planner. Native rendering requires explicit opt-in."""
 import argparse
+import json
 import re
 import sys
 import sysconfig
@@ -11,10 +12,8 @@ ROOT = Path(__file__).resolve().parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from studio.selection import ChoiceError, DEMO, RUNS, Studio
-
 NATIVE_MODULES = ("originpro", "OriginExt", "numpy", "pandas")
-RUN_NAME = re.compile(r"(?:SIMULATED|MEASURED)_\d{8}_\d{6}_[a-f0-9]{8}")
+RUN_NAME = re.compile(r"(?:SIMULATED|MEASURED|PROCESSED)_\d{8}_\d{6}_[a-f0-9]{8}")
 
 
 def native_issue():
@@ -36,6 +35,9 @@ def main(argv=None):
     parser.add_argument("csv", type=Path, nargs="?", help="本机 UTF-8 CSV 或 XLSX 工作簿")
     parser.add_argument("--sheet", help="指定工作簿中的一个可见工作表")
     parser.add_argument("--cell-range", help="含表头的明确矩形区域，如 C4:F12")
+    parser.add_argument("--review", type=Path, metavar="REQUEST.json",
+                        help="预填 Agent 已核对的绘图选项，仍需在页面确认")
+    parser.add_argument("--doctor", action="store_true", help="输出只读环境诊断并退出，不启动 Origin")
     parser.add_argument("--demo", action="store_true", help="打开随附的模拟传感器表")
     parser.add_argument("--no-browser", action="store_true", help="只输出本次选择页地址")
     parser.add_argument("--once", action="store_true", help="完成一份任务后退出")
@@ -44,6 +46,16 @@ def main(argv=None):
     mode.add_argument("--native", action="store_true", help="允许确认后调用本机 Origin，需安装原生依赖")
     parser.add_argument("--worker", help=argparse.SUPPRESS)
     args = parser.parse_args(argv)
+    if args.doctor:
+        if any(v is not None and v is not False for k, v in vars(args).items() if k != "doctor"):
+            parser.error("--doctor 须单独使用，不打开表格或浏览器")
+        from studio.diagnostics import doctor
+        print(json.dumps(doctor(), ensure_ascii=False, indent=2, allow_nan=False))
+        return 0
+    from studio.selection import ChoiceError, DEMO, RUNS, Studio
+
+    if args.review and (not args.csv or args.demo or args.worker is not None):
+        parser.error("--review 需要单独提供本机 CSV 或 XLSX 数据路径")
     if args.sheet is not None or args.cell_range is not None:
         if not (args.sheet and args.cell_range and args.csv and args.csv.suffix.lower() == ".xlsx"):
             parser.error("工作簿的 --sheet 和 --cell-range 应配套使用，并提供 XLSX 文件。")
@@ -77,6 +89,9 @@ def main(argv=None):
             studio.load(DEMO if args.demo else args.csv)
             if args.sheet:
                 studio.select_range(studio.session_id, args.sheet, args.cell_range)
+            if args.review:
+                from studio.review import prefill, read_request
+                prefill(studio, read_request(args.review))
         except ChoiceError as exc:
             parser.error(str(exc))
     return serve(studio, show=not args.no_browser, once=args.once)

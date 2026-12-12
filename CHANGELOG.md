@@ -1,5 +1,9 @@
 # Changes
 
+## v0.7.0-alpha.1 · Agent review and local diagnostics
+
+An agent can [prefill the picker](docs/agent.md) with the agreed axes, units, range, styles and formats. Review and adjust them before launching Origin. The [read-only diagnostic](docs/diagnostics.md) distinguishes offline use, the native environment and the optional 85 mm profile. One-shot results include local file paths and checksums.
+
 ## v0.6.0-alpha.1 · Workbook ranges, local presets and 85 mm PDFs
 
 Choose a [worksheet area](docs/workbooks.md), compare three live previews and [edit one series](docs/appearance.md). Save reusable style versions locally. A [tested 85 mm PDF profile](docs/pdf-width.md) keeps the original Origin export and measures the scaled vector page.
