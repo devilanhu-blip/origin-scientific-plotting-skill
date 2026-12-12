@@ -1,0 +1,879 @@
+"""SIMULATED tests for Studio, local HTTP and worker handoff. No native software."""
+import argparse
+from contextlib import contextmanager, redirect_stderr, redirect_stdout
+import csv
+from hashlib import sha256
+from http.client import HTTPConnection
+import io
+import json
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
+from threading import Barrier, Thread
+import unittest
+from unittest.mock import patch
+from urllib.parse import quote
+
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+BLOCKED = (
+    "originpro",
+    "originext",
+    "origin_tools",
+    "studio.native",
+    "studio.guard",
+    "pyorigin",
+    "doctor",
+    "pythoncom",
+    "win32com",
+    "comtypes",
+    "psutil",
+)
+PROTECTED = False
+ATTEMPTS = []
+OBSERVATIONS = []
+
+
+def protect(event, args):
+    if not PROTECTED:
+        return
+    native_import = event == "import" and args[0].casefold().startswith(BLOCKED)
+    if native_import or event.startswith(
+        ("subprocess.Popen", "os.startfile", "os.system", "winreg.", "ctypes.dlopen")
+    ):
+        ATTEMPTS.append(event)
+        raise AssertionError(f"Forbidden call during offline test: {event}")
+
+
+sys.addaudithook(protect)
+PROTECTED = True
+try:
+    import launch
+    from studio import selection, web
+finally:
+    PROTECTED = False
+
+
+X = "驻留时长 [ms]"
+Y = "光电信号 (回扫) (mV)"
+HEADER = f"序列,{Y},备注,{X}\n"
+CSV = HEADER + 'A,-2,"跨\n行",0\nB,0.500,,4\nC,3.125,,1\nD,3.125,,1\n'
+CHOICE = dict(x=X, y=Y, preset="clean", formats=["png", "pdf"], data_kind="SIMULATED")
+STYLE = {"clean": ("#0072B2", 5), "mono": ("#000000", 5), "talk": ("#174C80", 8)}
+
+
+def read(path):
+    return json.loads(path.read_text("utf-8"))
+
+
+def sha(path):
+    return sha256(path.read_bytes()).hexdigest()
+
+
+def submission(offer, action="plan"):
+    return dict(token=offer["token"], plan_id=offer["plan_id"], action=action)
+
+
+def browser_submission(offer, content, action="plan"):
+    return {**submission(offer, action), "browser_sha256": sha256(content).hexdigest()}
+
+
+def upload(call, name, content, **overrides):
+    encoded = quote(name, safe="-_.!~*'()")
+    headers = {"Content-Type": "text/csv", "X-CSV-Name": encoded, **overrides}
+    status, body = call("import", content, **headers)
+    return status, json.loads(body)
+
+
+class UIContract(unittest.TestCase):
+    def setUp(self):
+        global PROTECTED
+        PROTECTED = True
+        self.addCleanup(self.stop_protection)
+        temporary = TemporaryDirectory(prefix="SIMULATED_界面_")
+        self.addCleanup(temporary.cleanup)
+        self.path = Path(temporary.name) / "SIMULATED_光电响应 δ.csv"
+        self.path.write_text(CSV, "utf-8-sig")
+        self.runs = self.path.parent / "SIMULATED_结果"
+        self.studio = selection.Studio(self.path, runs=self.runs)
+        self.app = web.App(self.studio)
+        self.worker = self.enterContext(
+            patch.object(web.subprocess, "run", side_effect=AssertionError("Unexpected launch"))
+        )
+        self.enterContext(patch.object(selection, "RUNS", self.runs))
+        self.enterContext(redirect_stdout(io.StringIO()))
+
+    def stop_protection(self):
+        global PROTECTED
+        PROTECTED = False
+        self.assertEqual(ATTEMPTS, [])
+        self.assertFalse([name for name in sys.modules if name.casefold().startswith(BLOCKED)])
+
+    def offer(self, **edits):
+        return self.app.dispatch(
+            "offer", {"session": self.studio.session_id, "choice": {**CHOICE, **edits}}
+        )
+
+    def test_launcher_defaults_to_offline_without_probing(self):
+        with patch.object(
+            launch, "native_issue", side_effect=AssertionError("Unexpected probe")
+        ), patch.object(web, "serve", return_value=0) as serve:
+            for arguments in ([], ["--demo"], ["--plan-only", str(self.path)]):
+                self.assertEqual(launch.main(arguments), 0)
+                studio = serve.call_args.args[0]
+                self.assertFalse(studio.enabled())
+                if arguments == ["--demo"]:
+                    self.assertTrue(studio.state()["source"]["simulated"])
+                    self.assertTrue(studio.state()["source"]["demo"])
+            with redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as error:
+                launch.main(["--worker", "SIMULATED_20261212_010101_abcdef01"])
+            self.assertEqual(error.exception.code, 2)
+            self.assertEqual(serve.call_count, 3)
+        self.worker.assert_not_called()
+
+    def test_native_requires_platform_version_and_every_module(self):
+        self.enterContext(patch.object(launch.sys, "platform", "win32"))
+        self.enterContext(patch.object(launch.sys, "version_info", (3, 12, 1)))
+        self.enterContext(patch.object(launch.sysconfig, "get_platform", return_value="win-amd64"))
+        lookup = self.enterContext(patch.object(launch, "find_spec"))
+        serve = self.enterContext(patch.object(web, "serve", return_value=0))
+        for module in ("originpro", "OriginExt", "numpy", "pandas"):
+            with self.subTest(module=module):
+                lookup.side_effect = lambda name: None if name == module else object()
+                with redirect_stderr(io.StringIO()) as diagnostic, self.assertRaises(SystemExit):
+                    launch.main(["--native"])
+                self.assertIn(module, diagnostic.getvalue())
+        serve.assert_not_called()
+        lookup.side_effect = None
+        with patch.object(launch.sys, "version_info", (3, 11, 9)):
+            self.assertTrue(launch.native_issue())
+        with patch.object(launch.sysconfig, "get_platform", return_value="win32"):
+            self.assertTrue(launch.native_issue())
+        with patch.object(launch.sys, "platform", "linux"):
+            self.assertTrue(launch.native_issue())
+        self.assertEqual(launch.main(["--native", "--no-browser"]), 0)
+        self.assertTrue(serve.call_args.args[0].enabled())
+        self.worker.assert_not_called()
+
+    def finish(self, app=None):
+        app = app or self.app
+        app.worker.join(5)
+        self.assertFalse(app.worker.is_alive())
+        return app.job
+
+    def test_nine_choices_and_separate_runs(self):
+        original = sha(self.path)
+        saved = {}
+        for preset, (color, size) in STYLE.items():
+            for formats in (["png"], ["pdf"], ["png", "pdf"]):
+                with self.subTest(preset=preset, formats=formats):
+                    offer = self.offer(preset=preset, formats=formats)
+                    self.assertEqual(
+                        offer["rows"], [[2, 0, -2], [4, 4, 0.5], [5, 1, 3.125], [6, 1, 3.125]]
+                    )
+                    self.assertEqual(offer["csv_rows"], [2, 6])
+                    self.assertEqual(offer["style"]["color"], color)
+                    self.assertEqual(offer["style"]["symbol_size"], size)
+                    files = ["project.opju", *[f"graph.{ext}" for ext in formats]]
+                    self.assertEqual(offer["delivery"]["files"], files)
+                    self.assertEqual(offer["delivery"]["page"], "origin_default")
+                    folder = self.studio.confirm(**submission(offer))
+                    self.assertEqual(folder, self.runs / offer["run"])
+                    self.assertNotIn(folder, saved)
+                    self.assertEqual(read(folder / "evidence.json")["native_execution"], "NOT_EXECUTED")
+                    self.assertEqual(sha(folder / "input_snapshot.csv"), original)
+                    self.assertEqual(read(folder / "plan.json")["plan_id"], offer["plan_id"])
+                    receipt = read(folder / "confirmation.json")
+                    self.assertEqual(receipt["selected"], files)
+                    self.assertFalse(receipt["native_authorized"])
+                    with (folder / "rows.csv").open(encoding="utf-8-sig", newline="") as stream:
+                        self.assertEqual(
+                            list(csv.reader(stream))[1:],
+                            [
+                                ["2", "0", "-2"],
+                                ["4", "4", "0.500"],
+                                ["5", "1", "3.125"],
+                                ["6", "1", "3.125"],
+                            ],
+                        )
+                    saved[folder] = {p.name: sha(p) for p in folder.iterdir()}
+                    OBSERVATIONS.append(
+                        dict(
+                            preset=preset,
+                            formats=formats,
+                            selected=files,
+                            rows=offer["rows"],
+                            plan_id=offer["plan_id"],
+                        )
+                    )
+        self.assertEqual(len(saved), 9)
+        for folder, hashes in saved.items():
+            self.assertEqual(hashes, {p.name: sha(p) for p in folder.iterdir()})
+        self.assertEqual(sha(self.path), original)
+        self.worker.assert_not_called()
+
+    def test_second_page_and_reload(self):
+        earlier, later = self.offer(), self.offer(preset="mono")
+        with self.assertRaises(selection.ChoiceError):
+            self.app.dispatch("submit", submission(earlier))
+        self.studio.confirm(**submission(later))
+        with self.assertRaises(selection.ChoiceError):
+            self.studio.confirm(**submission(later))
+        old_session, old_offer = self.studio.session_id, self.offer()
+        self.app.dispatch("reload", {})
+        with self.assertRaises(selection.ChoiceError):
+            self.studio.offer(old_session, CHOICE)
+        with self.assertRaises(selection.ChoiceError):
+            self.studio.confirm(**submission(old_offer))
+        self.worker.assert_not_called()
+
+    def test_concurrent_submission_consumes_one_token(self):
+        offer = self.offer()
+        gate = Barrier(3, timeout=5)
+        outcomes = []
+
+        def submit():
+            gate.wait()
+            try:
+                self.app.dispatch("submit", submission(offer))
+            except selection.ChoiceError:
+                outcomes.append("blocked")
+            else:
+                outcomes.append("accepted")
+
+        tabs = [Thread(target=submit) for _ in range(2)]
+        for tab in tabs:
+            tab.start()
+        gate.wait()
+        for tab in tabs:
+            tab.join(5)
+        self.assertCountEqual(outcomes, ["accepted", "blocked"])
+        self.assertEqual(self.finish()["status"], "done")
+        self.assertEqual(list(self.runs.iterdir()), [Path(offer["target"])])
+        self.worker.assert_not_called()
+
+    def test_switch_table_invalidates_old_preview(self):
+        old = self.offer()
+        other = self.path.parent / "SIMULATED_切换.csv"
+        other.write_text("距离 [mm],计数 [1]\n3,8\n0,1\n", "utf-8")
+        state = self.app.import_csv(other.name, other.read_bytes())
+        self.assertEqual(state["source"]["name"], other.name)
+        self.assertEqual(self.studio.path, self.runs / "imports" / sha(other) / other.name)
+        self.assertEqual(self.studio.path.read_bytes(), other.read_bytes())
+        with self.assertRaises(selection.ChoiceError):
+            self.app.dispatch("submit", browser_submission(old, other.read_bytes()))
+        new = self.offer(x="距离 [mm]", y="计数 [1]")
+        self.assertEqual(new["rows"], [[2, 3, 8], [3, 0, 1]])
+        self.assertNotEqual(old["plan_id"], new["plan_id"])
+        self.worker.assert_not_called()
+
+    def test_cancel_expiry_and_disabled(self):
+        offer = self.offer()
+        self.app.dispatch("cancel", {})
+        with self.assertRaises(selection.ChoiceError):
+            self.app.dispatch("submit", submission(offer))
+        offer = self.offer()
+        with patch.object(selection.time, "monotonic", return_value=self.studio.current["until"]):
+            with self.assertRaisesRegex(selection.ChoiceError, "过期"):
+                self.studio.confirm(**submission(offer))
+        with self.assertRaisesRegex(selection.ChoiceError, "离线"):
+            self.app.dispatch("submit", submission(self.offer(), "native"))
+        self.assertFalse(self.runs.exists())
+        self.worker.assert_not_called()
+
+    def test_source_change_and_collision(self):
+        offer = self.offer()
+        self.path.write_text(CSV.replace("-2", "-9"), "utf-8-sig")
+        with self.assertRaisesRegex(selection.ChoiceError, "来源|变化"):
+            self.studio.confirm(**submission(offer))
+        self.assertFalse(self.runs.exists())
+        self.studio.load(self.path)
+        offer = self.offer()
+        target = Path(offer["target"])
+        target.mkdir(parents=True)
+        sentinel = target / "plan.json"
+        sentinel.write_text("SIMULATED sentinel", "utf-8")
+        with self.assertRaisesRegex(selection.ChoiceError, "已存在"):
+            self.studio.confirm(**submission(offer))
+        self.assertEqual(sentinel.read_text("utf-8"), "SIMULATED sentinel")
+        self.assertEqual(list(target.iterdir()), [sentinel])
+        self.worker.assert_not_called()
+
+    def test_bad_choices_and_identity(self):
+        for invalid in (
+            dict(preset="missing"),
+            dict(formats=["svg"]),
+            dict(output="SIMULATED"),
+            dict(data_kind="MEASURED"),
+            dict(y_unit="V"),
+            dict(connect=True),
+        ):
+            with self.subTest(invalid=invalid), self.assertRaises(selection.ChoiceError):
+                self.offer(**invalid)
+        for edit in (
+            dict(plan_id="0" * 64),
+            dict(token="wrong"),
+            dict(action="print"),
+            dict(path="extra"),
+        ):
+            with self.subTest(edit=edit), self.assertRaises(selection.ChoiceError):
+                self.app.dispatch("submit", {**submission(self.offer()), **edit})
+        offer = self.offer()
+        self.studio.current["request"]["preset"] = "mono"
+        with self.assertRaises(selection.ChoiceError):
+            self.app.dispatch("submit", submission(offer))
+        self.worker.assert_not_called()
+        self.assertFalse(self.runs.exists())
+
+    def test_one_row_inspection_only(self):
+        self.path.write_text(HEADER + "A,0.250,,0\n", "utf-8")
+        self.studio.load(self.path)
+        self.studio.allow_native = True  # In-memory fixture. All launches remain intercepted.
+        offer = self.offer()
+        self.assertIn("两条", offer["native_issue"])
+        with self.assertRaises(selection.ChoiceError):
+            self.app.dispatch("submit", submission(offer, "native"))
+        self.app.dispatch("submit", submission(self.offer()))
+        self.assertEqual(self.finish()["status"], "done")
+        self.worker.assert_not_called()
+
+    def test_source_gate_is_rechecked_on_confirmation(self):
+        allowed = {sha(self.path)}
+
+        def ready(*, source):
+            return source is not None and source["sha256"] in allowed
+
+        self.studio.allow_native = ready
+        self.assertTrue(self.studio.state()["native"])
+        offer = self.offer()
+        self.assertEqual(offer["native_issue"], "")
+        allowed.clear()
+        with self.assertRaisesRegex(selection.ChoiceError, "离线"):
+            self.app.dispatch("submit", submission(offer, "native"))
+        self.assertFalse(self.studio.state()["native"])
+        self.assertIn("离线", self.offer()["native_issue"])
+        self.assertFalse(self.runs.exists())
+        self.worker.assert_not_called()
+
+    def fake_worker(self, command, *, cwd, input, **kwargs):
+        self.assertEqual(command[-2], "--worker")
+        self.assertEqual(command[-3], "--native")
+        self.assertEqual(Path(command[-4]), web.LAUNCHER)
+        self.assertEqual(cwd, ROOT)
+        folder = self.runs / command[-1]
+        self.assertEqual(input, sha(folder / "confirmation.json"))
+        plan = selection.revalidate(folder)
+        self.assertEqual(plan["data_analysis"]["data_kind"], "SIMULATED")
+        files = list(plan["delivery"]["files"])
+        if self.scenario == "failure":
+            return subprocess.CompletedProcess(command, 1, "", "SIMULATED worker error")
+        if self.scenario == "incomplete":
+            files.remove("project.opju")
+        if self.scenario == "wrong_format":
+            files = ["project.opju", "graph.png"]
+        (folder / "delivery").mkdir()
+        # Placeholders only, discarded with the test fixture. Never presented as graphics or OPJU.
+        originals = ("project.opju", "graph.png", "graph.pdf")
+        for name in originals:
+            (folder / name).write_bytes(f"SIMULATED placeholder for {name}".encode())
+        for name in files:
+            shutil.copyfile(folder / name, folder / "delivery" / name)
+        generated = {name: sha(folder / name) for name in originals}
+        hashes = {**generated, "rows.csv": sha(folder / "rows.csv")}
+        evidence = dict(
+            status="NATIVE_VERIFIED_VISUAL_PENDING",
+            files=files,
+            native_execution="FINISHED",
+            generated_sha256=generated,
+            project_sha256=generated["project.opju"],
+            plan_id=plan["plan_id"],
+            simulated_worker=True,
+            sha256=hashes,
+            visual_review="pending",
+        )
+        if self.scenario == "bad_hash":
+            # Internally consistent metadata, contradicted only by the actual file bytes.
+            evidence["project_sha256"] = "0" * 64
+            generated["project.opju"] = "0" * 64
+            hashes["project.opju"] = "0" * 64
+        elif self.scenario == "wrong_project_sha256":
+            evidence["project_sha256"] = "0" * 64
+        elif self.scenario.startswith("wrong_generated:"):
+            generated[self.scenario.split(":", 1)[1]] = "0" * 64
+        elif self.scenario.startswith("missing_field:"):
+            del evidence[self.scenario.split(":", 1)[1]]
+        elif self.scenario == "wrong_plan":
+            evidence["plan_id"] = "0" * 64
+        elif self.scenario == "changed_copy":
+            (folder / "delivery" / "graph.pdf").write_bytes(b"SIMULATED changed copy")
+        elif self.scenario == "changed_review_png":
+            (folder / "graph.png").write_bytes(b"SIMULATED changed review artifact")
+        elif self.scenario == "changed_rows":
+            (folder / "rows.csv").write_bytes(b"SIMULATED changed rows")
+        elif self.scenario == "changed_confirmation":
+            receipt = read(folder / "confirmation.json")
+            receipt["confirmed"] = "SIMULATED modified timestamp"
+            (folder / "confirmation.json").write_text(json.dumps(receipt), "utf-8")
+        elif self.scenario == "changed_source":
+            self.path.write_text(CSV.replace("-2", "99"), "utf-8-sig")
+        selection.persist(folder / "evidence.json", evidence)
+        return subprocess.CompletedProcess(command, 0, "", "")
+
+    def mock_submit(self, scenario):
+        self.scenario = scenario
+        self.worker.side_effect = self.fake_worker
+        self.studio.allow_native = True
+        offer = self.offer(preset="talk", formats=["pdf"])
+        self.app.dispatch("submit", submission(offer, "native"))
+        job = self.finish()
+        self.worker.assert_called_once()
+        OBSERVATIONS.append(
+            dict(
+                mock_worker=scenario,
+                requested=offer["delivery"]["files"],
+                status=job["status"],
+                names=[f["name"] for f in job["files"]],
+            )
+        )
+        return job
+
+    def test_worker_handoff(self):
+        self.studio.allow_native = True
+        self.scenario = "ok"
+        self.worker.side_effect = self.fake_worker
+        for preset in STYLE:
+            for formats in (["png"], ["pdf"], ["png", "pdf"]):
+                with self.subTest(preset=preset, formats=formats):
+                    offer = self.offer(preset=preset, formats=formats)
+                    self.app.dispatch("submit", submission(offer, "native"))
+                    job = self.finish()
+                    self.assertEqual(job["status"], "done", job["message"])
+                    expected = ["project.opju", *[f"graph.{ext}" for ext in formats]]
+                    delivered = [
+                        f["name"] for f in job["files"] if f["name"].startswith(("project.", "graph."))
+                    ]
+                    self.assertEqual(sorted(delivered), sorted(expected))
+                    reviews = [f["name"] for f in job["files"] if f["name"].startswith("查看验收")]
+                    self.assertCountEqual(
+                        reviews, ["查看验收 " + ext.upper() for ext in ("png", "pdf") if ext not in formats]
+                    )
+                    OBSERVATIONS.append(
+                        dict(
+                            mock_worker="ok",
+                            preset=preset,
+                            requested=expected,
+                            delivered=delivered,
+                            review_links=reviews,
+                            status=job["status"],
+                        )
+                    )
+        self.assertEqual(self.worker.call_count, 9)
+
+    def test_worker_failure(self):
+        job = self.mock_submit("failure")
+        self.assertEqual(job["status"], "failed")
+        self.assertIn("SIMULATED worker error", job["message"])
+        self.assertFalse(job["files"])
+
+    def test_missing_opju_in_worker_manifest(self):
+        self.assertEqual(self.mock_submit("incomplete")["status"], "failed")
+
+    def test_wrong_format_in_worker_manifest(self):
+        self.assertEqual(self.mock_submit("wrong_format")["status"], "failed")
+
+    def test_wrong_worker_hash(self):
+        self.assertEqual(self.mock_submit("bad_hash")["status"], "failed")
+
+    def test_generation_and_readback_digests(self):
+        cases = ["wrong_project_sha256", "missing_field:project_sha256", "missing_field:generated_sha256"]
+        cases.extend("wrong_generated:" + name for name in ("project.opju", "graph.png", "graph.pdf"))
+        for scenario in cases:
+            with self.subTest(scenario=scenario):
+                self.worker.reset_mock()
+                job = self.mock_submit(scenario)
+                self.assertEqual(job["status"], "failed")
+                self.assertIn("回执", job["message"])
+                self.assertEqual(job["files"], [])
+                self.assertEqual(self.app.files, {})
+
+    def test_wrong_worker_plan(self):
+        self.assertEqual(self.mock_submit("wrong_plan")["status"], "failed")
+
+    def test_changed_delivery_copy(self):
+        self.assertEqual(self.mock_submit("changed_copy")["status"], "failed")
+
+    def test_changed_review_png(self):
+        self.assertEqual(self.mock_submit("changed_review_png")["status"], "failed")
+
+    def test_changed_rows_at_publish(self):
+        self.assertEqual(self.mock_submit("changed_rows")["status"], "failed")
+
+    def test_changed_confirmation_at_publish(self):
+        self.assertEqual(self.mock_submit("changed_confirmation")["status"], "failed")
+
+    def test_changed_source_at_publish(self):
+        self.assertEqual(self.mock_submit("changed_source")["status"], "failed")
+
+    def test_revalidate_exported_rows(self):
+        self.studio.allow_native = True
+        folder = self.studio.confirm(**submission(self.offer(), "native"))
+        selection.revalidate(folder)
+        rows = folder / "rows.csv"
+        rows.write_text(rows.read_text("utf-8-sig").replace("0.500", "500"), "utf-8-sig")
+        with self.assertRaises(selection.ChoiceError):
+            selection.revalidate(folder)
+
+    def test_changed_after_confirmation(self):
+        self.studio.allow_native = True
+        for name in ("plan.json", "confirmation.json", "input_snapshot.csv", "original"):
+            with self.subTest(name=name):
+                folder = self.studio.confirm(**submission(self.offer(), "native"))
+                if name == "original":
+                    self.path.write_text(CSV.replace("-2", "20"), "utf-8-sig")
+                elif name == "input_snapshot.csv":
+                    (folder / name).write_text(CSV.replace("-2", "20"), "utf-8-sig")
+                else:
+                    saved = read(folder / name)
+                    if name == "plan.json":
+                        saved["appearance"]["color"] = "#FF0000"
+                    else:
+                        saved["selected"] = ["graph.pdf"]
+                    (folder / name).write_text(json.dumps(saved), "utf-8")
+                with self.assertRaises(selection.ChoiceError):
+                    selection.revalidate(folder)
+        self.worker.assert_not_called()
+
+    @contextmanager
+    def local_http(self):
+        with web.LocalServer(self.app) as server:
+            thread = Thread(target=server.serve_forever, kwargs={"poll_interval": 0.03})
+            thread.start()
+            try:
+
+                def call(key, body=None, **overrides):
+                    headers = {
+                        "Origin": server.origin,
+                        "X-Studio": self.app.token,
+                        "Content-Type": "application/json",
+                        **overrides,
+                    }
+                    conn = HTTPConnection("127.0.0.1", server.server_port, timeout=3)
+                    try:
+                        raw = body if isinstance(body, bytes) else json.dumps(body).encode()
+                        conn.request(
+                            "GET" if body is None else "POST",
+                            self.app.prefix + key,
+                            None if body is None else raw,
+                            headers,
+                        )
+                        response = conn.getresponse()
+                        return response.status, response.read()
+                    finally:
+                        conn.close()
+
+                yield call
+            finally:
+                server.shutdown()
+                thread.join(5)
+
+    def test_local_http(self):
+        with self.local_http() as call:
+            status, html = call("")
+            self.assertEqual(status, 200)
+            self.assertIn(self.app.token.encode(), html)
+            self.assertNotIn(b"__STUDIO_TOKEN__", html)
+            state = json.loads(call("state")[1])
+            self.assertNotIn("source_ref", state["source"])
+            payload = dict(session=state["session"], choice=CHOICE)
+            for headers in [{"X-Studio": "stale"}, {"Origin": "null"}, {"Content-Type": "text/plain"}]:
+                # Check header rejection without leaving an unread body on the socket.
+                self.assertEqual(call("offer", b"", **headers)[0], 403)
+            self.assertEqual(call("offer", b'{"choice":{},"choice":{}}')[0], 400)
+            self.assertEqual(call("offer", {**payload, "path": "SIMULATED"})[0], 400)
+            status, body = call("offer", payload)
+            self.assertEqual(status, 200)
+            submit = submission(json.loads(body))
+            self.assertEqual(call("submit", submit)[0], 200)
+            self.assertEqual(self.finish()["status"], "done")
+            job = json.loads(call("status")[1])
+            self.assertEqual(call("submit", submit)[0], 400)
+            self.assertEqual(
+                [f["name"] for f in job["files"]], ["rows.csv", "plan.json", "evidence.json"]
+            )
+            url = job["files"][0]["url"]
+            self.assertEqual(call(url)[1], (self.app.folder / "rows.csv").read_bytes())
+            (self.app.folder / "rows.csv").write_text("SIMULATED changed", "utf-8")
+            self.assertEqual(call(url)[0], 400)
+            self.worker.assert_not_called()
+
+    def test_http_import_reimport_cancel_and_submit(self):
+        self.studio = selection.Studio(runs=self.runs)
+        self.app = web.App(self.studio)
+        name = "SIMULATED_波形 β + 5% (甲).CSV"
+        plain = CSV.replace("\n", "\r\n").encode("utf-8")
+        raw = b"\xef\xbb\xbf" + plain
+        with self.local_http() as call:
+            self.assertIsNone(json.loads(call("state")[1])["source"])
+            previous = None
+            for round_name, content in (("bom", raw), ("repeat", raw), ("plain", plain)):
+                status, state = upload(call, name, content)
+                self.assertEqual(status, 200, state)
+                self.assertIs(state["browser_import"], True)
+                source = state["source"]
+                expected = sha256(content).hexdigest()
+                self.assertEqual(source["sha256"], expected)
+                self.assertEqual(source["name"], name)
+                self.assertTrue(source["simulated"])
+                self.assertNotIn("source_ref", source)
+                self.assertEqual(source["headers"], ["序列", Y, "备注", X])
+                self.assertEqual(source["row_count"], 4)
+                self.assertEqual(source["preview_rows"], [2, 4, 5])
+                self.assertEqual([source["columns"][i]["unit"] for i in (3, 1)], ["ms", "mV"])
+                stored = self.runs / "imports" / expected / name
+                self.assertEqual(self.studio.path, stored)
+                self.assertEqual(stored.read_bytes(), content)
+                if previous is not None:
+                    old_state, old_offer = previous
+                    self.assertNotEqual(old_state["session"], state["session"])
+                    self.assertEqual(call("submit", browser_submission(old_offer, content))[0], 400)
+                    self.assertEqual(
+                        call("offer", dict(session=old_state["session"], choice=CHOICE))[0], 400
+                    )
+                payload = dict(session=state["session"], choice=CHOICE)
+                status, body = call("offer", payload)
+                self.assertEqual(status, 200)
+                offer = json.loads(body)
+                self.assertEqual((offer["x"]["unit"], offer["y"]["unit"]), ("ms", "mV"))
+                self.assertEqual(offer["rows"], [[2, 0, -2], [4, 4, 0.5], [5, 1, 3.125], [6, 1, 3.125]])
+                if round_name == "repeat":
+                    self.assertEqual(previous[1]["plan_id"], offer["plan_id"])
+                if round_name == "plain":
+                    self.assertNotEqual(previous[1]["plan_id"], offer["plan_id"])
+                OBSERVATIONS.append(
+                    dict(
+                        http_import=round_name,
+                        name=name,
+                        sha256=expected,
+                        byte_count=len(content),
+                        original_bytes_match=True,
+                        headers=source["headers"],
+                        xy_units=["ms", "mV"],
+                        rows=offer["rows"],
+                    )
+                )
+                previous = state, offer
+            self.assertEqual(len(list((self.runs / "imports").glob("*/*"))), 2)
+            self.assertEqual((self.runs / "imports" / sha256(raw).hexdigest() / name).read_bytes(), raw)
+            self.assertEqual(call("cancel", {})[0], 200)
+            self.assertEqual(call("submit", browser_submission(offer, plain))[0], 400)
+            self.assertEqual(list(self.runs.iterdir()), [self.runs / "imports"])
+            active = json.loads(call("offer", payload)[1])
+            self.assertEqual(call("submit", browser_submission(active, plain))[0], 200)
+            self.assertEqual(self.finish()["status"], "done")
+            self.assertEqual(call("submit", browser_submission(active, plain))[0], 400)
+            folder = self.app.folder
+            self.assertEqual((folder / "input_snapshot.csv").read_bytes(), plain)
+            receipt = read(folder / "confirmation.json")
+            self.assertEqual(receipt["source_mode"], "browser")
+            self.assertEqual(receipt["source_sha256"], sha256(plain).hexdigest())
+            self.assertEqual(receipt["browser_sha256"], receipt["source_sha256"])
+            self.assertEqual(read(folder / "evidence.json")["native_execution"], "NOT_EXECUTED")
+            self.worker.assert_not_called()
+
+    def test_browser_refresh_requires_file_and_reselection(self):
+        name = "SIMULATED_刷新.csv"
+        raw = self.path.read_bytes()
+        changed = raw.replace(b"0.500", b"9.125")
+        with self.local_http() as call:
+            status, state = upload(call, name, raw)
+            self.assertEqual(status, 200)
+            old_offer = self.offer()
+            self.assertEqual(call("")[0], 200)
+            status, body = call("state")
+            self.assertEqual(status, 200)
+            refreshed = json.loads(body)
+            self.assertIs(refreshed["browser_import"], True)
+            self.assertIs(refreshed["requires_file"], True)
+            self.assertIsNone(refreshed["source"])
+            self.assertIsNone(refreshed["session"])
+            self.assertNotIn(state["source"]["sha256"].encode(), body)
+            self.assertEqual(call("offer", dict(session=refreshed["session"], choice=CHOICE))[0], 400)
+            self.assertEqual(call("submit", submission(old_offer))[0], 400)
+            self.assertEqual(call("reload", {})[0], 400)
+            self.assertEqual(call("submit", browser_submission(old_offer, raw))[0], 400)
+            self.assertEqual(list(self.runs.iterdir()), [self.runs / "imports"])
+            status, selected = upload(call, name, changed)
+            self.assertEqual(status, 200)
+            self.assertNotEqual(selected["session"], state["session"])
+            self.assertEqual(selected["source"]["sha256"], sha256(changed).hexdigest())
+            payload = dict(session=selected["session"], choice=CHOICE)
+            status, body = call("offer", payload)
+            self.assertEqual(status, 200)
+            new_offer = json.loads(body)
+            self.assertEqual(new_offer["rows"][1][2], 9.125)
+            self.assertEqual(call("submit", browser_submission(new_offer, changed))[0], 200)
+            self.assertEqual(self.finish()["status"], "done")
+            self.assertEqual((self.app.folder / "input_snapshot.csv").read_bytes(), changed)
+            OBSERVATIONS.append(
+                dict(
+                    http_import="refresh",
+                    requires_file=True,
+                    source=None,
+                    session=None,
+                    reload_status=400,
+                    old_offer_after_reload=400,
+                    reselected_status=200,
+                    old_sha256=sha256(raw).hexdigest(),
+                    new_sha256=sha256(changed).hexdigest(),
+                )
+            )
+            self.worker.assert_not_called()
+
+    def test_browser_submit_requires_current_digest(self):
+        raw = self.path.read_bytes()
+        changed = raw.replace(b"0.500", b"5.000")
+        self.studio.allow_native = True
+        with self.local_http() as call:
+            self.assertEqual(upload(call, self.path.name, raw)[0], 200)
+            variants = {
+                "missing": {},
+                "null": {"browser_sha256": None},
+                "modified": {"browser_sha256": sha256(changed).hexdigest()},
+                "bom_stripped": {"browser_sha256": sha256(raw.removeprefix(b"\xef\xbb\xbf")).hexdigest()},
+            }
+            for action in ("plan", "native"):
+                for variant, fields in variants.items():
+                    with self.subTest(action=action, variant=variant):
+                        offer = self.offer()
+                        status, body = call("submit", {**submission(offer, action), **fields})
+                        self.assertEqual(status, 400)
+                        self.assertIn("error", json.loads(body))
+                        self.assertFalse(Path(offer["target"]).exists())
+                        self.assertIsNone(self.app.worker)
+                        OBSERVATIONS.append(
+                            dict(
+                                http_import="digest_rejected",
+                                action=action,
+                                variant=variant,
+                                status=status,
+                                worker_created=False,
+                            )
+                        )
+            self.worker.assert_not_called()
+
+    def test_browser_worker_revalidates_receipt(self):
+        raw = self.path.read_bytes()
+        self.studio.allow_native = True
+        self.app.import_csv(self.path.name, raw)
+        self.scenario = "ok"
+        self.worker.side_effect = self.fake_worker
+        self.app.dispatch("submit", browser_submission(self.offer(), raw, "native"))
+        job = self.finish()
+        self.assertEqual(job["status"], "done", job["message"])
+        self.worker.assert_called_once()
+        folder = self.app.folder
+        path = folder / "confirmation.json"
+        receipt = read(path)
+        self.assertEqual(receipt["source_mode"], "browser")
+        self.assertEqual(receipt["browser_sha256"], sha256(raw).hexdigest())
+        receipt["browser_sha256"] = "0" * 64
+        path.write_text(json.dumps(receipt), "utf-8")
+        with self.assertRaises(selection.ChoiceError):
+            selection.revalidate(folder)
+
+    def test_path_source_rejects_browser_digest(self):
+        self.assertFalse(self.studio.state()["browser_import"])
+        with self.assertRaises(selection.ChoiceError):
+            self.app.dispatch("submit", browser_submission(self.offer(), self.path.read_bytes()))
+        self.assertFalse(self.runs.exists())
+        self.worker.assert_not_called()
+
+    def test_http_import_invalid_input(self):
+        name = "SIMULATED_不能写入.csv"
+        raw = CSV.encode("utf-8")
+        old_offer = self.offer()
+        with self.local_http() as call:
+            for headers in (
+                {"X-Studio": "stale"},
+                {"Origin": "null"},
+                {"Content-Type": "application/json"},
+            ):
+                self.assertEqual(upload(call, name, b"", **headers)[0], 403)
+            for invalid in (
+                "",
+                "../" + name,
+                "目录/" + name,
+                "目录\\" + name,
+                " " + name,
+                "SIMULATED_文件.txt",
+                "SIMULATED_冒号:文件.csv",
+                "SIMULATED_换\n行.csv",
+            ):
+                with self.subTest(invalid=invalid):
+                    status, error = upload(call, invalid, raw)
+                    self.assertEqual(status, 400)
+                    self.assertIn("文件名", error["error"])
+                    OBSERVATIONS.append(dict(http_import="invalid_basename", name=invalid, status=status))
+            for label, content, hint in (
+                ("empty", b"", "空"),
+                ("invalid_utf8", b"\xff\xfe" + raw, "UTF-8"),
+            ):
+                status, error = upload(call, name, content)
+                self.assertEqual(status, 400)
+                self.assertIn(hint, error["error"])
+                OBSERVATIONS.append(dict(http_import=label, status=status, reason=error["error"]))
+            self.assertEqual(call("submit", submission(old_offer))[0], 400)
+            self.assertEqual(self.studio.path, self.path)
+            self.assertFalse(self.runs.exists())
+            self.worker.assert_not_called()
+
+    def test_http_import_rejects_changed_copy(self):
+        raw = self.path.read_bytes()
+        with self.local_http() as call:
+            self.assertEqual(upload(call, self.path.name, raw)[0], 200)
+            stored = self.studio.path
+            modified = raw.replace(b"0.500", b"0.999")
+            stored.write_bytes(modified)
+            status, error = upload(call, self.path.name, raw)
+            self.assertEqual(status, 400)
+            self.assertIn("副本", error["error"])
+            self.assertEqual(stored.read_bytes(), modified)
+            self.assertEqual(self.path.read_bytes(), raw)
+            self.worker.assert_not_called()
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--record", type=Path, help="Write a new SIMULATED_* report outside the checkout")
+    args = parser.parse_args()
+    if args.record is None:
+        unittest.main(argv=[sys.argv[0]], verbosity=2)
+    folder = args.record.resolve()
+    if folder.is_relative_to(ROOT) or not folder.name.startswith("SIMULATED"):
+        parser.error("Use a new SIMULATED_<unique> directory outside the checkout")
+    folder.mkdir(parents=True, exist_ok=False)
+    paths = [Path(__file__), web.HTML, web.LAUNCHER, Path(web.__file__), Path(selection.__file__)]
+    paths += [ROOT / "studio" / f"{name}.py" for name in ("agent_entry", "source", "plan")]
+    before = {str(path.relative_to(ROOT)): sha(path) for path in paths}
+    suite = unittest.defaultTestLoader.loadTestsFromTestCase(UIContract)
+    with (folder / "tests.log").open("x", encoding="utf-8") as log:
+        result = unittest.TextTestRunner(stream=log, verbosity=2).run(suite)
+    summary = dict(
+        data_kind="SIMULATED",
+        native_execution="NOT_EXECUTED",
+        monitored_attempts=ATTEMPTS,
+        worker="mock only",
+        checks=result.testsRun,
+        failures=[t.id() for t, _ in result.failures],
+        errors=[t.id() for t, _ in result.errors],
+        observations=OBSERVATIONS,
+        sha256=before,
+        stable=all(sha(ROOT / key) == value for key, value in before.items()),
+    )
+    selection.persist(folder / "summary.json", summary)
+    print((folder / "tests.log").read_text("utf-8"))
+    sys.exit(0 if result.wasSuccessful() and summary["stable"] else 1)

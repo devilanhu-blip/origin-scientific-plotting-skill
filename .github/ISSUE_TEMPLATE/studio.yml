@@ -1,0 +1,28 @@
+name: Studio preview or native export
+description: Report a problem with column selection, preview, a saved project or its exports.
+title: "[Studio] "
+body:
+  - type: dropdown
+    id: stage
+    attributes:
+      label: Where did it happen?
+      options:
+        - CSV selection and units
+        - Browser preview or plan
+        - Origin startup and session checks
+        - OPJU, PNG or PDF
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Release, OS, Python and (if applicable) Origin build
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps, expected result and observed result
+      description: Reproduce with a bundled SIMULATED example. Include column choices, preset and formats. Remove paths, identifiers, private data and license details. Do not attach the runs folder.
+    validations:
+      required: true

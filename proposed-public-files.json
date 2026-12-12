@@ -1,7 +1,7 @@
 {
-  "candidate": "v0.1.0-alpha.1",
-  "authorization": "APPROVED_BY_MONYS_QI_FOR_PUBLIC_OFFLINE_ALPHA",
-  "scope": "Offline Windows x64 CPython 3.12 source snapshot. These exact paths define the approved public snapshot. Original project materials are licensed under MIT. Third-party materials retain their own terms.",
+  "candidate": "v0.2.0-alpha.1",
+  "authorization": "MAINTAINER_REQUESTED_P1_RELEASE",
+  "scope": "Origin Studio P1 and the original offline error-bar workflow. Only the listed files are packaged. See LICENSE and THIRD_PARTY_NOTICES.md.",
   "groups": [
     {
       "purpose": "Offline scientific source and built-in style resources",
@@ -85,6 +85,33 @@
         "tools/first_preview.py",
         "tools/package_snapshot.py",
         "tools/verify_public.py"
+      ]
+    },
+    {
+      "purpose": "Studio P1 single-series picker and optional native export",
+      "rights_review": "Original source, tests, documentation and simulated examples. Origin software, bindings, private helpers, raw run records and fonts are excluded.",
+      "files": [
+        ".github/ISSUE_TEMPLATE/studio.yml",
+        "docs/gallery/SIMULATED-native-scatter.png",
+        "docs/offline.md",
+        "docs/studio.md",
+        "examples/SIMULATED_independent_observations.csv",
+        "examples/SIMULATED_sensor_response.csv",
+        "launch.py",
+        "requirements-native.txt",
+        "studio/agent_entry.py",
+        "studio/guard.py",
+        "studio/guard_windows.py",
+        "studio/index.html",
+        "studio/native.py",
+        "studio/plan.py",
+        "studio/selection.py",
+        "studio/source.py",
+        "studio/web.py",
+        "tests/native_mock.py",
+        "tests/test_native_contract.py",
+        "tests/test_p1_offline.py",
+        "tests/test_ui_contract.py"
       ]
     }
   ]

@@ -1,24 +1,13 @@
-# Release notes · v0.1.0-alpha.1
+# v0.2.0-alpha.1 · Origin Studio
 
-**Release type** · Public GitHub pre-release for `devilanhu-blip/origin-scientific-plotting-skill`.
+Select one X and one Y from a CSV, verify units, and compare clean, monochrome and presentation styles in a local browser. The default path requires only Python 3.12. The optional native worker creates editable OPJU projects and selected PNG/PDF exports. It checks the plotted rows, tests edits on a copy and verifies output hashes before delivery.
 
-## English
+The Windows connector is intentionally limited to 64-bit CPython 3.12 and Origin 2026b build 10.3.5.243 with the specified bindings. Tested on a single workstation with simulated data. The original two-series error-bar workflow remains an offline CLI.
 
-Inspect the bundled simulated heating and cooling CSV on Windows x64, generate a traceable two-series plan and render a static PNG with symmetric Y error bars. Compare three reusable styles and save local style revisions. [PowerShell quick start](../README.md)
+## 中文摘要
 
-`--visibility managed` records curve and error-bar pairs in the plan. The PNG displays both series. This Alpha runs without Origin and has no Origin execution connector, editable OPJU output or Origin-native export. Native results for earlier versions apply only to those versions. [Validation scope](validation.md)
+本机选图台支持单系列散点。选择数据列、单位、风格和格式，确认后调用受支持的本机 Origin，生成可编辑工程。保留原来的双系列误差棒离线入口。当前验证范围为一台 Windows 主机和模拟数据。
 
-## 简体中文
+[Quick start](../README.md) · [中文说明](../README.zh-CN.md) · [Validation](validation.md) · [Dependencies](dependencies.md)
 
-在 Windows x64 上检查随包的模拟升降温 CSV，生成可追溯的双系列绘图计划和带对称 Y 误差棒的静态 PNG。可比较三种预设，并在本机保存风格版本。[PowerShell 快速入门](../README.zh-CN.md)
-
-`--visibility managed` 只记录曲线与误差棒的配对关系。PNG 同时显示两组曲线。此 Alpha 无需 Origin，包内也没有 Origin 执行连接层，无法生成可编辑 OPJU 或调用 Origin 导出。历史版本的原生结果仅适用于当时受测版本。[验证范围](validation.md)
-
-## Assets and license
-
-- `origin-scientific-plotting-skill-v0.1.0-alpha.1.zip`, including the three simulated preview images
-- `origin-scientific-plotting-skill-v0.1.0-alpha.1.zip.sha256`
-
-The MIT License covers the project-owned code, presets, documentation, simulated CSV and original gallery PNGs. Third-party software and fonts retain their own terms. [Licensing scope](licensing.md) · [Third-party notices](../THIRD_PARTY_NOTICES.md)
-
-Independent first-run feedback and an authorized real or de-identified data trial are pending. Use GitHub Issues for ordinary feedback and GitHub private vulnerability reporting for security issues. [Trial cards](trials.md) · [GitHub Issues](https://github.com/devilanhu-blip/origin-scientific-plotting-skill/issues) · [Security reporting](../SECURITY.md)
+The attached named ZIP has a separate SHA-256 checksum. Extract it to a new local directory before use.

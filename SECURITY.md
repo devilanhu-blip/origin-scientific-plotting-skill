@@ -5,3 +5,5 @@ Report suspected vulnerabilities using GitHub's private vulnerability reporting 
 For ordinary bugs, use the bundled simulated example and open a GitHub issue. Keep private scientific records, authorization receipts, identifying local paths, license information and credentials out of public reports. [GitHub Issues](https://github.com/devilanhu-blip/origin-scientific-plotting-skill/issues)
 
 The offline command processes local files selected by its operator. Store drafts in a private writable directory. Local draft plans may contain measured values and absolute source paths. Public release assets are assembled only from the reviewed inventory.
+
+Studio binds to the loopback interface for one session. Keep its temporary URL private. Browser imports create local copies in `runs/imports/`, including when plotting is cancelled. Each saved run can contain measured values, source paths, screenshots or exports, process information and an editable copy of the project. Do not publish the `runs/` folder. Use a local directory you control. Review code and CSV sources before enabling the optional native worker. Keep unrelated Origin projects closed during a native run.

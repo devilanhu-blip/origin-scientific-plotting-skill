@@ -1,14 +1,20 @@
 ---
 name: origin-alpha
-description: 使用明确指定的 UTF-8 CSV，为一个样品的两个连续阶段或两个系列绘制含对称绝对 Y 半宽的离线 PNG。支持风格预览、局部修改及实验室风格版本复用。
+description: 为有序 UTF-8 CSV 提供本机可视化选图，单系列散点可选择调用已验证构建的 Windows Origin 创建可编辑 OPJU 和 PNG/PDF，也支持独立的双系列对称 Y 误差棒离线预览。
 ---
 
-# 双系列误差棒离线草图
+# Origin scientific plotting
 
-在已选 Windows x64 CPython 3.12 虚拟环境中调用本目录的 `scripts/origin_trial.py`，参数使用 `-I -B -X utf8`。从[项目中文入口](../../../README.zh-CN.md)核对安装与首次预览。用 `doctor` 检查当前解释器、Pillow 和字体，使用 `inspect` 确认用户点名的 CSV 来源与准确表头。随包样例需标为 SIMULATED。
+Read [the project guide](../../../README.md) or [中文说明](../../../README.zh-CN.md) first. Run from the checkout root. Use the operator's chosen Python environment. Keep inputs local and keep the SIMULATED label on examples. Preserve row order and repeated observations. Never invent units, missing values, errors or a fit.
 
-1. 核对原始行、样品、阶段、X/Y 数值、量与单位和误差列。只有资料明确给出 Y 同单位、非负、逐点对称绝对半宽与形成依据时才能连同误差绘制。根据本次数据选择半宽含义。
-2. 对两个系列或连续阶段分别保留采集顺序、重复 X 和阶段边界。记录用户为本次选择的主线及所属误差成组显隐。离线 PNG 是两组均可见的静态图。
-3. 调用 `draft`，将 inspect 得到的源文件 SHA-256 绑定到草稿。实际打开输出的 `preview-1.png`，向用户展示并说明两条图例、单位、数据行和误差含义。风格修订从用户看过的草稿生成，核对科学计划一致。可用风格和版本选择见[风格说明](../../../docs/styles.md)。
-4. 每份新数据重新确定列、误差、类别和用途。对仅给出统计量名称、单位冲突、误差归属不清晰或超出双系列范围的部分，请用户补充。
-5. 本公共候选的交付止于离线草图。实机 OPJU、编辑重开、正式导出的证据范围见[验证摘要](../../../docs/validation.md)。
+## Studio, single-series scatter
+
+1. Identify the selected CSV and the experimental purpose. For a local picker without Origin, run `python -I -B -X utf8 launch.py --once` and optionally append the quoted CSV path. With no path, the operator can choose a local CSV. Add `--demo` only for the built-in simulation. Browser preview requires no third-party Python packages.
+2. When the user wants an editable project, check the [optional environment](../../../docs/dependencies.md), then add `--native` at launch. The user confirms the axes, units, style and output files in the current page. Wait for the result. Protect any open Origin instance. Do not send internal worker commands or substitute a static draft for the requested project.
+3. Read the final JSON and inspect only that run. Check the source, physical rows, OPJU readback, edited copy and cleanup. Open the PNG and render all PDF pages for actual visual review. Record cropping, overlaps, units and any watermark. Report what was checked and link the matching files in `delivery/`. A plan saved without native execution is a plan only. [Details](../../../docs/studio.md)
+
+## Ordered error bars, offline only
+
+Use `scripts/origin_trial.py` under this Skill with `-I -B -X utf8`. Run `doctor` and `inspect` first. Bind the CSV SHA-256 to `draft`. Require two series or stages and documented, same-unit, nonnegative symmetric absolute Y half-widths on the corresponding rows. Do not infer SD, SEM, percentages or confidence bounds. Preserve phase boundaries and repeated X. Open the actual preview PNG and review the legend, units, source rows and error definition. Supported commands and style revision examples are in the [offline guide](../../../docs/offline.md) and [style walkthrough](../../../docs/styles.md).
+
+For requests beyond these profiles, identify the unsupported step explicitly. Never silently downgrade a native task to a browser or Pillow preview.

@@ -1,0 +1,215 @@
+"""Read one UTF-8 CSV snapshot, preserving source tokens and physical row numbers."""
+import csv
+from dataclasses import dataclass
+from decimal import Decimal, InvalidOperation
+from hashlib import sha256
+import io
+import math
+from pathlib import Path
+import re
+
+# The limits, reserved value and decimal round-trip check follow Alpha planner.py.
+CSV_LIMIT = 16 * 1024 * 1024
+MAX_ROWS = 100_000
+NUMBER = re.compile(r"[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?")
+MISSING_VALUE = -1.23456789e-300
+UNIT_ALIASES = {"无量纲": "1", "dimensionless": "1", "℃": "°C", "degC": "°C"}
+UNKNOWN_UNITS = {
+    "",
+    "?",
+    "未知",
+    "不详",
+    "待定",
+    "待确认",
+    "未确认",
+    "待核实",
+    "待补充",
+    "unknown",
+    "n/a",
+    "none",
+    "null",
+    "-",
+    "nan",
+    "tbd",
+    "pending",
+}
+# A conservative vocabulary for automatic recognition. Other units need explicit confirmation.
+UNIT_FACTOR = re.compile(
+    r"(?:[fpnuµμmcdhkMGT]?(?:mol|Hz|Pa|Wb|eV|ohm|[sgmAVKJWLlNCFTSHΩ])"
+    r"|min|h|d|bar|atm|rad|rpm|count|counts|Å|°[CF]?|%)"
+    r"(?:\^?[+−-]?[0-9]+|[⁺⁻]?[⁰¹²³⁴⁵⁶⁷⁸⁹]+)?"
+)
+BRACKETS = {"(": ")", "（": "）", "[": "]"}
+
+
+def issue(code, location, reason):
+    return {"code": code, "location": location, "reason": reason}
+
+
+class SourceError(ValueError):
+    def __init__(self, code, location, reason):
+        super().__init__(reason)
+        self.diagnostic = issue(code, location, reason)
+
+
+@dataclass
+class Snapshot:
+    source: dict
+    records: list[tuple[int, list[str]]]
+
+
+def recognized_unit(text):
+    if text in UNIT_ALIASES or text in {"a.u.", "a. u.", "AU"}:
+        return True
+    # Parentheses here delimit a denominator inside the unit, e.g. W/(m·K).
+    expression = re.sub(r"/\s*\(([^()]+)\)$", r"/\1", text)
+    factors = re.split(r"\s*[/·*⋅]\s*|\s+", expression)
+    return all(factor == "1" or UNIT_FACTOR.fullmatch(factor) for factor in factors)
+
+
+def unit_suffixes(text):
+    """Collect outer annotations without splitting a bracketed compound unit."""
+    groups = []
+    stack = []
+    slash = None
+    for index, char in enumerate(text):
+        if char in BRACKETS:
+            if not stack:
+                start = index
+            stack.append(BRACKETS[char])
+        elif char in BRACKETS.values():
+            if not stack or stack.pop() != char:
+                return []
+            if not stack:
+                groups.append((start, index + 1, text[start + 1 : index].strip()))
+        elif not stack and char == "/" and slash is None:
+            slash = index
+    if stack:
+        return []
+    if slash is not None:
+        # In "k / W/(m·K) [dry]" the parenthesized denominator belongs to
+        # the unit. Only a subsequent independent annotation ends that unit.
+        stop = len(text)
+        for start, _, _ in groups:
+            if start > slash and not text[slash + 1 : start].rstrip().endswith("/"):
+                stop = start
+                break
+        candidate = text[slash + 1 : stop].strip()
+        if recognized_unit(candidate):
+            before = [group for group in groups if group[0] < slash]
+            after = [group for group in groups if group[0] >= stop]
+            groups = before + [(slash, stop, candidate)] + after
+    return groups
+
+
+def describe(header, number):
+    text = header.strip()
+    column = dict(column=number, header=header, quantity=text, unit=None)
+    spans = [(start, end, value) for start, end, value in unit_suffixes(text) if recognized_unit(value)]
+    if not spans:
+        return column
+    units = [value for _, _, value in spans]
+    column["header_units"] = units
+    if len({UNIT_ALIASES.get(value, value) for value in units}) > 1:
+        column["unit_conflict"] = units
+        return column
+    # All recognized units agree. Remove only their spans and preserve
+    # qualifiers before, between and after them as part of the quantity.
+    parts = []
+    cursor = 0
+    for start, end, _ in spans:
+        parts.append(text[cursor:start].strip())
+        cursor = end
+    parts.append(text[cursor:].strip())
+    quantity = " ".join(part for part in parts if part)
+    if quantity:
+        column.update(quantity=quantity, unit=units[0])
+    return column
+
+
+def inspect_csv(source_ref):
+    path = Path(source_ref)
+    if path.suffix.casefold() != ".csv":
+        raise SourceError("CSV_FORMAT", "source", "请选择 UTF-8 CSV 文件。")
+    with path.open("rb") as stream:
+        raw = stream.read(CSV_LIMIT + 1)
+    if len(raw) > CSV_LIMIT:
+        raise SourceError("CSV_LIMIT", "source", "单份 CSV 上限为 16 MiB。")
+    try:
+        text = raw.decode("utf-8-sig")
+    except UnicodeDecodeError as exc:
+        raise SourceError("ENCODING", f"byte[{exc.start}]", "CSV 需使用 UTF-8 编码。") from exc
+    if "\0" in text:
+        raise SourceError("CSV_FORMAT", "source", "CSV 含空字符。")
+    reader = csv.reader(io.StringIO(text, newline=""), strict=True)
+    records = []
+    try:
+        headers = next(reader, [])
+        if not 1 <= len(headers) <= 128:
+            raise SourceError("CSV_HEADER", "row[1]", "首行需要 1–128 个表头。")
+        seen = {}
+        for column, header in enumerate(headers, 1):
+            key = header.strip()
+            location = f"row[1].column[{column}]"
+            if not key or "\n" in header or "\r" in header:
+                raise SourceError("CSV_HEADER", location, "表头需要非空单行文字。")
+            if key in seen:
+                raise SourceError(
+                    "DUPLICATE_HEADER", location, f"第 1 行第 {seen[key]} 和 {column} 列表头「{key}」重名。"
+                )
+            seen[key] = column
+        previous_end = reader.line_num
+        for row in reader:
+            line = previous_end + 1
+            previous_end = reader.line_num
+            if len(row) != len(headers):
+                raise SourceError("CSV_ROW", f"row[{line}]", f"需要 {len(headers)} 列，实际 {len(row)} 列。")
+            if len(records) >= MAX_ROWS:
+                raise SourceError("ROW_LIMIT", f"row[{line}]", "单份 CSV 最多 100000 条观测。")
+            records.append((line, row))
+    except csv.Error as exc:
+        raise SourceError("CSV_FORMAT", f"row[{reader.line_num}]", f"CSV 格式错误，{exc}") from exc
+    source = dict(
+        name=path.name,
+        source_ref=str(path.resolve()),
+        sha256=sha256(raw).hexdigest(),
+        encoding="UTF-8",
+        headers=headers,
+        row_count=len(records),
+        columns=[describe(h, i) for i, h in enumerate(headers, 1)],
+        preview=[row for _, row in records[:3]],
+        preview_rows=[line for line, _ in records[:3]],
+        row_range=[records[0][0], records[-1][0]] if records else [],
+    )
+    return Snapshot(source, records)
+
+
+def read_number(token, line, axis):
+    location = f"row[{line}].column[{axis['column']}] {axis['header']}"
+    text = token.strip()
+    if not text:
+        raise SourceError("MISSING_VALUE", location, "缺少观测值，需核对原表。")
+    if not NUMBER.fullmatch(text):
+        raise SourceError("NUMBER", location, f"需要有限十进制数，读到「{text[:64]}」。")
+    try:
+        value = float(text)
+        exact = Decimal(text)
+    except (InvalidOperation, OverflowError, ValueError) as exc:
+        raise SourceError("NUMBER", location, "超出支持的数字范围。") from exc
+    if not math.isfinite(value) or exact != Decimal(str(value)):
+        raise SourceError("NUMBER_PRECISION", location, "双精度无法往返保留原始读数。")
+    if value == MISSING_VALUE:
+        raise SourceError("ORIGIN_MISSING_VALUE", location, "此数值是 Origin 保留的缺测标记。")
+    return value
+
+
+def selected_rows(snapshot, x, y):
+    for line, cells in snapshot.records:
+        x_text, y_text = cells[x["column"] - 1], cells[y["column"] - 1]
+        yield dict(
+            source_row=line,
+            x_text=x_text,
+            y_text=y_text,
+            x=read_number(x_text, line, x),
+            y=read_number(y_text, line, y),
+        )

@@ -1,0 +1,250 @@
+"""Plan selection and confirmation. No Origin import, registry or COM access."""
+from __future__ import annotations
+import csv
+import hashlib
+import json
+import os
+import re
+import secrets
+import stat
+import time
+import uuid
+from copy import deepcopy
+from datetime import datetime
+from pathlib import Path
+
+from .agent_entry import prepare
+from .plan import PRESETS
+from .source import CSV_LIMIT
+
+ROOT = Path(__file__).resolve().parents[1]
+DEMO = ROOT / "examples/SIMULATED_sensor_response.csv"
+RUNS = ROOT / "runs"
+STYLES = {"clean": "清晰", "mono": "单色", "talk": "汇报"}
+KEYS = {"x", "y", "x_unit", "y_unit", "data_kind", "formats", "preset"}
+
+
+class ChoiceError(ValueError):
+    pass
+
+
+def require(ok, message):
+    if not ok:
+        raise ChoiceError(message)
+
+
+def file_hash(path):
+    return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+
+
+def redirected(path):
+    """Reject symbolic links and Windows reparse points, including junctions."""
+    try:
+        info = path.lstat()
+    except FileNotFoundError:
+        return False
+    return stat.S_ISLNK(info.st_mode) or bool(
+        getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT
+    )
+
+
+def persist(path, obj):
+    with path.open("x", encoding="utf-8") as f:
+        json.dump(obj, f, ensure_ascii=False, indent=2, allow_nan=False)
+
+
+def request_for(source, choice):
+    require(type(choice) is dict and not set(choice) - KEYS, "请求含未登记的选项，请重新选择")
+    for k, v in choice.items():
+        if k != "formats":
+            require(type(v) is str and len(v) <= 500, "列名或单位无效")
+    if source["name"].upper().startswith("SIMULATED"):
+        require(choice.get("data_kind") == "SIMULATED", "模拟文件须保留模拟数据标记")
+    return dict(**deepcopy(choice), expected_sha256=source["sha256"])
+
+
+def native_issue(plan):
+    if not plan or not plan["execution"]["row_requirement_met"]:
+        return "至少需要两条有效的观测才能用 Origin 绘图"
+    for k in ("x", "y"):
+        col = plan["data_analysis"][k]
+        label = col["quantity"] + " / " + col["unit"]
+        if len(label) > 44 or re.search(r"[\x00-\x1f\\]|[%$]\(", label):
+            return f"{k.upper()} 轴标签过长或含 Origin 特殊标记，请另存列名简短的表格副本"
+    return ""
+
+
+def compile_checked(path, request):
+    r = prepare(path, request)
+    if not r["plan"] or r["status"] not in ("PLAN_READY", "OFFLINE_ONLY"):
+        raise ChoiceError(
+            "；".join(f"{e['location']}　{e['reason']}" for e in r["diagnostics"][:5]) or "请检查列、单位与数据来源"
+        )
+    return r["plan"]
+
+
+def snapshot(plan, folder):
+    """Only consume the reviewed bytes. Preserve exact tokens plus their row mapping."""
+    data = plan["data_analysis"]
+    with Path(data["source_ref"]).open("rb") as f:
+        raw = f.read(CSV_LIMIT + 1)
+    require(hashlib.sha256(raw).hexdigest() == data["sha256"], "原表已变化，任务停止")
+    with (folder / "input_snapshot.csv").open("xb") as f:
+        f.write(raw)
+    with (folder / "rows.csv").open("x", encoding="utf-8-sig", newline="") as f:
+        w = csv.writer(f)
+        w.writerow(["source_row", "x", "y"])
+        for r in data["rows"]:
+            w.writerow([r["source_row"], r["x_text"], r["y_text"]])
+    persist(folder / "plan.json", plan)
+
+
+class Studio:
+    """Single source per page session. Browser supplies choices, never filesystem paths."""
+
+    def __init__(self, path=None, *, runs=RUNS, allow_native=False):
+        self.runs = Path(runs)
+        self.allow_native = allow_native
+        self.current = None
+        self.path = self.source = None
+        self.browser_import = False
+        self.session_id = secrets.token_urlsafe(18)
+        if path is not None:
+            self.load(path)
+
+    def load(self, path, *, browser_import=False):
+        self.current = None
+        p = Path(path).absolute()
+        r = prepare(p, {})
+        if not r["source"] or r["status"] == "REJECTED":
+            raise ChoiceError("；".join(i["reason"] for i in r["diagnostics"]) or "无法读取此文件")
+        self.path = p
+        self.browser_import = browser_import
+        self.source = r["source"]
+        self.session_id = secrets.token_urlsafe(18)
+        return self.state()
+
+    def enabled(self):
+        if callable(self.allow_native):
+            return bool(self.allow_native(source=self.source))
+        return bool(self.allow_native)
+
+    def state(self):
+        src = None
+        if self.source:
+            src = {k: v for k, v in self.source.items() if k != "source_ref"}
+            src["simulated"] = src["name"].upper().startswith("SIMULATED")
+            src["demo"] = self.path.resolve() == DEMO.resolve()
+        return dict(
+            source=src,
+            session=self.session_id,
+            native=self.enabled(),
+            browser_import=self.browser_import,
+            can_open_folder=hasattr(os, "startfile"),
+            styles=[dict(id=k, name=STYLES[k], color=v[0], size=v[1]) for k, v in PRESETS.items()],
+        )
+
+    def offer(self, session, choice):
+        require(session == self.session_id and self.source, "当前表格已更换，请刷新")
+        self.current = None
+        request = request_for(self.source, choice)
+        plan = compile_checked(self.path, request)
+        data = plan["data_analysis"]
+        nonce = secrets.token_urlsafe(24)
+        name = data["data_kind"] + "_" + datetime.now().strftime("%Y%m%d_%H%M%S_") + uuid.uuid4().hex[:8]
+        self.current = dict(
+            plan=plan, request=request, token=nonce, until=time.monotonic() + 600, run=name
+        )
+        return dict(
+            token=nonce,
+            plan_id=plan["plan_id"],
+            digests=plan["digests"],
+            run=name,
+            target=str(self.runs / name),
+            x=data["x"],
+            y=data["y"],
+            rows=[[r["source_row"], r["x"], r["y"]] for r in data["rows"]],
+            data_kind=data["data_kind"],
+            style=plan["appearance"],
+            delivery=plan["delivery"],
+            native_issue=native_issue(plan) or ("" if self.enabled() else "本次仅支持离线计划，未启动 Origin"),
+            csv_rows=plan["chart_semantics"]["row_range"],
+        )
+
+    def cancel(self):
+        self.current = None
+
+    def confirm(self, token, plan_id, action, browser_sha256=None):
+        item = self.current
+        require(
+            item and type(token) is str and secrets.compare_digest(token, item["token"]),
+            "选择已撤销、已使用或来自旧页面，请重新预览",
+        )
+        self.current = None
+        if self.browser_import:
+            require(browser_sha256 == self.source["sha256"], "请重新选择原始 CSV，不能用缓存的副本代替本次文件核对")
+        else:
+            require(browser_sha256 is None, "当前数据源已切换")
+        require(time.monotonic() < item["until"], "确认已过期，请重新预览")
+        require(action in ("plan", "native"), "请选择导出计划或调用 Origin")
+        plan = compile_checked(self.path, item["request"])
+        require(plan["plan_id"] == plan_id and plan == item["plan"], "计划或预设已变化，请重新核对")
+        if action == "native":
+            require(self.enabled(), "本次为离线模式，未启动 Origin")
+            require(not native_issue(plan), native_issue(plan))
+        folder = self.runs / item["run"]
+        require(folder.resolve().parent == self.runs.resolve() and not redirected(self.runs), "结果目录异常")
+        try:
+            folder.mkdir(parents=True, exist_ok=False)
+        except FileExistsError as exc:
+            raise ChoiceError("输出目录已存在，未覆盖。请重新预览") from exc
+        snapshot(plan, folder)
+        receipt = dict(
+            schema="origin-studio/confirmation-1",
+            run=folder.name,
+            action=action,
+            plan_id=plan_id,
+            request=item["request"],
+            source_sha256=plan["data_analysis"]["sha256"],
+            rows_sha256=file_hash(folder / "rows.csv"),
+            source_mode="browser" if self.browser_import else "path",
+            browser_sha256=browser_sha256,
+            target=str(folder.resolve()),
+            selected=plan["delivery"]["files"],
+            confirmed=datetime.now().astimezone().isoformat(timespec="seconds"),
+            native_authorized=action == "native",
+        )
+        persist(folder / "confirmation.json", receipt)
+        if action == "plan":
+            persist(
+                folder / "evidence.json",
+                dict(status="OFFLINE_ONLY", native_execution="NOT_EXECUTED", plan_id=plan_id),
+            )
+        return folder
+
+
+def revalidate(folder):
+    """Recompile just before isolated activation. Never trust a serialized plot alone."""
+    require(folder.parent == RUNS.resolve() and not redirected(folder), "本次输出路径无效")
+    receipt = json.loads((folder / "confirmation.json").read_text("utf8"))
+    plan = json.loads((folder / "plan.json").read_text("utf8"))
+    data = plan["data_analysis"]
+    require(
+        (receipt["source_mode"] == "path" and receipt["browser_sha256"] is None)
+        or (receipt["source_mode"] == "browser" and receipt["browser_sha256"] == data["sha256"]),
+        "原表核对记录无效",
+    )
+    require(
+        receipt["action"] == "native"
+        and receipt["native_authorized"] is True
+        and receipt["run"] == folder.name
+        and receipt["target"] == str(folder)
+        and receipt["plan_id"] == plan["plan_id"]
+        and receipt["selected"] == plan["delivery"]["files"]
+        and receipt["source_sha256"] == data["sha256"] == file_hash(folder / "input_snapshot.csv")
+        and receipt["rows_sha256"] == file_hash(folder / "rows.csv"),
+        "确认与文件不匹配",
+    )
+    now = compile_checked(Path(data["source_ref"]), receipt["request"])
+    require(plan == now and not native_issue(now), "重新核对未通过")
+    return now

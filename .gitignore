@@ -32,3 +32,10 @@ wheelhouse/
 *.png
 !.agents/skills/origin-alpha/examples/SIMULATED_voltage.csv
 !docs/gallery/*.png
+!examples/SIMULATED_sensor_response.csv
+!examples/SIMULATED_independent_observations.csv
+/runs/
+/acceptance/
+*.opju.*
+*.opj.*
+*.bak

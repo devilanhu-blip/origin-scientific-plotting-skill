@@ -1,6 +1,6 @@
 # Dependencies and tested environments
 
-You can inspect a CSV, choose a style and generate a PNG with Origin absent. Once Python, Pillow and suitable fonts are available locally, the plotting commands work offline. The first installation of Python or Pillow and provisioning the CI runner can require a download.
+Studio preview and plan saving use Python 3.12 and the local browser. The original error-bar CLI also uses Pillow. Native scatter export has separate requirements below. Dependency installation and CI provisioning can require a download.
 
 | Component | Public Alpha support | Environment checked |
 | --- | --- | --- |
@@ -8,7 +8,7 @@ You can inspect a CSV, choose a style and generate a PNG with Origin absent. Onc
 | Interpreter | CPython 3.12.x x64, selected by the caller | CPython 3.12.15 x64 on the development machine. Other patch releases and Windows builds have no independent trial on record. |
 | PNG renderer | Pillow 12.3.0, CPython 3.12 Windows x86-64 wheel | Official wheel SHA-256 `a2b55dd6b2a4c4b7d87ffa56bdb33fdc5fdb9a462173861a7bc097f17d91cb09` |
 | Labels | Local regular and bold font files covering the characters in the figure | Microsoft YaHei regular/bold on the development machine. Hosted CI is configured to use Noto Sans CJK SC 2.004. |
-| Origin application and Python automation bindings | Outside this package's supported runtime | Separate historical RC3 Pilot on 64-bit Origin 2026b, API `@V = 10.350243`, with `originpro 1.1.15` and `OriginExt 1.2.5`. Current Alpha native status is **NOT_EXECUTED**. |
+| Optional Origin worker | Licensed local Origin 2026b, file version 10.3.5.243, API `@V = 10.350243`, registered Origin.Application COM server | One x64 Windows workstation, Microsoft YaHei, originpro 1.1.15, OriginExt 1.2.5, NumPy 2.5.3 and pandas 3.0.6 |
 
 ### Obtaining the runtime
 
@@ -16,8 +16,8 @@ You can inspect a CSV, choose a style and generate a PNG with Origin absent. Onc
 2. Follow the [installation instructions](../README.md) in a project-local environment. The dependency lock identifies the Pillow version and wheel hash. For a disconnected computer, obtain the named wheel from the official release on another computer and transfer it in accordance with local policy. The `cp312-cp312-win_amd64` tags select the required Python ABI and platform. [Pillow 12.3.0 release files](https://pypi.org/project/pillow/12.3.0/#files)
 3. The default Chinese labels use `msyh.ttc` and `msyhbd.ttc` from Windows Fonts. Alternatively, select regular and bold fonts with Chinese coverage using the local configuration fields `font_regular` and `font_bold`. An openly licensed pair is the SC Regular and Bold OTF from the Noto Sans CJK 2.004 release. Run `doctor` using the same interpreter and config as the draft. Verify the glyphs in the resulting PNG for your own labels. [Microsoft YaHei](https://learn.microsoft.com/en-us/typography/font-list/microsoft-yahei) · [Noto Sans CJK 2.004](https://github.com/notofonts/noto-cjk/releases/tag/Sans2.004)
 
-### Historical native dependencies
+### Optional Windows automation
 
-The prior Pilot used a licensed local Origin installation, its COM server and two private host scripts, `origin_tools.py` and `doctor.py`. Those scripts have no established public distribution route. The Alpha's offline implementation needs neither script. An OriginLab desktop license and the Python packages are separately obtained products. Installing the packages alone cannot reproduce the private Pilot. [OriginLab download and licensing](https://www.originlab.com/demodownload.aspx) · [originpro 1.1.15](https://pypi.org/project/originpro/1.1.15/) · [OriginExt 1.2.5](https://pypi.org/project/originext/1.2.5/)
+Obtain and activate your own supported Origin installation. Install the Python dependencies in [requirements-native.txt](../requirements-native.txt) in a dedicated environment using the [README instructions](../README.md). The listed versions pin direct dependencies. The application is a separate product. The public connector reads the registered server location, verifies the executable version and checks the in-process API version. Native titles require Microsoft YaHei on the tested machine. The automation profile needs a fresh, empty session. Close your own projects after saving them before starting it.
 
-See the [historical verification scope](validation.md) for the tested operations and the [third-party notices](../THIRD_PARTY_NOTICES.md) for component terms.
+See [OriginLab's external Python overview](https://docs.originlab.com/externalpython/), [originpro](https://pypi.org/project/originpro/1.1.15/), [OriginExt](https://pypi.org/project/originext/1.2.5/), [validation](validation.md) and [third-party notices](../THIRD_PARTY_NOTICES.md).

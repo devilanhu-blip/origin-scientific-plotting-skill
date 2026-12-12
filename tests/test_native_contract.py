@@ -1,0 +1,19 @@
+"""Run simulated native tests outside the offline import audit process."""
+from pathlib import Path
+import subprocess
+import sys
+import unittest
+
+
+class NativeWorkerTests(unittest.TestCase):
+    def test_isolated_native_contract(self):
+        # Keep the browser/UI tests' no-native-import invariant meaningful in discovery.
+        worker = Path(__file__).with_name("native_mock.py")
+        subprocess.run(
+            [sys.executable, "-I", "-B", "-X", "utf8", str(worker), "-v"],
+            check=True, timeout=60,
+        )
+
+
+if __name__ == "__main__":
+    unittest.main()

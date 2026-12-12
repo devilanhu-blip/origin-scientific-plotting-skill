@@ -1,5 +1,14 @@
 # Changes
 
+## v0.2.0-alpha.1 · Origin Studio
+
+- Open a local browser picker for a UTF-8 CSV, check column names, units and physical source rows, and compare three scatter presets. A single series needs no error column.
+- Opt into a Windows Origin worker to create an editable project and selected PNG/PDF files. Reopen a copy, check actual plot bindings, edit a value and axis title, and verify the saved edit and the unchanged original.
+- Stop when the source changes, units conflict, an Origin instance is already present, or generated files no longer match the delivery manifest.
+- Keep the original two-series error-bar preview and style history in their existing CLI. Studio's first native profile covers one scatter series.
+
+See the [supported environment](docs/dependencies.md), [validation record](docs/validation.md) and [release notes](docs/release-draft.md).
+
 ## v0.1.0-alpha.1 · Offline pre-release
 
 - Offline commands for inspecting UTF-8 CSV, producing a traceable two-series plan and rendering a static PNG with symmetric Y error bars.

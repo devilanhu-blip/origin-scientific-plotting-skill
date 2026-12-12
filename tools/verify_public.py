@@ -13,7 +13,7 @@ import zlib
 ROOT = Path(__file__).resolve().parents[1]
 MANIFEST = "proposed-public-files.json"
 HASHES = "sha256-inventory.json"
-TEXT = {".py", ".md", ".txt", ".json", ".yml", ".csv"}
+TEXT = {".py", ".md", ".txt", ".json", ".yml", ".csv", ".html"}
 
 
 def fail(message):

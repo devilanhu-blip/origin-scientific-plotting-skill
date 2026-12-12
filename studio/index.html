@@ -1,0 +1,277 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Origin Studio · 科研选图台</title><link rel="icon" href="data:,">
+<style>
+:root{--ink:#172e37;--muted:#586f78;--green:#06675e;--soft:#edfaf4;--line:#dae3e4;--bg:#f3f6f6;--accent:#005b52}
+*{box-sizing:border-box}body{margin:0;color:var(--ink);background:var(--bg);font:14px/1.55 "Segoe UI","Microsoft YaHei",sans-serif}button,input,select{font:inherit;color:inherit}button,a,select{cursor:pointer}button{border:1px solid var(--line);border-radius:8px;background:white;font-weight:600;padding:9px 14px}button:hover,a:hover{background:#e8f5f1}button:disabled{cursor:default;opacity:.5}button:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible{outline:3px solid #ce7317;outline-offset:2px}a{text-decoration:none;color:var(--green)}[hidden]{display:none!important}
+header{background:#fff;border-bottom:1px solid var(--line)}header>div,main{width:min(1430px,100%);padding-inline:clamp(18px,3.2vw,52px);margin:auto}header>div,.row,.logo,.actions,.file,.source,.flow,.chips{display:flex;align-items:center;gap:12px}header>div,.row,.actions{justify-content:space-between}header>div{height:68px}.logo{font-size:20px;font-weight:650;letter-spacing:-.5px}.logo small{font-weight:400;letter-spacing:0;border-left:1px solid var(--line);padding-left:14px}.logo svg{width:34px;height:34px}.quiet{color:var(--muted);font-size:13px;border:0;background:none;padding:6px}.light{background:var(--soft);color:var(--green)}.primary{background:var(--green);color:white;border-color:var(--green);box-shadow:0 2px 3px #003c3012}.primary:hover{background:#004b44}.primary:disabled{background:#708185;border-color:#708185}
+h1,h2,h3,p,figure{margin:0}h1{font-size:25px;letter-spacing:-.5px;line-height:1.35}h2{font-size:16px;font-weight:650}h3{font-size:14px;font-weight:650}small,.small,.dim{font-size:13px;color:var(--muted)}.dim{font-size:12px}.intro{padding-block:22px 16px}.intro p{margin-top:4px}.badge{font-size:12px;border-radius:5px;display:inline-flex;align-items:center;gap:6px;white-space:nowrap;padding:4px 9px;background:#edf3f5;color:#4e646d}.badge.green{color:#096456;background:#e5f6f0}.badge.orange{color:#89490b;background:#fff1df}.dot{border-radius:50%;width:7px;height:7px;background:currentColor;display:inline-block}.mono{font:12px/1.6 Consolas,monospace;letter-spacing:.15px}
+.grid{display:grid;grid-template-columns:minmax(320px,344px) minmax(0,1fr);gap:20px;align-items:start}aside,article,.box{background:#fff;border:1px solid var(--line);border-radius:14px;box-shadow:0 3px 6px #21454503;min-width:0}aside{padding:0 20px}section{padding:18px 0}section+section{border-top:1px solid var(--line)}section h2 span,.n{color:var(--green);font:600 13px Consolas,monospace;padding-right:10px}.file{margin:14px 0 12px;align-items:center;padding:12px;background:#f4f7f7;border-radius:9px;gap:10px}.file .f{flex:1;min-width:0}.fname{display:block;text-overflow:ellipsis;white-space:nowrap;overflow:hidden;font-size:14px}.csv{border:1px solid #bfdcd3;background:#eaf6ed;color:#0d6753;font:bold 11px Consolas,monospace;padding:12px 6px;border-radius:6px}.link{color:var(--green);border:0;padding:3px 5px;font-size:13px;font-weight:600;background:none}.actions{gap:6px;flex-wrap:wrap}.actions button{padding:5px 7px}
+label{display:block;color:#415861;font-size:13px}select,input{height:38px;border:1px solid #cbd7da;border-radius:7px;width:100%;min-width:0;background:white;padding:0 8px;margin-top:5px;color:var(--ink);font-size:14px}input:read-only,select:disabled{background:#f4f7f7;color:#435962;opacity:1}.axis{display:grid;grid-template-columns:minmax(0,1fr) 82px;gap:9px;margin:12px 0;align-items:end}.axis label:first-child{min-width:0}.order{display:flex;align-items:center;gap:7px;color:#526b73;font-size:12px;flex-wrap:wrap}.order b{font-size:19px;color:var(--green);line-height:1}.toggle{display:flex;background:#f0f4f4;padding:4px;gap:4px;border-radius:9px;margin:12px 0}.toggle button{flex:1;padding:7px 0;border:1px solid transparent;background:transparent;white-space:nowrap;font-size:13px;color:#4c646f}.toggle button[aria-pressed=true]{background:#fff;border-color:#c8d7d8;box-shadow:0 2px 3px #193d3912;color:var(--green)}
+article{overflow:hidden}.panelhead{padding:17px 21px 10px}.panelhead h2{font-size:17px;overflow-wrap:anywhere}.stage{padding:0 16px;position:relative}.stage svg{display:block;width:100%;height:clamp(283px,40vh,485px)}.message{min-height:clamp(283px,40vh,485px);display:grid;place-items:center;padding:24px;text-align:center;border-radius:10px;background:#f8faf9;color:#576b75;overflow-wrap:anywhere}.message.error,#problem{color:#90450a;background:#fff5e7}.meta{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:9px 22px 13px;line-height:1.45}.styles{border-top:1px solid var(--line);padding:16px 21px}.cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:12px}.card{padding:11px 13px;text-align:left;display:flex;align-items:center;gap:12px}.card svg{width:64px;min-width:42px;max-width:38%;height:48px}.card small,.card b{display:block}.card small{font-weight:400;font-size:12px}.card[aria-pressed=true]{border-color:var(--green);box-shadow:inset 0 0 0 1px var(--green);background:#f0faf6}.card i{display:block;margin-left:auto;border:1px solid #b5c8ca;border-radius:50%;width:14px;height:14px;flex:none}.card[aria-pressed=true] i{border:4px solid var(--green)}
+.submit{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:16px 21px;background:#fcfdfd;border-top:1px solid var(--line)}.submit .buttons{display:flex;gap:8px;flex:none}.submit p{font-weight:600}.submit small{display:block;margin-top:3px}.submit button{padding:11px 15px}.hint,.out{padding:14px 18px;overflow-wrap:anywhere}.out{margin-top:15px}.out .chips{flex-wrap:wrap;margin-top:10px;gap:9px}.chips a{display:inline-block;border:1px solid #bcd7cf;border-radius:6px;padding:6px 12px}.out p{margin-top:6px}.foot{margin:14px 0 25px;display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px}#problem{margin-top:12px;border-radius:8px}
+.welcome{display:grid;place-items:center;min-height:calc(100vh - 100px);padding-block:30px}.hero{max-width:1100px;width:100%;display:grid;grid-template-columns:1.05fr 1fr;overflow:hidden}.hero>div{padding:clamp(26px,4vw,62px)}.hero .art{background:#e7f2ef;display:grid;place-items:center}.hero h1{font-size:clamp(28px,3vw,42px);margin:14px 0 16px}.hero p{color:#516974;font-size:16px}.hero .buttons{display:flex;gap:10px;margin:28px 0 15px;flex-wrap:wrap}.hero svg{width:100%;max-width:420px}.hero .eyebrow{color:var(--green);font-weight:600;letter-spacing:1.3px}.hero .art p{text-align:center;font-size:13px;margin-top:20px}.hero button{padding:12px 22px}
+dialog{width:min(580px,96vw);max-height:90vh;border:1px solid var(--line);padding:24px;border-radius:14px;color:var(--ink);box-shadow:0 22px 56px #14323d18}dialog::backdrop{background:#152d3c55}dialog h2{font-size:19px}dialog p{margin-top:11px;overflow-wrap:anywhere}.summary{display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px 18px;margin:18px 0}.summary dt{color:var(--muted)}.summary dd{margin:0;overflow-wrap:anywhere}.sheet{overflow:auto;margin:15px 0;max-height:55vh}table{border-collapse:collapse;font-size:13px;width:100%;white-space:nowrap}th,td{padding:8px 10px;border:1px solid var(--line);text-align:right}th{background:#edf5f2}td:first-child,th:first-child{color:var(--muted)}dialog .row{margin-top:16px}.wait{cursor:progress}.wait button,.wait input,.wait select{opacity:.6;pointer-events:none}.spin:before{content:'';display:inline-block;width:10px;height:10px;margin-right:6px;border:2px solid #a9d3ca;border-top-color:var(--green);border-radius:50%;animation:rotate 1s linear infinite}@keyframes rotate{to{transform:rotate(360deg)}}@media(prefers-reduced-motion:reduce){.spin:before{animation:none}}
+@media(max-height:810px) and (min-width:901px){header>div{height:53px}.intro{padding-block:12px}.intro h1{font-size:21px}.intro p{display:none}section{padding:13px 0}.file{padding:9px;margin:10px 0}.axis{margin:9px 0}.panelhead{padding:13px 18px 3px}.stage svg,.message{height:40vh;min-height:240px}.styles{padding:12px 18px}.card{padding:8px 10px}.submit{padding:12px 18px}.toggle{margin:10px 0}.meta{padding:5px 18px 11px}}
+@media(max-width:1150px){.card svg{width:44px}.card{gap:6px}.card i{display:none}.submit{flex-wrap:wrap}.submit button{padding:9px 12px}.grid{grid-template-columns:312px minmax(0,1fr);gap:12px}aside{padding:0 15px}}
+@media(max-width:900px){.hero,.grid{grid-template-columns:1fr}.hero .art{padding:20px}.grid aside{display:grid;grid-template-columns:1fr 1fr;gap:0 20px}.grid section+section{border:0}.grid section:last-child{grid-column:1/-1;padding-top:0}.grid section:last-child .toggle{margin:7px 0}.logo small{display:none}.intro h1{font-size:21px}.hero svg{max-width:320px}}
+@media(max-width:590px){header>div{height:58px}.logo{font-size:16px;gap:6px}.logo svg{width:26px}.intro{padding-block:15px}.intro p,header .badge,.card svg,.styles .small{display:none}.grid aside{display:block}section{padding:12px 0}.grid section+section{border-top:1px solid var(--line);padding-top:12px}.card{padding:8px 5px;justify-content:center;text-align:center}.cards{gap:6px}.stage{padding:0 4px}.styles,.submit,.panelhead{padding:13px}.panelhead{flex-wrap:wrap}.panelhead h2{font-size:15px}.stage svg{height:255px}.submit .buttons{flex:1;justify-content:flex-end}.submit button{white-space:nowrap}.meta{padding:6px 12px 12px}.hero>div{padding:25px}.hero button{padding:10px 12px}}
+</style></head><body>
+<header><div><div class="logo"><svg viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" rx="10" fill="#075e57"/><path d="M8 8v20h21" stroke="#fff" stroke-width="1.6" fill="none"/><g fill="#a4efc9"><circle cx="13" cy="21" r="2.4"/><circle cx="19" cy="15" r="2.4"/><circle cx="25" cy="10" r="2.4"/><circle cx="26" cy="19" r="1.6"/></g></svg>Origin Studio<small>科研选图台</small></div><div class="flow"><span class="badge green" id="mode">本机运行</span><button id="close" class="quiet">结束会话</button></div></div></header>
+<main>
+<details class="small" style="margin:12px 0">
+  <summary style="cursor:pointer">如何启用本机 Origin 绘制</summary>
+  <p>默认模式可离线预览并保存计划。生成可编辑的 OPJU 需要本机已安装和激活的 Origin、Windows x64、64 位 Python 3.12，以及同一环境中的 originpro、OriginExt、numpy 和 pandas。</p>
+  <p>在项目目录运行 <code>python -I -B -X utf8 launch.py --native</code>，选好数据和风格后再确认绘制。</p>
+</details>
+<input id="csvfile" type="file" accept=".csv,text/csv" hidden>
+<div id="problem" class="hint" role="alert" hidden></div>
+<div class="welcome" id="welcome" hidden><div class="hero box"><div><div class="eyebrow">单系列散点图</div><h1>从实验表到<br>散点图预览</h1><p>核对坐标和单位，比较三种风格。保存计划后，可在本机查看原行数据和绘图设置。</p><div class="buttons"><button class="primary" data-load="choose">选择 CSV 文件</button><button data-load="demo">体验模拟数据</button></div><small>UTF-8 CSV，最大 16 MiB。导入副本只保存在本机项目。</small></div><div class="art"><svg viewBox="0 0 420 300" role="img" aria-label="模拟散点图示意"><rect x="8" y="5" width="404" height="285" rx="12" fill="#fff"/><path d="M57 36V247H380" stroke="#284651" stroke-width="1.7" fill="none"/><path d="M58 84H380M58 138H380M58 192H380" stroke="#e2e9e8"/><g fill="#0072b2"><circle cx="78" cy="222" r="5"/><circle cx="105" cy="190" r="5"/><circle cx="132" cy="166" r="5"/><circle cx="159" cy="144" r="5"/><circle cx="186" cy="123" r="5"/><circle cx="213" cy="105" r="5"/><circle cx="240" cy="89" r="5"/><circle cx="267" cy="79" r="5"/><circle cx="294" cy="73" r="5"/><circle cx="321" cy="65" r="5"/><circle cx="348" cy="58" r="5"/></g><g fill="#5a7079" font-size="13"><text x="203" y="274">X</text><text x="28" y="140">Y</text></g></svg><p>模拟示意图　·　未启动 Origin</p></div></div></div>
+<div id="work" hidden>
+<div class="row intro"><div><h1>绘制散点图</h1><p class="small">保留原始行序和重复点，不连线、不拟合。</p></div><span class="badge" id="kindTag"></span></div>
+<div class="grid">
+<aside>
+<section><div class="row"><h2><span>01</span>数据来源</h2><button class="link" data-load="choose">更换 CSV</button></div>
+<div class="file"><span class="csv">CSV</span><div class="f"><b class="fname" id="filename"></b><small id="rows"></small></div><button class="link" id="showdata">核对原表</button></div>
+<label>数据类别<select id="dataKind"><option value="">请选择数据类别</option><option value="MEASURED">实验测量</option><option value="SIMULATED">模拟数据</option></select></label></section>
+<section><div class="row"><h2><span>02</span>坐标与单位</h2><button class="link" id="swap">交换 X / Y</button></div>
+<div class="axis"><label>X 轴列<select id="x"></select></label><label>单位<input id="x_unit" placeholder="如 s" maxlength="32"></label></div>
+<div class="axis"><label>Y 轴列<select id="y"></select></label><label>单位<input id="y_unit" placeholder="如 V" maxlength="32"></label></div>
+<div class="order">请核对识别的单位，无量纲填写 1。</div></section>
+<section><h2><span>03</span>图件格式</h2><div class="toggle" id="formats"><button data-value="both">PNG + PDF</button><button data-value="png">PNG</button><button data-value="pdf">PDF</button></div><small>原生绘制时交付 OPJU 和所选图件，另保留两种图件供核验。</small></section>
+</aside>
+<div>
+<article><div class="row panelhead"><h2 id="chartTitle">数据预览</h2><span class="badge">浏览器离线草图</span></div>
+<div class="stage"><svg id="chart" role="img" aria-label="所选列的离线散点预览"></svg><div id="empty" class="message" hidden></div></div>
+<div class="meta dim"><span id="facts">根据表格核对坐标</span><span>单系列散点　·　原生默认页</span></div>
+<div class="styles"><div class="row"><h2><span class="n">04</span>图形风格</h2><span class="small" id="size"></span></div><div class="cards" id="cards"></div></div>
+<div class="submit"><div><p id="summary">等待核对</p><small id="detail">请选择坐标和单位。</small></div><div class="buttons"><button id="save" disabled>保存计划</button><button id="draw" class="primary" disabled>用 Origin 绘制　→</button></div></div>
+</article>
+<div class="out box" id="result" hidden aria-live="polite"><div class="row"><h2 id="status"></h2><button id="folder" class="link">打开结果目录</button></div><p id="msg"></p><p class="mono" id="path"></p><div class="chips" id="downloads"></div></div></div>
+</div>
+<div class="foot dim"><span>浏览器选入的 CSV 副本仅保存在本机项目　·　更改选择后另存为新任务</span><div><button class="link" data-load="demo">打开模拟表</button>　<button class="link" data-load="reload">重新读取 CSV</button></div></div>
+</div></main>
+<dialog id="confirmDialog"><h2>确认本次 Origin 绘图</h2><dl class="summary" id="review"></dl><p class="small">将启动独立的 Origin 实例。若已有 Origin 工程打开，本次不会继续。请勿在运行中操作该实例。</p><div class="row"><button id="cancel">返回调整</button><button id="go" class="primary">确认并开始绘制</button></div></dialog>
+<dialog id="sourceDialog"><h2>原表前 3 条记录</h2><p id="sourceName"></p><div class="sheet"><table id="dataTable"></table></div><p class="mono" id="sha"></p><div class="row"><small>行号对应 CSV 物理起始行</small><button id="hideData">返回</button></div></dialog>
+<script>
+'use strict';
+const $=id=>document.getElementById(id), token='__STUDIO_TOKEN__';
+let st,plan,style='clean',formats='both',sequence=0,timer,busy=false,once=false,browserFile;
+const label={clean:'清晰',mono:'单色',talk:'汇报'};
+const set=(id,msg)=>$(id).textContent=msg;
+function problem(msg=''){$('problem').hidden=!msg;set('problem',msg);if(msg)$('problem').scrollIntoView({block:'nearest'})}
+async function api(action,data){
+ const options=data?{method:'POST',headers:{'Content-Type':'application/json','X-Studio':token},body:JSON.stringify(data)}:{};
+ const res=await fetch(action,options); const body=await res.json();if(!res.ok)throw Error(body.error||'请求失败');return body
+}
+function lock(flag){busy=flag;document.body.classList.toggle('wait',flag);$('work').inert=flag;$('welcome').inert=flag;$('close').disabled=flag}
+function element(tag,txt){const el=document.createElement(tag);el.textContent=txt;return el}
+function svg(el,tag,attrs,txt){
+ const n=document.createElementNS('http://www.w3.org/2000/svg',tag);
+ for(const [k,v] of Object.entries(attrs))n.setAttribute(k,v);
+ if(txt!==undefined)n.textContent=txt;el.append(n);return n
+}
+function scalar(lo,hi){
+ if(lo===hi)return {at:v=>.5,labels:[[.5,String(lo)]]};
+ const span=hi-lo;
+ const at=v=>Number.isFinite(span)?(v-lo)/span:(v/2-lo/2)/(hi/2-lo/2);
+ let labels=[0,.25,.5,.75,1].map(t=>[t,t===0?lo:t===1?hi:lo*(1-t)+hi*t]);
+ let fmt=v=>Number(v.toPrecision(5)).toString();
+ if(new Set(labels.map(t=>fmt(t[1]))).size!==labels.length)labels=[[0,lo],[1,hi]],fmt=v=>String(v);
+ return {at,labels:labels.map(([t,v])=>[t,fmt(v)])}
+}
+function preview(){
+ const el=$('chart');if(!plan||el.hidden)return;
+ const w=Math.max(300,el.clientWidth),h=Math.max(230,el.clientHeight);
+ el.setAttribute('viewBox',`0 0 ${w} ${h}`);el.replaceChildren();
+ const x=plan.x,y=plan.y,rows=plan.rows;
+ let xl=Infinity,xh=-Infinity,yl=Infinity,yh=-Infinity;
+ for(const [,a,b] of rows){xl=Math.min(xl,a);xh=Math.max(xh,a);yl=Math.min(yl,b);yh=Math.max(yh,b)}
+ const sx=scalar(xl,xh),sy=scalar(yl,yh);
+ const l=Math.min(w*.32,Math.max(62,Math.max(...sy.labels.map(v=>v[1].length))*7.3+42)),r=w-28,t=17,b=h-50;
+ const xx=a=>l+(r-l)*(.05+.9*a),yy=a=>b-(b-t)*(.06+.88*a);
+ const text={fill:'#3c5660','font-size':w<450?11:12,'text-anchor':'middle'};
+ const ticks=(sc,axis)=>{
+  const maxi=Math.max(...sc.labels.map(v=>v[1].length))*7;
+  for(let i=0;i<sc.labels.length;i++){
+   if(axis==='x'&&(maxi+12)>(r-l)/5&&i%2===1)continue;
+   const [p,name]=sc.labels[i],cx=xx(p),cy=yy(p);
+   if(axis==='y'){
+    svg(el,'path',{d:`M${l-4} ${cy}H${r}`,stroke:'#e5ecee'});
+    svg(el,'text',{...text,x:l-10,y:cy+4,'text-anchor':'end'},name)
+   }else{
+    svg(el,'path',{d:`M${cx} ${b}v5`,stroke:'#6d8588'});
+    svg(el,'text',{...text,x:cx,y:b+18},name)
+   }
+  }
+ };
+ ticks(sy,'y');ticks(sx,'x');
+ svg(el,'path',{d:`M${l} ${t}V${b}H${r}`,fill:'none',stroke:'#435e66','stroke-width':1.25});
+ const shorten=(s,m)=>s.length>m?s.slice(0,m-1)+'…':s;
+ svg(el,'text',{...text,x:(l+r)/2,y:h-6,'font-size':13},shorten(x.quantity+' / '+x.unit,Math.floor((r-l)/12)));
+ svg(el,'text',{...text,transform:`translate(15 ${(t+b)/2}) rotate(-90)`,'font-size':13},shorten(y.quantity+' / '+y.unit,Math.floor((b-t)/12)));
+ const rad=plan.style.symbol_size*.79,col=plan.style.color;
+ if(rows.length<=500){
+  for(const [n,a,v] of rows){const dot=svg(el,'circle',{cx:xx(sx.at(a)),cy:yy(sy.at(v)),r:rad,fill:col});svg(dot,'title',{},'CSV 第 '+n+' 行　X = '+a+'　Y = '+v)}
+ }else{
+  let path='';
+  for(const [,a,v] of rows)path+='M'+xx(sx.at(a)).toFixed(2)+' '+yy(sy.at(v)).toFixed(2)+'h.01';
+  svg(el,'path',{d:path,stroke:col,'stroke-width':rad*2,'stroke-linecap':'round',fill:'none'})
+ }
+}
+function marking(){for(const [id,val] of [['formats',formats],['cards',style]])for(const b of $(id).children)b.setAttribute('aria-pressed',String(b.dataset.value===val))}
+function buildCards(){
+ $('cards').replaceChildren();
+ for(const s of st.styles){
+  const b=element('button','');b.className='card';b.dataset.value=s.id;
+  const g=svg(b,'svg',{viewBox:'0 0 68 46','aria-hidden':'true'});
+  svg(g,'path',{d:'M6 4V40H65',fill:'none',stroke:'#9eb3b7'});
+  for(const [x,y] of [[14,32],[25,23],[33,27],[43,14],[55,10]])svg(g,'circle',{cx:x,cy:y,r:s.size*.54,fill:s.color});
+  const title=element('span','');title.append(element('b',s.name),element('small',{clean:'日常报告',mono:'黑白打印',talk:'演示投影'}[s.id]));
+  b.append(title,element('i',''));b.onclick=()=>{style=s.id;update(0)};$('cards').append(b)
+ }
+}
+function unit(k){const c=st.source.columns.find(c=>c.header===$(k).value);$(k+'_unit').value=c?.unit||''}
+function choose(){const c={x:$('x').value,y:$('y').value,data_kind:$('dataKind').value,preset:style,formats:formats==='both'?['png','pdf']:[formats]};
+ for(const k of ['x','y']){
+  const u=$(k+'_unit').value.trim(),headerUnit=st.source.columns.find(v=>v.header===c[k])?.unit;
+  if(u&&u!==headerUnit)c[k+'_unit']=u
+ }return c}
+function unavailable(msg,bad=false){
+ $('empty').hidden=false;$('empty').classList.toggle('error',bad);set('empty',msg);$('chart').setAttribute('hidden','');
+ set('facts','单系列　·　保留全部观测');set('summary','待核对');set('detail','请先核对数据类别、坐标和单位。');set('chartTitle','数据预览');set('size','')
+}
+function update(delay=130){
+ if(busy||!st?.source)return;
+ clearTimeout(timer);const seq=++sequence;plan=null;problem();marking();
+ $('save').disabled=$('draw').disabled=true;$('result').hidden=true;
+ const c=choose();set('kindTag',c.data_kind==='MEASURED'?'实验测量':c.data_kind==='SIMULATED'?'模拟数据':'类别待确认');
+ if(!c.data_kind||!c.x||!c.y)return unavailable('请选择数据类别和 X、Y 轴列');
+ for(const k of ['x','y']){
+  const col=st.source.columns.find(v=>v.header===c[k]);
+  if(col?.unit_conflict)return unavailable('表头“'+col.header+'”出现多个单位，请核对来源。',true);
+ }
+ if(!$('x_unit').value.trim()||!$('y_unit').value.trim())return unavailable('请输入坐标单位。无量纲请明确填写 1。');
+ timer=setTimeout(async()=>{
+ try{
+   const p=await api('offer',{session:st.session,choice:c});if(seq!==sequence)return;
+   plan=p;$('chart').removeAttribute('hidden');$('empty').hidden=true;
+   set('chartTitle',p.y.quantity+' 与 '+p.x.quantity+'　·　'+label[style]);
+   set('size','点径 '+p.style.symbol_size+'　'+p.style.color);
+   const unique=new Set(p.rows.map(v=>v[1])).size;
+   const distinct=new Set(p.rows.map(v=>v[1]+'|'+v[2])).size;
+   const extra=distinct<p.rows.length?'　·　'+distinct+' 组不同坐标，重合点均保留':unique<p.rows.length?'　·　重复 X 已保留':'';
+   set('facts',p.rows.length+' 个观测　·　原表 '+p.csv_rows.join('–')+' 行'+extra);
+   const outputs=['OPJU',...p.delivery.formats.map(v=>v.toUpperCase())].join(' + ');
+   set('summary',st.native?outputs:'计划格式　'+outputs);
+   set('detail',p.native_issue||(!st.native?'本次仅生成离线计划':'原生绘制后重开并检查可编辑性'));
+   $('save').disabled=false;$('draw').disabled=!!p.native_issue||!st.native;preview();
+ }catch(e){if(seq===sequence)unavailable(e.message,true)}
+ },delay)
+}
+async function sendCSV(file){
+ if(!file||!file.size||file.size>16777216||!file.name.toLowerCase().endsWith('.csv'))throw Error('请选择非空且不超过 16 MiB 的 CSV 文件。');
+ const response=await fetch('import',{method:'POST',headers:{'X-Studio':token,'Content-Type':'text/csv','X-CSV-Name':encodeURIComponent(file.name)},body:await file.arrayBuffer()});
+ const data=await response.json();if(!response.ok)throw Error(data.error||'无法读取本机 CSV');
+ return data
+}
+async function load(kind,file){
+ if(busy)return;clearTimeout(timer);++sequence;lock(true);problem();
+ let reset=false,loadError='';
+ try{
+  const data=file?await sendCSV(file):await api(kind,kind==='state'?null:{});
+  browserFile=file;reset=st?.session!==data.session;st=data;
+  if(st.browser_import&&!browserFile){
+    st.source=null;st.session=null;loadError='刷新后需要重新选择 CSV 原件。已保存的工程和图件仍在本机。';
+  }
+  if(kind==='state')once=!!data.once;
+  set('mode',st.native?'本机 Origin 模式':'离线计划模式');
+  $('save').classList.toggle('primary', !st.native);
+  $('draw').hidden=!st.native;
+  $('welcome').hidden=!!st.source;$('work').hidden=!st.source;
+  if(!st.source||!reset)return;
+  const s=st.source;set('filename',s.name);$('filename').title=s.name;set('rows',s.row_count+' 行　·　'+s.headers.length+' 列');
+  $('dataKind').disabled=s.simulated;$('dataKind').value=s.simulated?'SIMULATED':'';
+  for(const k of ['x','y']){
+   $(k).replaceChildren(new Option('请选择列',''));
+   for(const name of s.headers)$(k).add(new Option(name,name));
+   const index=k==='x'?0:1;
+   if(s.demo)$(k).selectedIndex=index+2;else if(s.headers.length===2)$(k).selectedIndex=index+1;
+   unit(k)
+  }
+  buildCards();
+ }catch(e){loadError=e.message}finally{
+  lock(false);
+  if(loadError){
+   plan=null;$('draw').disabled=$('save').disabled=true;
+   if(st?.source)unavailable('未能读取新表，仍显示上次的文件名。请重新选择或重新读取。',true);
+   problem(loadError)
+  }else if(st?.source)update(0)
+ }
+}
+$('csvfile').onchange=()=>{const file=$('csvfile').files[0];if(file)load('import',file)};
+for(const b of document.querySelectorAll('[data-load]'))b.onclick=()=>{
+ if(b.dataset.load==='choose'||(st?.browser_import&&b.dataset.load==='reload')){
+  $('csvfile').value='';$('csvfile').click()
+ }else load(b.dataset.load)
+};
+for(const k of ['x','y']){$(k).onchange=()=>{unit(k);update(0)};$(k+'_unit').oninput=()=>update()}
+$('dataKind').onchange=()=>update(0);
+$('swap').onclick=()=>{for(const suffix of ['','_unit']){const x=$('x'+suffix),y=$('y'+suffix);[x.value,y.value]=[y.value,x.value]}update(0)};
+for(const b of $('formats').children)b.onclick=()=>{formats=b.dataset.value;update(0)};
+$('showdata').onclick=()=>{
+ const s=st.source;set('sourceName',s.name);set('sha','SHA-256　'+s.sha256);$('dataTable').replaceChildren();
+ const rows=[['原行',...s.headers],...s.preview.map((row,i)=>[s.preview_rows[i],...row])];
+ rows.forEach((row,i)=>{const tr=element('tr','');for(const v of row)tr.append(element(i?'td':'th',v));$('dataTable').append(tr)});
+ $('sourceDialog').showModal()
+};
+$('hideData').onclick=()=>$('sourceDialog').close();
+$('draw').onclick=()=>{
+ if(!plan||busy)return;
+ const axis=c=>'第 '+c.column+' 列　'+c.quantity+' / '+c.unit;
+ const p=plan, show=[['文件',st.source.name+'　·　'+$('kindTag').textContent],['数据','CSV 第 '+p.csv_rows.join('–')+' 行　·　'+p.rows.length+' 点'],['横轴',axis(p.x)],['纵轴',axis(p.y)],['图形','散点，不排序、不连线、无误差棒、无拟合'],['风格',label[style]+' v'+p.style.revision+'　·　实心圆 '+p.style.symbol_size+'　'+p.style.color],['输出',p.delivery.files.join('，')+'　·　原生默认页'],['新目录',p.target]];
+ $('review').replaceChildren();for(const [k,v] of show)$('review').append(element('dt',k),element('dd',v));$('confirmDialog').showModal()
+};
+async function cancel(){
+ $('confirmDialog').close();lock(true);
+ try{await api('cancel',{})}catch(e){problem(e.message)}finally{lock(false);update(0)}
+}
+$('cancel').onclick=cancel;$('confirmDialog').oncancel=e=>{e.preventDefault();cancel()};
+async function submit(action){
+ if(!plan||busy)return;$('confirmDialog').close();lock(true);problem();
+ $('result').hidden=false;$('folder').hidden=true;$('downloads').replaceChildren();set('status','正在核对本次任务');$('status').className='spin';
+ set('msg',action==='native'?'正在调用 Origin，请等待重开与编辑验证完成。':'正在写入计划，不启动 Origin。');set('path',plan.target);
+ let start=Date.now();
+ try{
+  const submitBody={token:plan.token,plan_id:plan.plan_id,action};
+  if(st.browser_import){
+   if(!browserFile)throw Error('需要重新选择 CSV 原件');
+   let digest;
+   try{const bytes=await browserFile.arrayBuffer();digest=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes))).map(i=>i.toString(16).padStart(2,'0')).join('')}
+   catch{throw Error('所选文件已改变或无法读取，请重新选择 CSV')}
+   if(digest!==st.source.sha256)throw Error('原表内容已变化，请重新选择 CSV')
+   submitBody.browser_sha256=digest
+  }
+  let r=await api('submit',submitBody);plan=null;
+  while(r.status==='running'){set('status','正在处理　'+Math.floor((Date.now()-start)/1000)+' 秒');await new Promise(ok=>setTimeout(ok,900));r=await api('status')}
+  $('folder').hidden=!st.can_open_folder;set('status',r.status==='done'?(action==='native'?'工程已生成 · 待目检':'离线计划已保存'):'任务未完成');
+  set('msg',r.message);set('path',r.folder);
+  for(const file of r.files){const a=element('a',file.name+' ↗');a.href=file.url;a.target='_blank';a.rel='noreferrer';$('downloads').append(a)}
+ }catch(e){set('status','未完成提交');set('msg',e.message+'。请核对来源及任务状态，勿重复提交。')}
+ finally{
+  $('status').className='';lock(false);$('save').disabled=$('draw').disabled=true;
+  set('detail','重新选择风格或格式可另存新版');
+  if(once&&!plan){
+   set('mode','一次性任务已结束');$('downloads').hidden=true;$('folder').hidden=true;
+   for(const el of document.querySelectorAll('button,input,select'))el.disabled=true;
+   set('detail','请在 Agent 对话查看交付结果。')
+  }
+  $('result').scrollIntoView({block:'nearest'})
+ }
+}
+$('go').onclick=()=>submit('native');$('save').onclick=()=>submit('plan');
+$('folder').onclick=async()=>{try{await api('folder',{})}catch(e){problem(e.message)}};
+$('close').onclick=async()=>{if(busy)return;try{await api('close',{})}finally{document.querySelector('main').replaceChildren(element('p','本次选图已结束。已保存的文件仍在本机，可关闭此页面。'));$('close').disabled=true;set('mode','会话已结束')}};
+window.addEventListener('resize',()=>preview());load('state');
+</script></body></html>

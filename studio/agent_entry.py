@@ -1,0 +1,114 @@
+"""Offline CSV inspection and scatter planning for the local Studio agent."""
+import argparse
+import json
+import sys
+
+from .plan import compile_plan, digest
+from .source import SourceError, inspect_csv, issue
+
+
+def _receipt(status, diagnostics, source=None, plan=None):
+    return dict(
+        status=status, native_execution="NOT_EXECUTED", source=source, diagnostics=diagnostics, plan=plan
+    )
+
+
+def prepare(path, request=None):
+    """Return a JSON-compatible receipt. This function reads only the supplied CSV."""
+    if request is None:
+        request = {}
+    if not isinstance(request, dict):
+        return _receipt("REJECTED", [issue("REQUEST", "request", "请求必须是字段对象。")])
+    source = None
+    try:
+        snapshot = inspect_csv(path)
+        source = snapshot.source
+        status, plan, diagnostics = compile_plan(snapshot, request)
+        return _receipt(status, diagnostics, source, plan)
+    except SourceError as exc:
+        return _receipt("REJECTED", [exc.diagnostic], source)
+    except OSError as exc:
+        return _receipt("REJECTED", [issue("SOURCE_IO", "source", f"无法读取 CSV，{exc.strerror}。")])
+
+
+def revise_plan(plan, choice):
+    """Recheck the source and reconstruct the original plan before applying a style or format."""
+    if not isinstance(choice, dict) or not choice or set(choice) - {"preset", "formats"}:
+        return _receipt("REJECTED", [issue("REVISION", "choice", "仅可修改 preset 或 formats。")])
+    try:
+        data = plan["data_analysis"]
+        request = dict(
+            x=data["x"]["header"],
+            y=data["y"]["header"],
+            data_kind=data["data_kind"],
+            expected_sha256=data["sha256"],
+            preset=plan["appearance"]["preset"],
+            formats=plan["delivery"]["formats"],
+        )
+        for key in ("x", "y"):
+            if data[key]["unit_source"] == "request":
+                request[key + "_unit"] = data[key]["unit"]
+        path = data["source_ref"]
+    except (KeyError, TypeError):
+        return _receipt("REJECTED", [issue("INVALID_PLAN", "plan", "请提供完整候选计划。")])
+    original = prepare(path, request)
+    if original["plan"] is None:
+        return original
+    if digest(original["plan"]) != digest(plan):
+        return _receipt("REJECTED", [issue("PLAN_CHANGED", "plan", "候选计划已改变，请重新核对。")])
+    return prepare(path, {**request, **choice})
+
+
+def _unique_fields(pairs):
+    obj = {}
+    for key, value in pairs:
+        if key in obj:
+            raise ValueError(f"重复字段 {key}")
+        obj[key] = value
+    return obj
+
+
+class ArgumentParser(argparse.ArgumentParser):
+    def error(self, message):
+        raise ValueError(message)
+
+
+def parse_args(argv):
+    parser = ArgumentParser(description=__doc__, allow_abbrev=False, argument_default=argparse.SUPPRESS)
+    parser.add_argument("path", help="UTF-8 CSV 文件路径")
+    parser.add_argument("--data-kind", help="SIMULATED 或 MEASURED")
+    for key in ("x", "y", "x-unit", "y-unit", "expected-sha256", "preset", "kind", "fit"):
+        parser.add_argument("--" + key)
+    parser.add_argument("--formats", nargs="+", help="png pdf")
+    parser.add_argument("--request", help="完整 JSON 请求，单独使用")
+    args = sys.argv[1:] if argv is None else argv
+    seen = set()
+    for argument in args:
+        key = argument.partition("=")[0]
+        if key.startswith("--") and key in seen:
+            raise ValueError(f"重复选项 {key}，仅支持单 X、单 Y。")
+        seen.add(key)
+    options = vars(parser.parse_args(args))
+    path = options.pop("path")
+    if "request" in options:
+        if len(options) != 1:
+            raise ValueError("--request 与单项选项不可混用。")
+        options = json.loads(options["request"], object_pairs_hook=_unique_fields)
+        if not isinstance(options, dict):
+            raise ValueError("--request 需要 JSON 对象。")
+    return path, options
+
+
+def main(argv=None):
+    try:
+        path, request = parse_args(argv)
+        result = prepare(path, request)
+    except ValueError as exc:
+        result = _receipt("REJECTED", [issue("CLI_ARGUMENT", "argv", str(exc))])
+    print(json.dumps(result, ensure_ascii=False, allow_nan=False, indent=2))
+    return 2 if result["status"] == "REJECTED" else 0
+
+
+if __name__ == "__main__":
+    sys.stdout.reconfigure(encoding="utf-8")
+    sys.exit(main())

@@ -1,0 +1,79 @@
+"""Open the local scatter planner. Native rendering requires explicit opt-in."""
+import argparse
+import re
+import sys
+import sysconfig
+from importlib.util import find_spec
+from pathlib import Path
+
+# Isolated mode (-I) omits the script directory from the module search path.
+ROOT = Path(__file__).resolve().parent
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from studio.selection import ChoiceError, DEMO, RUNS, Studio
+
+NATIVE_MODULES = ("originpro", "OriginExt", "numpy", "pandas")
+RUN_NAME = re.compile(r"(?:SIMULATED|MEASURED)_\d{8}_\d{6}_[a-f0-9]{8}")
+
+
+def native_issue():
+    """Check the current interpreter and module metadata without loading a backend."""
+    if (
+        sys.platform != "win32"
+        or sysconfig.get_platform() != "win-amd64"
+        or sys.version_info[:2] != (3, 12)
+    ):
+        return "原生绘图需要 Windows x64 和 64 位 Python 3.12。"
+    missing = [name for name in NATIVE_MODULES if find_spec(name) is None]
+    if missing:
+        return "当前 Python 环境缺少 " + "、".join(missing) + "。"
+    return ""
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description="选择 UTF-8 CSV，预览单系列散点图并保存计划。", allow_abbrev=False)
+    parser.add_argument("csv", type=Path, nargs="?", help="本机 UTF-8 CSV 文件")
+    parser.add_argument("--demo", action="store_true", help="打开随附的模拟传感器表")
+    parser.add_argument("--no-browser", action="store_true", help="只输出本次选择页地址")
+    parser.add_argument("--once", action="store_true", help="完成一份任务后退出")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--plan-only", action="store_true", help="仅预览和保存计划（默认）")
+    mode.add_argument("--native", action="store_true", help="允许确认后调用本机 Origin，需安装原生依赖")
+    parser.add_argument("--worker", help=argparse.SUPPRESS)
+    args = parser.parse_args(argv)
+    if args.csv and args.demo:
+        parser.error("请在自有 CSV 和模拟案例中选择一种。")
+    if args.worker is not None:
+        if not args.native or not RUN_NAME.fullmatch(args.worker):
+            parser.error("后台任务需要 --native 和有效的任务号。")
+        if args.csv or args.demo or args.once or args.no_browser:
+            parser.error("后台任务仅接受任务号与原生执行选项。")
+    if args.native:
+        issue = native_issue()
+        if issue:
+            parser.error(issue + "仅需预览时可省略 --native。")
+    if args.worker is not None:
+        if sys.stdin is None or sys.stdin.isatty():
+            parser.error("请从本次确认页提交任务。")
+        expected = sys.stdin.read(65)
+        if not re.fullmatch("[a-f0-9]{64}", expected):
+            parser.error("无效的确认信息。")
+        from studio.native import run
+
+        run(RUNS / args.worker, expected)
+        return 0
+
+    from studio.web import serve
+
+    studio = Studio(allow_native=args.native)
+    if args.csv or args.demo:
+        try:
+            studio.load(DEMO if args.demo else args.csv)
+        except ChoiceError as exc:
+            parser.error(str(exc))
+    return serve(studio, show=not args.no_browser, once=args.once)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

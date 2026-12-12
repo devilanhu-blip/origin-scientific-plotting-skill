@@ -1,0 +1,339 @@
+"""One local, expiring selection session. POST bodies never carry source or output paths."""
+from __future__ import annotations
+import hashlib
+import json
+import os
+import re
+import secrets
+import subprocess
+import sys
+import threading
+import time
+import webbrowser
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import quote, unquote
+from .source import CSV_LIMIT
+from .selection import ChoiceError, require, file_hash, ROOT, DEMO, redirected, revalidate
+from .agent_entry import _unique_fields
+
+HTML = ROOT / "studio/index.html"
+LAUNCHER = ROOT / "launch.py"
+LIMIT = 32768
+
+
+def local_csv(runs, name, content):
+    """Use the browser's basename and a content address, never a client path."""
+    require(0 < len(content) <= CSV_LIMIT, "请选择非空且不超过 16 MiB 的 CSV")
+    require(
+        isinstance(name, str)
+        and name == name.strip()
+        and len(name) <= 100
+        and not re.search(r'[<>:"/\\|?*\x00-\x1f]', name)
+        and not re.match(r"(?i)^(?:con|prn|aux|nul|conin\$|conout\$|(?:com|lpt)[1-9¹²³]) *\.", name)
+        and Path(name).suffix.casefold() == ".csv",
+        "请使用有效的 CSV 文件名，不要传入路径",
+    )
+    try:
+        content.decode("utf-8-sig")
+    except UnicodeDecodeError as exc:
+        raise ChoiceError("请选择 UTF-8 编码的 CSV") from exc
+    key = hashlib.sha256(content).hexdigest()
+    root = runs / "imports"
+    folder = root / key
+    path = folder / name
+    for item in (runs, root, folder, path):
+        require(not redirected(item), "不支持重定向目录或文件")
+    require(path.resolve().parent == folder.resolve(), "无效的文件名")
+    folder.mkdir(parents=True, exist_ok=True)
+    try:
+        with path.open("xb") as f:
+            f.write(content)
+    except FileExistsError:
+        require(path.is_file() and file_hash(path) == key, "已有文件副本发生变化，请检查本机目录")
+    return path
+
+
+def launch(folder):
+    command = [
+        sys.executable,
+        "-I",
+        "-B",
+        "-X",
+        "utf8",
+        str(LAUNCHER),
+        "--native",
+        "--worker",
+        folder.name,
+    ]
+    # Bind the worker to the specific receipt via a private, one-use stdin pipe.
+    plan = revalidate(folder)
+    confirmation = file_hash(folder / "confirmation.json")
+    p = subprocess.run(command, cwd=ROOT, input=confirmation, capture_output=True, encoding="utf8")
+    if p.returncode:
+        with (folder / "worker-error.txt").open("x", encoding="utf8") as f:
+            f.write(p.stderr)
+        if (folder / "evidence.json").is_file():
+            error = json.loads((folder / "evidence.json").read_text("utf8")).get("error")
+            if error:
+                raise ChoiceError(error)
+        raise ChoiceError((p.stderr.strip().splitlines() or ["Origin 子进程失败"])[-1])
+    receipt = json.loads((folder / "evidence.json").read_text("utf8"))
+    expected = plan["delivery"]["files"]
+    require(
+        receipt.get("status") == "NATIVE_VERIFIED_VISUAL_PENDING"
+        and receipt.get("native_execution") == "FINISHED"
+        and receipt.get("plan_id") == plan["plan_id"]
+        and receipt.get("project_sha256") == receipt["sha256"]["project.opju"]
+        and receipt.get("generated_sha256")
+        == {n: receipt["sha256"][n] for n in ("project.opju", "graph.png", "graph.pdf")}
+        and receipt.get("files") == expected
+        and sorted(x.name for x in (folder / "delivery").iterdir()) == sorted(expected),
+        "实绘回执或交付文件与已确认的计划不符",
+    )
+    require(
+        confirmation == file_hash(folder / "confirmation.json") and revalidate(folder) == plan,
+        "任务计划或原始数据已改变",
+    )
+    for name in ("project.opju", "graph.png", "graph.pdf", "rows.csv"):
+        require(file_hash(folder / name) == receipt["sha256"][name], "原生输出或计算表已改变")
+    for name in expected:
+        require(
+            file_hash(folder / "delivery" / name) == file_hash(folder / name) == receipt["sha256"][name],
+            "交付文件与原生导出不一致",
+        )
+    return receipt
+
+
+class App:
+    def __init__(self, studio, once=False):
+        self.studio = studio
+        self.once = once
+        self.lock = threading.RLock()
+        self.files = {}
+        self.job = {"status": "idle"}
+        self.complete = False
+        self.closing = False
+        self.last = time.monotonic()
+        self.worker = None
+        self.folder = None
+        self.token = secrets.token_urlsafe(32)
+        self.prefix = "/" + secrets.token_urlsafe(18) + "/"
+        self.page = HTML.read_text("utf8").replace("__STUDIO_TOKEN__", self.token).encode("utf8")
+
+    def publish(self, folder, action):
+        if action == "native":
+            receipt = launch(folder)
+            names = [("delivery/" + n, n) for n in receipt["files"]]
+            names.extend(
+                (name, "查看验收 " + name[-3:].upper())
+                for name in ("graph.png", "graph.pdf")
+                if name not in receipt["files"]
+            )
+        else:
+            names = []
+        names.extend((n, n) for n in ("rows.csv", "plan.json", "evidence.json"))
+        docs = []
+        with self.lock:
+            for rel, label in names:
+                file = folder / rel
+                require(file.resolve().is_relative_to(folder.resolve()) and file.is_file(), "产物异常")
+                uid = "result/" + secrets.token_urlsafe(12)
+                sha = file_hash(file)
+                if action == "native" and file.name in receipt["sha256"]:
+                    require(sha == receipt["sha256"][file.name], "取用文件时检测到内容变化")
+                self.files[uid] = (file, sha)
+                docs.append(dict(name=label, url=uid))
+            msg = "工程编辑和数据读回通过。请检查图件的裁切、单位、文字与图例。" if action == "native" else "计划已保存。本次未启动 Origin。"
+            self.job = dict(status="done", message=msg, action=action, folder=str(folder), files=docs)
+            print(json.dumps(self.job, ensure_ascii=False), flush=True)
+            self.complete = self.once
+
+    def work(self, folder, action):
+        try:
+            self.publish(folder, action)
+        except BaseException as exc:
+            with self.lock:
+                self.job = dict(status="failed", folder=str(folder), message=str(exc), files=[])
+                self.complete = self.once
+                print(json.dumps(self.job, ensure_ascii=False), flush=True)
+
+    def import_csv(self, name, content):
+        with self.lock:
+            require(
+                not self.closing and not self.complete and self.job["status"] != "running", "当前会话不能更换 CSV"
+            )
+            self.studio.cancel()
+            new = local_csv(self.studio.runs, name, content)
+            state = self.studio.load(new, browser_import=True)
+            self.job = {"status": "idle"}
+            return state
+
+    def dispatch(self, key, data):
+        require(type(data) is dict, "请求必须为对象")
+        keys = {
+            "demo": set(),
+            "cancel": set(),
+            "close": set(),
+            "reload": set(),
+            "offer": {"session", "choice"},
+            "submit": {"token", "plan_id", "action"},
+            "folder": set(),
+        }
+        if key == "submit" and self.studio.browser_import:
+            keys["submit"].add("browser_sha256")
+        require(key in keys and set(data) == keys[key], "不支持的请求")
+        with self.lock:
+            require(not self.closing and not self.complete, "当前选择会话已结束")
+            require(self.job["status"] != "running", "请等待本次任务完成")
+            s = self.studio
+            if key == "close":
+                s.cancel()
+                self.closing = True
+                return {"closed": True}
+            if key == "cancel":
+                s.cancel()
+                return {"cancelled": True}
+            if key == "folder":
+                require(hasattr(os, "startfile"), "请按结果路径打开目录")
+                require(self.folder is not None and self.folder.is_dir(), "没有可用结果")
+                os.startfile(self.folder)
+                return {"opened": True}
+            if key in ("demo", "reload"):
+                s.cancel()
+                require(key != "reload" or not s.browser_import, "浏览器选入的 CSV 必须重新选择原件")
+                path = {"demo": DEMO, "reload": s.path}.get(key)
+                if not path:
+                    return s.state()
+                state = s.load(path)
+                self.job = {"status": "idle"}
+                return state
+            if key == "offer":
+                return s.offer(**data)
+            folder = s.confirm(**data)
+            self.folder = folder
+            self.job = dict(status="running", folder=str(folder), action=data["action"])
+            self.worker = threading.Thread(target=self.work, args=(folder, data["action"]), daemon=False)
+            self.worker.start()
+            return self.job
+
+
+class LocalServer(ThreadingHTTPServer):
+    daemon_threads = True
+    allow_reuse_address = False
+
+    def __init__(self, app):
+        super().__init__(("127.0.0.1", 0), Handler)
+        self.app = app
+        self.host = "127.0.0.1:" + str(self.server_port)
+        self.origin = "http://" + self.host
+        self.url = self.origin + app.prefix
+        self.timeout = 0.4
+
+
+class Handler(BaseHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+    def setup(self):
+        super().setup()
+        self.connection.settimeout(30)
+
+    def send(self, status, body, kind="application/json; charset=utf-8", download=None):
+        if not isinstance(body, bytes):
+            body = json.dumps(body, ensure_ascii=False, allow_nan=False).encode("utf8")
+        self.send_response(status)
+        self.send_header("Content-Type", kind)
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Referrer-Policy", "no-referrer")
+        self.send_header(
+            "Content-Security-Policy",
+            "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
+        )
+        if download:
+            self.send_header("Content-Disposition", "attachment; filename*=UTF-8''" + quote(download))
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def process(self, post):
+        app = self.server.app
+        if self.headers.get("Host") != self.server.host or not self.path.startswith(app.prefix):
+            return self.send(404, {})
+        key = self.path[len(app.prefix) :]
+        if post:
+            if (
+                self.headers.get("Origin") != self.server.origin
+                or self.headers.get("X-Studio") != app.token
+                or self.headers.get("Content-Type")
+                != ("text/csv" if key == "import" else "application/json")
+            ):
+                return self.send(403, {"error": "请求未来自本次选择页"})
+            size = int(self.headers.get("Content-Length", "0"))
+            if key == "import":
+                require(0 < size <= CSV_LIMIT, "CSV 为空或超过 16 MiB")
+                name = unquote(self.headers.get("X-CSV-Name", ""), errors="strict")
+                data = self.rfile.read(size)
+                require(len(data) == size, "CSV 未完整传入")
+                app.last = time.monotonic()
+                return self.send(200, app.import_csv(name, data))
+            require(0 < size <= LIMIT, "请求过长")
+            payload = json.loads(self.rfile.read(size).decode("utf8"), object_pairs_hook=_unique_fields)
+            app.last = time.monotonic()
+            return self.send(200, app.dispatch(key, payload))
+        if not key:
+            return self.send(200, app.page, "text/html; charset=utf-8")
+        if key == "state":
+            with app.lock:
+                state = dict(app.studio.state(), once=app.once)
+                if state["browser_import"]:
+                    state.update(source=None, session=None, requires_file=True)
+            return self.send(200, state)
+        if key == "status":
+            return self.send(200, app.job)
+        if key in app.files:
+            file, sha = app.files[key]
+            raw = file.read_bytes()
+            require(sha == hashlib.sha256(raw).hexdigest(), "产物已被修改，请从输出目录手动检查")
+            kind = {
+                ".png": "image/png",
+                ".pdf": "application/pdf",
+                ".json": "application/json; charset=utf-8",
+            }.get(file.suffix)
+            return self.send(200, raw, kind or "application/octet-stream", None if kind else file.name)
+        return self.send(404, {})
+
+    def _handle(self, post):
+        try:
+            self.process(post)
+        except (BrokenPipeError, ConnectionResetError):
+            pass
+        except Exception as exc:
+            self.send(400, {"error": str(exc) or "无法处理本次请求"})
+
+    def do_GET(self):
+        self._handle(False)
+
+    def do_POST(self):
+        self._handle(True)
+
+
+def serve(studio, *, show=True, once=False):
+    app = App(studio, once)
+    with LocalServer(app) as server:
+        print(server.url, flush=True)
+        if show:
+            webbrowser.open_new_tab(server.url)
+        while not app.closing:
+            server.handle_request()
+            if app.complete or (app.job["status"] != "running" and time.monotonic() - app.last > 1800):
+                break
+        if app.worker:
+            app.worker.join()
+        if app.complete:
+            # Let the submitting page receive the final status before this one-shot exits.
+            deadline = time.monotonic() + 4
+            while time.monotonic() < deadline:
+                server.handle_request()
+    return int(app.job["status"] == "failed")
