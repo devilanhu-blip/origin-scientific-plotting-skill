@@ -19,6 +19,7 @@ from .agent_entry import _unique_fields
 
 HTML = ROOT / "studio/index.html"
 CHANNELS = ROOT / "examples/SIMULATED_sensor_channels.csv"
+CYCLE = ROOT / "examples/SIMULATED_cycle.csv"
 
 
 def channels_demo(studio):
@@ -190,6 +191,7 @@ class App:
         keys = {
             "demo": set(),
             "channels": set(),
+            "cycle": set(),
             "cancel": set(),
             "close": set(),
             "reload": set(),
@@ -216,14 +218,15 @@ class App:
                 require(self.folder is not None and self.folder.is_dir(), "没有可用结果")
                 os.startfile(self.folder)
                 return {"opened": True}
-            if key in ("demo", "channels", "reload"):
+            if key in ("demo", "channels", "cycle", "reload"):
                 s.cancel()
                 require(key != "reload" or not s.browser_import, "浏览器选入的 CSV 必须重新选择原件")
-                path = {"demo": DEMO, "channels": CHANNELS, "reload": s.path}.get(key)
+                path = {"demo": DEMO, "channels": CHANNELS, "cycle":CYCLE, "reload": s.path}.get(key)
                 if not path:
                     return s.state()
                 state = s.load(path)
                 state["channels_demo"] = channels_demo(s)
+                state["cycle_demo"] = path.resolve()==CYCLE.resolve()
                 self.job = {"status": "idle"}
                 return state
             if key == "offer":
@@ -307,6 +310,7 @@ class Handler(BaseHTTPRequestHandler):
         if key == "state":
             with app.lock:
                 state = dict(app.studio.state(), once=app.once, channels_demo=channels_demo(app.studio))
+                state["cycle_demo"]=bool(app.studio.path and app.studio.path.resolve()==CYCLE.resolve())
                 if state["browser_import"]:
                     state.update(source=None, session=None, requires_file=True)
             return self.send(200, state)

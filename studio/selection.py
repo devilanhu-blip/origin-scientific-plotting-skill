@@ -21,7 +21,8 @@ ROOT = Path(__file__).resolve().parents[1]
 DEMO = ROOT / "examples/SIMULATED_sensor_response.csv"
 RUNS = ROOT / "runs"
 STYLES = {"clean": "清晰", "mono": "单色", "talk": "汇报"}
-KEYS = {"x", "y", "x_unit", "y_unit", "y_quantity", "labels", "data_kind", "formats", "preset"}
+KEYS = {"x", "y", "x_unit", "y_unit", "y_quantity", "labels", "data_kind", "formats", "preset",
+        "kind", "connect", "connect_reason", "segments"}
 
 
 class ChoiceError(ValueError):
@@ -56,7 +57,11 @@ def persist(path, obj):
 def request_for(source, choice):
     require(type(choice) is dict and not set(choice) - KEYS, "请求含未登记的选项，请重新选择")
     for k, v in choice.items():
-        if k in ("y", "labels") and isinstance(v, list):
+        if k == "connect":
+            require(type(v) is bool, "连线确认必须为布尔值")
+        elif k == "segments":
+            require(isinstance(v, list) and 2 <= len(v) <= 3, "请指定两个或三个分段")
+        elif k in ("y", "labels") and isinstance(v, list):
             require(
                 2 <= len(v) <= 3 and all(type(s) is str and len(s) <= 500 for s in v),
                 "请按选列顺序提供两至三个 Y 和对应图例",
@@ -158,6 +163,7 @@ class Studio:
         request = request_for(self.source, choice)
         plan = compile_checked(self.path, request)
         data = plan["data_analysis"]
+        chart = plan["chart_semantics"]
         nonce = secrets.token_urlsafe(24)
         name = data["data_kind"] + "_" + datetime.now().strftime("%Y%m%d_%H%M%S_") + uuid.uuid4().hex[:8]
         self.current = dict(
@@ -175,12 +181,17 @@ class Studio:
             style=plan["appearance"],
             delivery=plan["delivery"],
             native_issue=native_issue(plan) or ("" if self.enabled() else "本次仅支持离线计划，未启动 Origin"),
-            csv_rows=plan["chart_semantics"]["row_range"],
+            csv_rows=chart["row_range"],
+            kind=chart["kind"],
+            connect=chart["connect"],
+            connect_reason=chart.get("connect_reason", ""),
+            segments=chart.get("segments", []),
         )
+        if "legend" in chart:
+            response["legend"] = chart["legend"]
         if "ys" in data:
             response.update(
                 ys=data["ys"],
-                legend=plan["chart_semantics"]["legend"],
                 rows=[[r["source_row"], r["x"], *r["ys"]] for r in data["rows"]],
             )
         else:

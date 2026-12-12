@@ -1,14 +1,14 @@
 # Origin 科研绘图 Skill
 
-[English](README.md) · **P2 开发版** · [上一版 P1](https://github.com/devilanhu-blip/origin-scientific-plotting-skill/releases/tag/v0.2.0-alpha.1) · [MIT 许可证](LICENSE) · [验收范围](docs/validation.md)
+[English](README.md) · **v0.3.0-alpha.1** · [下载](https://github.com/devilanhu-blip/origin-scientific-plotting-skill/releases/tag/v0.3.0-alpha.1) · [MIT 许可证](LICENSE) · [验收范围](docs/validation.md)
 
-新增 [多系列选图](docs/shared-x.md)。用 [模拟三通道数据](examples/SIMULATED_sensor_channels.csv) 体验同一 X、两到三个同量同单位的 Y，以及原生图例和单色点形区分。GitHub 上一版 P1 仅支持单系列原生绘图。
+支持共用 X 的 1–3 个 Y，可选散点、折线或点线。单 Y 可按原始行号拆为两到三个连续阶段，去程与回程之间不跨接。[升降温模拟表](examples/SIMULATED_cycle.csv) · [使用方法](docs/ordered.md)。
 
 选一份 UTF-8 CSV，核对坐标和单位，在浏览器比较三种风格。装有受支持版本 Origin 的 Windows 用户，还可以让 Studio 创建原生工作簿和图页，导出图件，并在副本上验证保存后仍能编辑。
 
 | 想做什么 | 入口 | 成果 |
 |---|---|---|
-| 预览一列 X 和一至三列 Y | Studio 默认模式，Python 3.12 标准库 | 浏览器散点草图、数据行与计划 |
+| 预览一列 X 和一至三列 Y | Studio 默认模式，Python 3.12 标准库 | 浏览器草图、数据行与计划 |
 | 得到可编辑 Origin 工程 | Studio 加 `--native`，需要[受测本机环境](docs/dependencies.md) | OPJU，另选 PNG、PDF 或两者 |
 | 绘制两个带对称 Y 误差棒的系列 | [原离线 CLI](docs/offline.md)，需 Pillow | 静态 PNG，可保存和回放本机风格 |
 

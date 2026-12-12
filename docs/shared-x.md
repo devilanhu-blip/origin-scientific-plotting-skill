@@ -1,6 +1,6 @@
 # Two or three series on one scatter graph · 多系列散点图
 
-**P2 development build.** Use one X column and two or three Y columns from the same UTF-8 CSV. A shared Y axis requires a common physical quantity and unit. Select a single series to use the original P1 workflow.
+**Shared-X scatter profile.** Use one X column and two or three Y columns from the same UTF-8 CSV. A shared Y axis requires a common physical quantity and unit. Select a single series to use the original P1 workflow.
 
 ## 试用方法
 
@@ -34,6 +34,6 @@ The source-row table contains `source_row,x,y1,y2` and, where applicable, `y3`. 
 
 ## Scope
 
-A missing value in any selected column blocks plotting. Duplicate axes, conflicting units, four series, ambiguous or duplicate legends and unsupported analysis settings cannot be silently accepted. No sorting, line connections, averaging, fitting, error bars, unit conversion or resampling. Check that the selected columns really describe the same quantity. Matching unit strings alone cannot establish this. Two points at exactly the same coordinates may visually coincide. For more than 200 rows, the complete bound columns are compared and direct plot-range reads are sampled at the first, middle and last rows.
+A missing value in any selected column blocks plotting. Duplicate axes, conflicting units, four series, ambiguous or duplicate legends and unsupported analysis settings cannot be silently accepted. This scatter example does not sort, connect, average or resample data. See [ordered graphs](ordered.md) for explicit connections. Check that the selected columns really describe the same quantity. Matching unit strings alone cannot establish this. Two points at exactly the same coordinates may visually coincide. For more than 200 rows, the complete bound columns are compared and direct plot-range reads are sampled at the first, middle and last rows.
 
 [Main workflow](studio.md) · [Compatibility](capabilities.md) · [Validation](validation.md)

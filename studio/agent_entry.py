@@ -1,4 +1,4 @@
-"""Offline CSV inspection and scatter planning for the local Studio agent."""
+"""Inspect CSV data and plan ordered scatter, line or line-and-symbol plots offline."""
 import argparse
 import json
 import sys
@@ -55,6 +55,13 @@ def revise_plan(plan, choice):
         for key, axis in (("x", data["x"]), ("y", first_y)):
             if axis["unit_source"] == "request":
                 request[key + "_unit"] = axis["unit"]
+        chart = plan["chart_semantics"]
+        if chart["connect"]:
+            request.update(kind=chart["kind"], connect=True, connect_reason=chart["connect_reason"])
+        if "segments" in chart:
+            request["segments"] = [
+                {key: part[key] for key in ("start", "end", "label")} for part in chart["segments"]
+            ]
         path = data["source_ref"]
     except (KeyError, TypeError, IndexError):
         return _receipt("REJECTED", [issue("INVALID_PLAN", "plan", "请提供完整候选计划。")])
@@ -89,6 +96,9 @@ def parse_args(argv):
     parser.add_argument("--y", nargs="+", help="按图例顺序选择 1–3 个完整表头")
     parser.add_argument("--y-quantity", help="多个 Y 共用的物理量名")
     parser.add_argument("--labels", nargs="+", help="与多列 Y 一一对应的图例标签")
+    parser.add_argument("--connect", action="store_true", help="确认仅按系列或段内原序连接相邻点")
+    parser.add_argument("--connect-reason", help="按原序连线的依据")
+    parser.add_argument("--segments", help="原始起止行与图例标签组成的 JSON 数组，每段含 start、end、label")
     parser.add_argument("--formats", nargs="+", help="png pdf")
     parser.add_argument("--request", help="完整 JSON 请求，单独使用")
     args = sys.argv[1:] if argv is None else argv
@@ -113,6 +123,8 @@ def parse_args(argv):
         path = candidates[0].pop()
     if "y" in options and len(options["y"]) == 1:
         options["y"] = options["y"][0]
+    if "segments" in options:
+        options["segments"] = json.loads(options["segments"], object_pairs_hook=_unique_fields)
     if "request" in options:
         if len(options) != 1:
             raise ValueError("--request 与单项选项不可混用。")

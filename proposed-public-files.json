@@ -1,7 +1,7 @@
 {
-  "candidate": "v0.3.0-dev.1",
-  "authorization": "LOCAL_DEVELOPMENT_CANDIDATE",
-  "scope": "Local development build for one to three series. Previous public release is v0.2.0-alpha.1. Excludes workstation scripts, test evidence, run data and projects.",
+  "candidate": "v0.3.0-alpha.1",
+  "authorization": "MAINTAINER_REQUESTED_STAGED_RELEASE",
+  "scope": "Origin Studio and the offline two-series workflow. Only listed project files and simulated examples. Third-party software, workstations, experiments and private outcomes excluded.",
   "groups": [
     {
       "purpose": "Offline scientific source and built-in style resources",
@@ -121,6 +121,15 @@
         "docs/shared-x.md",
         "examples/SIMULATED_sensor_channels.csv",
         "tests/test_p2_offline.py"
+      ]
+    },
+    {
+      "purpose": "v0.3.0-alpha.1 new files",
+      "rights_review": "Project-authored resources, simulated data or tests only.",
+      "files": [
+        "docs/ordered.md",
+        "examples/SIMULATED_cycle.csv",
+        "tests/test_p3_offline.py"
       ]
     }
   ]

@@ -1,13 +1,15 @@
 ---
 name: origin-alpha
-description: 为 UTF-8 CSV 提供本机可视化选图。可用已验证构建的 Windows Origin 绘制共享 X 的 1–3 个散点系列，生成可编辑 OPJU 和 PNG/PDF。另有独立的双系列对称 Y 误差棒离线预览。
+description: 为 UTF-8 CSV 提供本机可视化选图。可用已验证构建的 Windows Origin 绘制共享 X 的 1–3 个散点、折线或点线系列（单 Y 可分段），生成可编辑 OPJU 和 PNG/PDF。另有独立的双系列对称 Y 误差棒离线预览。
 ---
 
 # Origin scientific plotting
 
 Read [the project guide](../../../README.md) or [中文说明](../../../README.zh-CN.md) first. Run from the checkout root. Use the operator's chosen Python environment. Keep inputs local and keep the SIMULATED label on examples. Preserve row order and repeated observations. Never invent units, missing values, errors or a fit.
 
-## Studio, one to three scatter series
+## Studio, one to three series
+
+Keep scatter as the default. For connected data, confirm acquisition order and the scientific reason. Split a single Y into disjoint, consecutive phase ranges when requested. Check source rows, actual native range bounds and the visual breaks. [Ordered plots](../../../docs/ordered.md)
 
 For two or three Y columns, confirm they represent the same quantity and unit. Confirm their individual labels and order. Never normalize or merge unresolved units. The selection order controls native plot and legend order. Check each plot's actual data references and ensure the copy-edit probe changes only the target series. [Shared-X guide](../../../docs/shared-x.md)
 

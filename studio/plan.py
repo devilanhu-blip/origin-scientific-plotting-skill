@@ -1,4 +1,4 @@
-"""Compile single or shared-X scatter plans without importing a rendering backend."""
+"""Compile ordered, shared-X plots without importing a rendering backend."""
 import hashlib
 import json
 import re
@@ -6,7 +6,7 @@ import unicodedata
 
 from .source import UNIT_ALIASES, UNKNOWN_UNITS, describe, issue, selected_rows
 
-VERSION = "P2"
+VERSION = "P3"
 MIN_ROWS = 2
 PRESETS = {"clean": ("#0072B2", 5.0), "mono": ("#000000", 5.0), "talk": ("#174C80", 8.0)}
 EXTRA_COLORS = {
@@ -15,6 +15,8 @@ EXTRA_COLORS = {
     "talk": ("#B54E12", "#49753A"),
 }
 MARKERS = (("circle", "solid"), ("square", "open"), ("triangle", "solid"))
+KINDS = ("scatter", "line", "linesymbol")
+LINE_PATTERNS = ("solid", "dash", "dot")
 UNSUPPORTED = {
     "weight": "暂不支持权重",
     "weights": "暂不支持权重",
@@ -25,12 +27,9 @@ UNSUPPORTED = {
     "fit_range": "暂不支持拟合区间",
     "y_error": "暂不支持误差棒",
     "error_bars": "暂不支持误差棒",
-    "segments": "暂不支持分段",
-    "branch_by": "暂不支持分段",
+    "branch_by": "请使用明确的原行分段范围",
     "group_by": "暂不支持分组",
     "sort": "本版仅保留原始行序",
-    "connect": "连线改变图形语义，本版仅支持散点",
-    "kind": "本版仅支持散点",
     "fit": "本版仅支持无拟合",
     "model": "本版仅支持无拟合",
 }
@@ -45,6 +44,10 @@ ALLOWED = {
     "preset",
     "formats",
     "expected_sha256",
+    "kind",
+    "connect",
+    "connect_reason",
+    "segments",
 }
 
 
@@ -65,10 +68,6 @@ def unsupported(key, location):
 def validate_options(request):
     for key, value in request.items():
         if key in ALLOWED:
-            continue
-        if key == "kind" and value == "scatter":
-            continue
-        if key == "connect" and value is False:
             continue
         if key == "fit":
             if value == "none" or value == {"model": "none"}:
@@ -105,7 +104,9 @@ def select_axis(source, request, role, diagnostics):
     if header not in source["headers"]:
         diagnostics.append(issue("COLUMN_MISSING", role, f"表中找不到完整列名「{header}」。"))
         return
-    column = source["columns"][source["headers"].index(header)]
+    column = source["columns"][source["headers"].index(header)].copy()
+    # Suggestions are inspected separately. Only an explicit selection enters the plan.
+    column.pop("segment_candidates", None)
     location = f"{role}_unit column[{column['column']}] {header}"
     if column.get("unit_conflict"):
         units = "、".join(column["unit_conflict"])
@@ -146,6 +147,19 @@ def valid_label(value):
     )
 
 
+def check_label(label, location, seen, diagnostics):
+    if not valid_label(label):
+        diagnostics.append(issue("INVALID_LABEL", location, "请填写明确的单行图例，并去除占位词或 Origin 特殊标记。"))
+        return
+    width = sum(2 if unicodedata.east_asian_width(c) in ("F", "W") else 1 for c in label.strip())
+    if width > 20:
+        diagnostics.append(issue("LABEL_WIDTH", location, "图例最多 10 个汉字或 20 个半角字符，请手动缩短。"))
+    key = unicodedata.normalize("NFKC", " ".join(label.split()))
+    if key in seen:
+        diagnostics.append(issue("DUPLICATE_LABEL", location, f"与 {seen[key]} 的图例重名。"))
+    seen[key] = location
+
+
 def shared_axis(request, axes, diagnostics):
     quantity = request.get("y_quantity")
     if not valid_label(quantity):
@@ -160,17 +174,7 @@ def shared_axis(request, axes, diagnostics):
     else:
         seen = {}
         for index, label in enumerate(labels):
-            location = f"labels[{index}]"
-            if not valid_label(label):
-                diagnostics.append(issue("INVALID_LABEL", location, "请填写明确的单行图例，并去除占位词或 Origin 特殊标记。"))
-                continue
-            width = sum(2 if unicodedata.east_asian_width(c) in ("F", "W") else 1 for c in label.strip())
-            if width > 20:
-                diagnostics.append(issue("LABEL_WIDTH", location, "图例最多 10 个汉字或 20 个半角字符，请手动缩短。"))
-            key = unicodedata.normalize("NFKC", " ".join(label.split()))
-            if key in seen:
-                diagnostics.append(issue("DUPLICATE_LABEL", location, f"与 labels[{seen[key]}] 的图例重名。"))
-            seen[key] = index
+            check_label(label, f"labels[{index}]", seen, diagnostics)
     if not axes:
         return
     first = axes[0]
@@ -181,7 +185,7 @@ def shared_axis(request, axes, diagnostics):
                 issue(
                     "UNIT_MISMATCH",
                     f"y_unit column[{axis['column']}] {axis['header']}",
-                    f"单位 {unit} 与第 {first['column']} 列的 {reference} 不一致，共轴散点不进行换算。",
+                    f"单位 {unit} 与第 {first['column']} 列的 {reference} 不一致，共轴绘图不进行换算。",
                 )
             )
     if not diagnostics:
@@ -219,7 +223,101 @@ def select_y_axes(source, request, x, diagnostics):
     return axes, axes[0] if axes else None
 
 
-def appearance(preset, count):
+def conflicting_reason(reason):
+    """Catch literal contradictions, without guessing the scientific intent of a sentence."""
+    text = unicodedata.normalize("NFKC", reason).casefold().strip(" \t\r\n。.!?,;:！？")
+    if text in {"true", "false", "yes", "no", "on", "off", "0", "1", "是", "否", "无", "暂无", "待填写"}:
+        return "请说明相邻观测为何可以连接，布尔值或占位词不能作为依据。"
+    for part in re.split(r"[,;。!?:\r\n]+", text):
+        clause = "".join(part.split())
+        # Scope matters: “跨段不连线” and “不按 X 排序” preserve the requested behaviour.
+        if re.fullmatch(
+            r"(?:请|要求|明确要求)?(?:不|不要|不应|不得|不能|不允许|不需要|禁止|无需|请勿|勿|拒绝)"
+            r"(?:进行)?(?:连线|连接|连结|相连|连点|画线)(?:全部|相邻|各个|所有)?"
+            r"(?:观测点|数据点|采样点|测量点|实验点|点|观测值|数据|各点)?",
+            clause,
+        ) or clause in {"只画散点", "仅散点", "仅画散点", "donotconnect", "noconnection", "nolines"}:
+            return "依据明确排除了连线，请改为散点或重新核对连接依据。"
+        if re.match(
+            r"^(?:请|要求)?(?:先)?(?:按|按照|根据|依)?(?:x轴?|横轴|横坐标|自变量)?(?:值)?(?:的)?"
+            r"(?:从小到大|从大到小|由小到大|由大到小|升序|降序|倒序|逆序|反向)?"
+            r"(?:(?:重新)?排序|重排|sortbyx)(?:$|后|再|并|然后|连|画|绘)",
+            clause,
+        ) or re.fullmatch(
+            r"(?:请)?(?:按|按照|根据|依)(?:x轴?|横轴|横坐标|自变量)(?:值)?"
+            r"(?:从小到大|从大到小|由小到大|由大到小|升序|降序|倒序|逆序)(?:依次)?(?:连线|连接|连点|画线).*",
+            clause,
+        ):
+            return "依据要求改变观测顺序，本版仅按原始采集顺序连接。"
+    return None
+
+
+def check_connection(request, diagnostics):
+    kind = request.get("kind", "scatter")
+    if kind not in KINDS:
+        diagnostics.append(issue("CHART_KIND", "kind", "请选择 scatter、line 或 linesymbol。"))
+    elif kind == "scatter":
+        if request.get("connect", False) is not False:
+            diagnostics.append(issue("UNSUPPORTED_OPTION", "connect", "散点图不连线，请先选择折线或点线。"))
+        if "connect_reason" in request:
+            diagnostics.append(issue("CONNECTION_CONFLICT", "connect_reason", "散点请求不能附带连线依据。"))
+    else:
+        if request.get("connect") is not True:
+            field = "connect" if "connect" in request else "kind"
+            diagnostics.append(issue("CONNECT_REQUIRED", field, "折线或点线须显式确认 connect=true，按原始观测顺序连接。"))
+        reason = request.get("connect_reason")
+        if (not isinstance(reason, str) or reason.strip().casefold() in UNKNOWN_UNITS
+                or len(reason) > 500 or not any(char.isalnum() for char in reason)):
+            diagnostics.append(issue("REASON_REQUIRED", "connect_reason", "请给出按原始观测顺序连线的明确依据，最多 500 字。"))
+        elif conflict := conflicting_reason(reason):
+            diagnostics.append(issue("CONNECTION_CONFLICT", "connect_reason", conflict))
+    return kind
+
+
+def compile_segments(request, lines, diagnostics):
+    """Map physical CSV record starts to one-based inclusive worksheet rows."""
+    if "segments" not in request:
+        return []
+    parts = request["segments"]
+    if isinstance(request.get("y"), list):
+        diagnostics.append(issue("UNSUPPORTED_OPTION", "segments", "仅单个 Y 列可以分段。"))
+        return []
+    if not isinstance(parts, list) or not 2 <= len(parts) <= 3:
+        diagnostics.append(issue("SEGMENT_COUNT", "segments", "请指定两个或三个完整的连续分段。"))
+        return []
+    positions = {line: number for number, line in enumerate(lines, 1)}
+    result = []
+    labels = {}
+    next_row = 1
+    for index, part in enumerate(parts):
+        field = f"segments[{index}]"
+        if not isinstance(part, dict) or set(part) != {"start", "end", "label"}:
+            diagnostics.append(issue("SEGMENT_FIELDS", field, "每段只需且必须提供 start、end、label。"))
+            return []
+        check_label(part["label"], field + ".label", labels, diagnostics)
+        for boundary in ("start", "end"):
+            value = part[boundary]
+            if type(value) is not int or value not in positions:
+                diagnostics.append(issue("SEGMENT_BOUNDARY", f"{field}.{boundary}", "边界必须是 CSV 中一条观测的物理起始行号。"))
+                return []
+        first = positions[part["start"]]
+        last = positions[part["end"]]
+        if first != next_row:
+            diagnostics.append(issue("SEGMENT_ORDER", field + ".start", "分段应按原始行序覆盖全部观测，不能跳过或重用观测。"))
+            return []
+        if last <= first:
+            diagnostics.append(issue("SEGMENT_LENGTH", field + ".end", "每段至少两条观测，结束行须在起始行之后。"))
+            return []
+        result.append(dict(id=f"s{index+1}", label=part["label"], start=part["start"],
+                           end=part["end"], first=first, last=last))
+        next_row = last + 1
+    if next_row != len(lines) + 1:
+        diagnostics.append(issue("SEGMENT_COVERAGE", field + ".end", "最后一段须覆盖最后一条观测。"))
+        return []
+    return result
+
+
+def appearance(preset, count, kind, segmented):
     color, size = PRESETS[preset]
     style = dict(
         preset=preset,
@@ -234,7 +332,7 @@ def appearance(preset, count):
         colors = (color, *EXTRA_COLORS[preset])
         style["series"] = [
             dict(
-                id=f"y{i+1}",
+                id=("s" if segmented else "y") + str(i+1),
                 role="data_points",
                 color=colors[i],
                 symbol=symbol,
@@ -243,6 +341,11 @@ def appearance(preset, count):
             )
             for i, (symbol, fill) in enumerate(MARKERS[:count])
         ]
+    if kind != "scatter":
+        width = 2.5 if preset == "talk" else 1.5
+        style.update(line=LINE_PATTERNS[0], line_width=width)
+        for index, slot in enumerate(style.get("series", [])):
+            slot.update(line=LINE_PATTERNS[index], line_width=width)
     style["preset_sha256"] = digest(style)
     return style
 
@@ -258,6 +361,8 @@ def compile_plan(snapshot, request):
         diagnostics.append(issue("DATA_KIND_REQUIRED", "data_kind", "请确认模拟数据或实测数据。"))
     x = select_axis(source, request, "x", diagnostics)
     ys, y = select_y_axes(source, request, x, diagnostics)
+    kind = check_connection(request, diagnostics)
+    segments = compile_segments(request, source["record_lines"], diagnostics)
     if diagnostics:
         pending = {
             "DATA_KIND_REQUIRED",
@@ -287,12 +392,12 @@ def compile_plan(snapshot, request):
     )
     chart = dict(
         layers=1,
-        series=len(ys),
+        series=len(segments) or len(ys),
         x_column=x["column"],
         row_range=source["row_range"],
         order="source",
-        kind="scatter",
-        connect=False,
+        kind=kind,
+        connect=kind != "scatter",
         x_scale="linear",
         y_scale="linear",
     )
@@ -310,7 +415,17 @@ def compile_plan(snapshot, request):
             )
             for i, axis in enumerate(ys)
         ]
-    style = appearance(request.get("preset", "clean"), len(ys))
+    if chart["connect"]:
+        chart["connect_reason"] = request["connect_reason"].strip()
+    if segments:
+        for part in segments:
+            part["label"] = part["label"].strip()
+        chart["segments"] = segments
+        chart["legend"] = [
+            dict(id=part["id"], label=part["label"], column=y["column"], header=y["header"])
+            for part in segments
+        ]
+    style = appearance(request.get("preset", "clean"), chart["series"], kind, bool(segments))
     formats = [f for f in ("png", "pdf") if f in request.get("formats", ["png", "pdf"])]
     delivery = dict(
         page="origin_default",
@@ -320,7 +435,9 @@ def compile_plan(snapshot, request):
         attachments=["rows.csv", "plan.json", "evidence.json"],
     )
     groups = dict(data_analysis=data, chart_semantics=chart, appearance=style, delivery=delivery)
-    version = VERSION if len(ys) > 1 else "P1"
+    version = "P2" if len(ys) > 1 else "P1"
+    if segments or chart["connect"]:
+        version = VERSION
     execution = dict(
         target_engine="origin",
         capability_version=version,
@@ -331,7 +448,7 @@ def compile_plan(snapshot, request):
         native_status="REQUIRES_OPT_IN_AND_CONFIRMATION",
         native_execution="NOT_EXECUTED",
     )
-    schema = "studio.plan/2" if len(ys) > 1 else "studio.plan/1"
+    schema = "studio.plan/" + version[1:]
     plan = dict(schema_version=schema, compiler_version=version, **groups, execution=execution)
     identity = digest(plan)
     plan["digests"] = {name: digest(group) for name, group in groups.items()}

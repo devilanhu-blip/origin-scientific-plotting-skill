@@ -3,7 +3,8 @@
 | Capability | Studio browser | Optional native worker | Original CLI |
 | --- | --- | --- | --- |
 | Single-series scatter without errors | Yes | Yes, on the tested host profile | No |
-| Shared X, two or three Y columns with a common quantity and unit | P2 | P2 with a native legend | No |
+| Shared X, two or three Y columns with a common quantity and unit | Yes | Yes, with a native legend | No |
+| Ordered lines, line with markers, single-Y phases | Yes | Yes | Independent preview profile |
 | Source rows, order and repeated X | Yes | Yes | Yes |
 | Clean, mono, presentation | Preview | Origin marker color and size | Presets and local style history |
 | Editable OPJU, save, reopen, test edit | No | Yes | No |

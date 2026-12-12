@@ -127,6 +127,24 @@ def describe(header, number):
     return column
 
 
+def segment_candidates(records, column):
+    """Suggest complete runs of two or three distinct, nonempty stage values."""
+    runs = []
+    for line, cells in records:
+        value = cells[column].strip()
+        if not value:
+            return []
+        if runs and runs[-1]["label"] == value:
+            runs[-1]["end"] = line
+            continue
+        if len(runs) == 3 or any(run["label"] == value for run in runs):
+            return []
+        runs.append(dict(start=line, end=line, label=value))
+    if len(runs) < 2 or any(run["start"] == run["end"] for run in runs):
+        return []
+    return runs
+
+
 def inspect_csv(source_ref):
     path = Path(source_ref)
     if path.suffix.casefold() != ".csv":
@@ -169,6 +187,9 @@ def inspect_csv(source_ref):
             records.append((line, row))
     except csv.Error as exc:
         raise SourceError("CSV_FORMAT", f"row[{reader.line_num}]", f"CSV 格式错误，{exc}") from exc
+    columns = [describe(h, i) for i, h in enumerate(headers, 1)]
+    for index, column in enumerate(columns):
+        column["segment_candidates"] = segment_candidates(records, index)
     source = dict(
         name=path.name,
         source_ref=str(path.resolve()),
@@ -176,7 +197,8 @@ def inspect_csv(source_ref):
         encoding="UTF-8",
         headers=headers,
         row_count=len(records),
-        columns=[describe(h, i) for i, h in enumerate(headers, 1)],
+        columns=columns,
+        record_lines=[line for line, _ in records],
         preview=[row for _, row in records[:3]],
         preview_rows=[line for line, _ in records[:3]],
         row_range=[records[0][0], records[-1][0]] if records else [],

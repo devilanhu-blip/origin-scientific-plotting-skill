@@ -10,6 +10,31 @@ GRAPH = "StudioGraph"
 
 SHAPES = {"circle": 2, "square": 1, "triangle": 3}
 FILLS = {"solid": 0, "open": 1}
+KINDS = {"scatter":201, "line":200, "linesymbol":202}
+LINES = {"solid":1, "dash":2, "dot":3}
+
+
+def bindings(plan):
+    d=plan["data_analysis"]
+    chart=plan["chart_semantics"]
+    segments=chart.get("segments") or []
+    if not segments:
+        return [(i,1,len(d["rows"])) for i in range(1,len(y_columns(d))+1)]
+    require("ys" not in d and 2<=len(segments)<=3,"Expected a single segmented Y")
+    result=[]
+    nextrow=1
+    for index,(part,legend,style) in enumerate(zip(segments,chart["legend"],series_styles(plan),strict=True),1):
+        first,last=part["first"],part["last"]
+        require(first==nextrow and first<last<=len(d["rows"]) and
+                part["start"]==d["rows"][first-1]["source_row"] and
+                part["end"]==d["rows"][last-1]["source_row"],"Segment boundaries changed")
+        require(legend["id"]==part["id"]==style["id"]==f"s{index}" and
+                legend["label"]==part["label"] and legend["column"]==d["y"]["column"] and
+                legend["header"]==d["y"]["header"],"Segment legend mismatch")
+        result.append((1,first,last))
+        nextrow=last+1
+    require(nextrow==len(d["rows"])+1,"Not all observations are included")
+    return result
 
 
 def y_columns(data):
@@ -38,17 +63,18 @@ def validate_xy(plan, out):
     count = len(axes) - 1
     chart = plan["chart_semantics"]
     require(
-        1 <= count <= 3 and count == chart["series"] == len(series_styles(plan)), "Invalid series count"
+        1 <= count <= 3 and len(bindings(plan)) == chart["series"] == len(series_styles(plan)), "Invalid series count"
     )
     require(
         len(data["rows"]) >= 2
         and data["model"] == "none"
         and not data["error_bindings"]
         and not data["transformations"]
-        and chart["kind"] == "scatter"
-        and chart["connect"] is False
+        and chart["kind"] in KINDS
+        and chart["connect"] is (chart["kind"]!="scatter")
+        and (not chart["connect"] or bool(chart.get("connect_reason","").strip()))
         and chart["order"] == "source",
-        "Only untransformed, unconnected scatter series in source order are supported",
+        "Requires confirmed XY plots in source order",
     )
     series = ["y"] if count == 1 else [f"y{n+1}" for n in range(count)]
     names = ["x", *series]
@@ -72,7 +98,7 @@ def validate_xy(plan, out):
         data_file="rows.csv",
         x="x",
         y=series,
-        plot_kind="scatter",
+        plot_kind=chart["kind"], chart=chart,
         fit={"model": "none"},
     )
     persist(out / "task.json", task)
@@ -192,7 +218,7 @@ def build(s, plan):
     sheet = s.workbook()
     sheet.cols = len(axes) + 1
     for index, axis in enumerate(axes):
-        text = legend[index - 1]["label"] if multi and index else axis["quantity"]
+        text = legend[index - 1]["label"] if "ys" in d and index else axis["quantity"]
         sheet.from_list(
             index, s.expected[index], lname=text, units=axis["unit"], axis="Y" if index else "X"
         )
@@ -208,7 +234,7 @@ def build(s, plan):
         "X column": "CSV " + str(x["column"]),
         "Y columns": "CSV " + ", ".join(str(c["column"]) for c in axes[1:]),
         "Style": plan["appearance"]["preset"],
-        "Method": "Scatter, no connection, no fit. Source order preserved.",
+        "Method": plan["chart_semantics"]["kind"]+" / source order / no fit",
     }
     for i, item in enumerate(legend, 1):
         info[f"Series {i}"] = f"CSV {item['column']} / {item['label']}"
@@ -217,7 +243,10 @@ def build(s, plan):
     s.notes = info
     s.check("graph")
     title = title_for(d)
-    graph = s.scatter(sheet, title, len(styles))
+    chart=plan["chart_semantics"]
+    kind=chart["kind"]
+    s.plot_bindings=bindings(plan)
+    graph = s.plot_xy(sheet,kind,s.plot_bindings)
     graph.activate()
     layer = graph[0]
     for name in ["_PTITLE"] if multi else ["_PTITLE", "Legend"]:
@@ -235,8 +264,10 @@ def build(s, plan):
         ),
         "绘图样式设置失败",
     )
-    layer.axis("x").title = axis_text(x)
-    layer.axis("y").title = axis_text(y)
+    # Only send fixed LabTalk commands. User-supplied strings are label data.
+    for axis,col in (("xb",x),("yl",y)):
+        require(op.lt_exec(f"label -{axis} Axis;"),"Cannot set axis label")
+        layer.label(axis).text=axis_text(col)
     require(
         layer.lt_exec("label -j 1 -p 50 5 -n OA_Title Studio;") is not False, "Cannot add the title"
     )
@@ -252,10 +283,15 @@ def build(s, plan):
         label.set_float("font", font)
         label.set_float("fsize", sz)
     for plot, style in zip(layer.plot_list(), styles, strict=True):
-        plot.symbol_kind = SHAPES[style["symbol"]]
-        plot.symbol_interior = FILLS[style["fill"]]
         plot.color = style["color"]
-        plot.symbol_size = float(style["symbol_size"])
+        if kind!="line":
+            plot.symbol_kind = SHAPES[style["symbol"]]
+            plot.symbol_interior = FILLS[style["fill"]]
+            plot.symbol_size = float(style["symbol_size"])
+        if kind!="scatter":
+            key=f"plot{plot.index()+1}.line."
+            plot.layer.SetNumProp(key+"width",style["line_width"])
+            plot.layer.SetNumProp(key+"type",LINES[style["line"]])
     if multi:
         if layer.label("Legend") is None:
             layer.lt_exec("legend;")
@@ -288,7 +324,7 @@ def observe(s):
     layer = g[0]
     plots = layer.plot_list()
     require(len(plots) == s.series_count, "原生 Plot 数量不符")
-    bound = [read_plot(op, layer, p, i) for i, p in enumerate(plots, 1)]
+    bound = [read_plot(op,layer,p,i,s.plot_bindings[i-1][0]) for i,p in enumerate(plots,1)]
     sheet = op.find_sheet("w", XY)
     require(sheet is not None, "找不到原生数据页")
     count = len(bound)
@@ -301,11 +337,11 @@ def observe(s):
         workbooks=[w.name for w in op.pages("w")],
         graph=g.name,
         titles=[layer.axis(a).title for a in ("x", "y")],
-        units=sheet.get_labels("U")[: count + 1],
-        labels=sheet.get_labels("L")[: count + 1],
+        units=sheet.get_labels("U")[: sheet.cols-1],
+        labels=sheet.get_labels("L")[: sheet.cols-1],
         title=layer.label("OA_Title").text,
         x=sheet.to_list(0),
-        source_rows=sheet.to_list(count + 1),
+        source_rows=sheet.to_list(sheet.cols-1),
         legend=legend,
     )
     if count == 1:
@@ -315,7 +351,7 @@ def observe(s):
     return result
 
 
-def read_plot(op, layer, p, i):
+def read_plot(op, layer, p, i, col):
     ref = f"[{GRAPH}]1!{i}"
     require(op.lt_exec('stB=0; stE=0; string stXS$=""; string stYS$="";'), "重置读回变量失败")
     require(
@@ -327,11 +363,20 @@ def read_plot(op, layer, p, i):
     )
     xref, yref = [op.get_lt_str(k).split('"', 1)[0] for k in ("stXS", "stYS")]
     b, e = op.lt_float("stB"), op.lt_float("stE")
-    require(1 == b <= e <= 100000 and int(e) == e, "绘图行域无效")
-    require((xref, yref) == (XY + "!A", XY + "!" + chr(65 + i)), f"第 {i} 个系列绑定错误 {xref} {yref}")
+    require(1 <= b <= e <= 100000 and int(e) == e and int(b)==b, "绘图行域无效")
+    require((xref, yref) == (XY + "!A", XY + "!" + chr(65 + col)), f"第 {i} 个系列绑定错误 {xref} {yref}")
     sheet = op.find_sheet("w", XY)
     require(sheet is not None, "找不到数据页")
-    idx = range(1, int(e) + 1) if e <= 200 else (1, int(e) // 2, int(e))
+    b,e=int(b),int(e)
+    idx = range(b,e+1) if e-b<200 else (b,(b+e)//2,e)
+    pid=layer.get_float(f"plot{i}.pid")
+    connection={}
+    if pid!=201:
+        require(op.lt_exec(f"stConn=-1;stSort=-1;range stP={ref};get stP -l stConn; stSort=StudioGraph!layer1.plot{i}.line.sortx;"),
+                "Cannot query connection and sort order")
+        connection=dict(connect=op.lt_float("stConn"),sort_x=op.lt_float("stSort"),
+                        line=p.layer.GetNumProp(f"plot{i}.line.type"),
+                        line_width=p.layer.GetNumProp(f"plot{i}.line.width"))
     trace = [[n, op.lt_float(f"stX[{n}]"), op.lt_float(f"stY[{n}]")] for n in idx]
     return dict(
         plot_type=layer.get_float(f"plot{i}.pid"),
@@ -341,7 +386,8 @@ def read_plot(op, layer, p, i):
         point_size=p.symbol_size,
         shape=p.symbol_kind,
         fill=p.symbol_interior,
-        y=sheet.to_list(i),
+        y=sheet.to_list(col)[b-1:e],
+        **connection,
         plot_trace=trace,
     )
 
@@ -351,7 +397,7 @@ def compare(o, plan, edit=None):
     rows = data["rows"]
     ys = y_columns(data)
     styles = series_styles(plan)
-    plots = o["plots"] if len(ys) > 1 else [o]
+    plots = o["plots"] if len(styles) > 1 else [o]
     titles = [axis_text(data[k]) for k in ("x", "y")]
     if edit is not None:
         titles[0] = "Studio edit check"
@@ -363,24 +409,30 @@ def compare(o, plan, edit=None):
     )
     require(o["source_rows"] == [r["source_row"] for r in rows], "原行映射不符")
     legend = plan["chart_semantics"].get("legend", [])
-    if len(ys) > 1:
+    if legend:
         require(o["legend"] == legend_text(legend), "图例和系列顺序不符")
+    if len(ys)>1:
         require(o["labels"][1:] == [item["label"] for item in legend], "工作表系列名不符")
     values = table_vectors(data)
     require(o["x"] == values[0], "X 值或行序不符")
-    for i, (actual, style, expected) in enumerate(zip(plots, styles, values[1:], strict=True), 1):
-        require(actual["range"] == [1, len(rows)] and actual["plot_type"] == 201, "散点类型或行域不符")
-        require(actual["sources"] == [XY + "!A", XY + "!" + chr(65 + i)], "系列指向错误数据列")
-        require(
-            (actual["point_color"], actual["point_size"], actual["shape"], actual["fill"])
-            == (style["color"], style["symbol_size"], SHAPES[style["symbol"]], FILLS[style["fill"]]),
-            f"第 {i} 个系列样式不符",
-        )
-        if i == 1 and edit is not None:
-            expected[0] = edit
-        require(actual["y"] == expected, f"第 {i} 个系列值或顺序不符")
-        for n, x, y in actual["plot_trace"]:
-            require(x == values[0][n - 1] and y == expected[n - 1], "曲线与原行不符")
+    kind=plan["chart_semantics"]["kind"]
+    for i,(actual,style,(col,first,last)) in enumerate(zip(plots,styles,bindings(plan),strict=True),1):
+        require(actual["range"]==[first,last] and actual["plot_type"]==KINDS[kind],"图型或行域不符")
+        require(actual["sources"]==[XY+"!A",XY+"!"+chr(65+col)],"系列指向错误数据列")
+        require(actual["point_color"]==style["color"],"颜色未正确应用")
+        if kind!="line":
+            require((actual["point_size"],actual["shape"],actual["fill"])==
+                    (style["symbol_size"],SHAPES[style["symbol"]],FILLS[style["fill"]]),"点形属性不符")
+        if kind!="scatter":
+            require(actual["connect"]==1 and actual["sort_x"]==0 and actual["line"]==LINES[style["line"]]
+                    and math.isclose(actual["line_width"],style["line_width"],rel_tol=1e-6),
+                    "连线顺序、线型或宽度不符")
+        expected=values[col][first-1:last]
+        if i==1 and edit is not None:
+            expected[0]=edit
+        require(actual["y"]==expected,f"第 {i} 个系列值或顺序不符")
+        for n,x,y in actual["plot_trace"]:
+            require(first<=n<=last and x==values[0][n-1] and y==expected[n-first],"曲线与原行不符")
 
 
 def exercise(s, out, plan):
@@ -445,10 +497,10 @@ def exercise(s, out, plan):
         saved_and_reopened=True,
         original_restored=True,
         plot_row_count=len(reopened["x"]),
-        series_count=len(y_columns(plan["data_analysis"])),
+        series_count=len(bindings(plan)),
         edited_series=1,
-        untouched_series=list(range(2, len(y_columns(plan["data_analysis"])) + 1)),
-        type="Origin scatter",
+        untouched_series=list(range(2, len(bindings(plan)) + 1)),
+        type="Origin "+plan["chart_semantics"]["kind"],
         inputs_preserved=True,
     )
 

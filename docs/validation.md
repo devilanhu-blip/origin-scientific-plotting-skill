@@ -1,5 +1,9 @@
 # Validation record
 
+## v0.3.0-alpha.1 · Shared X and ordered cycles
+
+Simulated ordered-cycle checks on one Windows host covered duplicate readings, separate phase ranges, the native straight-line setting and disabled X sorting. The editable graph was reopened and the edited copy checked. Native PNG and PDF pages were inspected. A connection records acquisition order only. It does not establish a fitted relationship.
+
 ## P2 development profile
 
 The shared-X profile was exercised on the same Windows workstation using simulated data. The interactive two-series test selected columns 5 and 2 against column 3. The three-series test appended column 4. The color and monochrome runs preserved the same chart semantics. Independent comparison covered 44 + 66 + 66 plotted points, including repeated X. Edits to the first series on a copy did not change the other series. Both exports were visually reviewed. [Try the shared-X example](shared-x.md).

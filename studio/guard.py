@@ -329,27 +329,32 @@ class GuardedSession:
         self.check("bind-provenance")
         return sheet
 
-    def scatter(self, sheet, title, count=1):
-        _check(type(count) is int and 1 <= count <= 3, "A scatter graph needs 1 to 3 series")
+    def plot_xy(self,sheet,kind,bindings):
+        count=len(bindings)
+        _check(kind in {"scatter","line","linesymbol"} and 1<=count<=3,"Unsupported XY graph")
         self.check("add-plot")
-        graph = self.op.new_graph(template="scatter", lname=self.tag + "_plot")
-        _check(graph is not None, "Origin could not create a scatter graph")
-        layer = graph[0]
-        for i in range(1, count + 1):
+        graph=self.op.new_graph(template="scatter" if kind=="scatter" else "line",lname=self.tag+"_plot")
+        _check(graph is not None,"Missing graph")
+        graph.name="StudioGraph"
+        graph.lname=self.tag+"_plot"
+        graph.activate()
+        layer=graph[0]
+        for i,(col,start,end) in enumerate(bindings,1):
             self._identity()
-            _check(
-                layer.add_plot(sheet, colx=0, coly=i, type="scatter") is not None,
-                f"Missing XY scatter plot {i}",
-            )
-        if count > 1:
-            layer.group(False)
+            _check(1<=col<=3 and 1<=start<=end<=sheet.rows,"Unexpected plot range")
+            _check(layer.add_plot(sheet,colx=0,coly=col,type=kind) is not None,f"Missing plot {i}")
+            ref=f"[StudioGraph]1!{i}"
+            _check(self.op.lt_exec(f"range stP={ref};set stP -b {start};set stP -e {end};"),"Plot row range failed")
+            if kind!="scatter":
+                _check(self.op.lt_exec(f"range stP={ref}; set stP -l 1; StudioGraph!layer1.plot{i}.line.sortx=0;"),
+                       "Cannot guarantee acquisition order")
+        layer.group(False)
         layer.rescale()
-        graph.name = "StudioGraph"
-        graph.lname = self.tag + "_plot"
-        self.graph = True
-        self.series_count = count
+        self.graph=True
+        self.series_count=count
         self.check("bind-plot")
         return graph
+
 
     def _owned_path(self, path):
         p = Path(path).resolve()

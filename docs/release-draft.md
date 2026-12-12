@@ -1,13 +1,11 @@
-# v0.2.0-alpha.1 · Origin Studio
+# v0.3.0-alpha.1 · Shared X and ordered cycles
 
-Select one X and one Y from a CSV, verify units, and compare clean, monochrome and presentation styles in a local browser. The default path requires only Python 3.12. The optional native worker creates editable OPJU projects and selected PNG/PDF exports. It checks the plotted rows, tests edits on a copy and verifies output hashes before delivery.
+Choose scatter, straight line or line with markers. Plot one to three Y columns against the same X, or split one Y into two or three ordered phases without bridging the turning point. [Try the simulated cycle](https://github.com/devilanhu-blip/origin-scientific-plotting-skill/blob/v0.3.0-alpha.1/examples/SIMULATED_cycle.csv) · [Selection guide](https://github.com/devilanhu-blip/origin-scientific-plotting-skill/blob/v0.3.0-alpha.1/docs/ordered.md).
 
-The Windows connector is intentionally limited to 64-bit CPython 3.12 and Origin 2026b build 10.3.5.243 with the specified bindings. Tested on a single workstation with simulated data. The original two-series error-bar workflow remains an offline CLI.
+支持共用 X 的 1–3 个 Y，可选散点、折线或点线。单 Y 可按原始行号拆为两到三个连续阶段，去程与回程之间不跨接。[升降温模拟表](https://github.com/devilanhu-blip/origin-scientific-plotting-skill/blob/v0.3.0-alpha.1/examples/SIMULATED_cycle.csv) · [使用方法](https://github.com/devilanhu-blip/origin-scientific-plotting-skill/blob/v0.3.0-alpha.1/docs/ordered.md)。
 
-## 中文摘要
+Simulated ordered-cycle checks on one Windows host covered duplicate readings, separate phase ranges, the native straight-line setting and disabled X sorting. The editable graph was reopened and the edited copy checked. Native PNG and PDF pages were inspected. A connection records acquisition order only. It does not establish a fitted relationship.
 
-本机选图台支持单系列散点。选择数据列、单位、风格和格式，确认后调用受支持的本机 Origin，生成可编辑工程。保留原来的双系列误差棒离线入口。当前验证范围为一台 Windows 主机和模拟数据。
+[User guide](https://github.com/devilanhu-blip/origin-scientific-plotting-skill/blob/v0.3.0-alpha.1/README.md) · [中文说明](https://github.com/devilanhu-blip/origin-scientific-plotting-skill/blob/v0.3.0-alpha.1/README.zh-CN.md) · [Changes](https://github.com/devilanhu-blip/origin-scientific-plotting-skill/blob/v0.3.0-alpha.1/CHANGELOG.md) · [Test scope](https://github.com/devilanhu-blip/origin-scientific-plotting-skill/blob/v0.3.0-alpha.1/docs/validation.md)
 
-[Quick start](../README.md) · [中文说明](../README.zh-CN.md) · [Validation](validation.md) · [Dependencies](dependencies.md)
-
-The attached named ZIP has a separate SHA-256 checksum. Extract it to a new local directory before use.
+Windows native profile: Origin 2026b 10.3.5.243 with CPython 3.12 x64. Preview mode does not start Origin. The checksum covers the attached named ZIP only.

@@ -1,6 +1,10 @@
 # Changes
 
-## P2 · Development
+## v0.3.0-alpha.1 · Shared X and ordered cycles
+
+Choose scatter, straight line or line with markers. Plot one to three Y columns against the same X, or split one Y into two or three ordered phases without bridging the turning point. [Try the simulated cycle](examples/SIMULATED_cycle.csv) · [Selection guide](docs/ordered.md).
+
+## Shared X · included in v0.3.0-alpha.1
 
 - Select two or three same-unit Y columns against one shared X. Check each source row, name the common quantity and specify the legend order.
 - Use separate symbols so a monochrome figure remains distinguishable. Verify native curve bindings, legend and independent edits.
