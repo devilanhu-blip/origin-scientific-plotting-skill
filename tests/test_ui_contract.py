@@ -518,6 +518,22 @@ class UIContract(unittest.TestCase):
     def test_changed_source_at_publish(self):
         self.assertEqual(self.mock_submit("changed_source")["status"], "failed")
 
+    def test_equivalent_output_spelling_and_wrong_root(self):
+        self.studio.allow_native = True
+        folder = self.studio.confirm(**submission(self.offer(), "native"))
+        stage = self.runs / "SIMULATED_stage"
+        stage.mkdir()
+        alias = stage / ".." / folder.name
+        self.assertTrue(alias.samefile(folder))
+        self.assertEqual(selection.revalidate(alias), selection.revalidate(folder))
+        with patch.object(selection, "RUNS", stage):
+            with self.assertRaises(selection.ChoiceError):
+                selection.revalidate(alias)
+        with patch.object(selection, "redirected", side_effect=lambda p: p == folder.parent):
+            with self.assertRaises(selection.ChoiceError):
+                selection.revalidate(folder)
+        self.worker.assert_not_called()
+
     def test_revalidate_exported_rows(self):
         self.studio.allow_native = True
         folder = self.studio.confirm(**submission(self.offer(), "native"))

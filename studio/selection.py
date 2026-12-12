@@ -225,7 +225,17 @@ class Studio:
 
 def revalidate(folder):
     """Recompile just before isolated activation. Never trust a serialized plot alone."""
-    require(folder.parent == RUNS.resolve() and not redirected(folder), "本次输出路径无效")
+    # A Windows temporary directory may be given as an 8.3 alias. Compare
+    # canonical paths on both sides, retaining the original reparse checks.
+    require(
+        not redirected(RUNS)
+        and not redirected(folder.parent)
+        and not redirected(folder)
+        and folder.parent.resolve(strict=True) == RUNS.resolve(strict=True),
+        "本次输出路径无效",
+    )
+    canonical = folder.resolve(strict=True)
+    require(canonical.parent == RUNS.resolve(strict=True), "本次输出位置发生变化")
     receipt = json.loads((folder / "confirmation.json").read_text("utf8"))
     plan = json.loads((folder / "plan.json").read_text("utf8"))
     data = plan["data_analysis"]
@@ -238,7 +248,7 @@ def revalidate(folder):
         receipt["action"] == "native"
         and receipt["native_authorized"] is True
         and receipt["run"] == folder.name
-        and receipt["target"] == str(folder)
+        and receipt["target"] == str(canonical)
         and receipt["plan_id"] == plan["plan_id"]
         and receipt["selected"] == plan["delivery"]["files"]
         and receipt["source_sha256"] == data["sha256"] == file_hash(folder / "input_snapshot.csv")
