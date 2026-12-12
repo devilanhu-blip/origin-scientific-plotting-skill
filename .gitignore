@@ -36,6 +36,7 @@ wheelhouse/
 !examples/SIMULATED_independent_observations.csv
 !examples/SIMULATED_sensor_channels.csv
 !examples/SIMULATED_cycle.csv
+!examples/SIMULATED_calibration.csv
 /本机*.cmd
 /本机*.md
 /runs/

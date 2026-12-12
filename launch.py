@@ -1,4 +1,4 @@
-"""Open the local scatter planner. Native rendering requires explicit opt-in."""
+"""Open the local Studio planner. Native rendering requires explicit opt-in."""
 import argparse
 import re
 import sys
@@ -32,7 +32,7 @@ def native_issue():
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(description="选择 UTF-8 CSV，预览单系列散点图并保存计划。", allow_abbrev=False)
+    parser = argparse.ArgumentParser(description="选择数据、图型、风格和输出格式，预览并保存计划或确认 Origin 绘制。", allow_abbrev=False)
     parser.add_argument("csv", type=Path, nargs="?", help="本机 UTF-8 CSV 文件")
     parser.add_argument("--demo", action="store_true", help="打开随附的模拟传感器表")
     parser.add_argument("--no-browser", action="store_true", help="只输出本次选择页地址")

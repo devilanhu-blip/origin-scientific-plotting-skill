@@ -1,6 +1,6 @@
 ---
 name: origin-alpha
-description: 为 UTF-8 CSV 提供本机可视化选图。可用已验证构建的 Windows Origin 绘制共享 X 的 1–3 个散点、折线或点线系列（单 Y 可分段），生成可编辑 OPJU 和 PNG/PDF。另有独立的双系列对称 Y 误差棒离线预览。
+description: 为 UTF-8 CSV 提供本机可视化选图。可用已验证构建的 Windows Origin 绘制共享 X 的 1–3 个散点、折线或点线系列（单 Y 可分段），按明确依据对标准行做线性拟合，生成可编辑 OPJU 和 PNG/PDF。另有独立的双系列对称 Y 误差棒离线预览。
 ---
 
 # Origin scientific plotting
@@ -16,6 +16,10 @@ For two or three Y columns, confirm they represent the same quantity and unit. C
 1. Identify the selected CSV and the experimental purpose. For a local picker without Origin, run `python -I -B -X utf8 launch.py --once` and optionally append the quoted CSV path. With no path, the operator can choose a local CSV. Add `--demo` only for the built-in simulation. Browser preview requires no third-party Python packages.
 2. When the user wants an editable project, check the [optional environment](../../../docs/dependencies.md), then add `--native` at launch. The user confirms the axes, units, style and output files in the current page. Wait for the result. Protect any open Origin instance. Do not send internal worker commands or substitute a static draft for the requested project.
 3. Read the final JSON and inspect only that run. Check the source, physical rows, OPJU readback, edited copy and cleanup. Open the PNG and render all PDF pages for actual visual review. Record cropping, overlaps, units and any watermark. Report what was checked and link the matching files in `delivery/`. A plan saved without native execution is a plan only. [Details](../../../docs/studio.md)
+
+## Linear standard curves
+
+Use the [calibration guide](../../../docs/calibration.md). Require one X and one Y, units, an explicit linear rationale and either an all-standard declaration or a role column with the exact standard value. Confirm each excluded row. Use unweighted least squares with a free intercept within the standard range. Inspect the saved FitLinear operation, coefficients, curve and residuals in `calibration.json`. Never infer unknown concentrations, weights or validity from R².
 
 ## Ordered error bars, offline only
 

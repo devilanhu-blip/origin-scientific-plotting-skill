@@ -1,5 +1,9 @@
 # Changes
 
+## v0.4.0-alpha.1 · Linear calibration in Origin
+
+Select all standards or identify them by an explicit role column. Review the retained rows, exclusions, coefficients and residuals before creating a linked, editable FitLinear report in Origin. [Calibration walkthrough](docs/calibration.md) · [Simulated input](examples/SIMULATED_calibration.csv).
+
 ## v0.3.0-alpha.1 · Shared X and ordered cycles
 
 Choose scatter, straight line or line with markers. Plot one to three Y columns against the same X, or split one Y into two or three ordered phases without bridging the turning point. [Try the simulated cycle](examples/SIMULATED_cycle.csv) · [Selection guide](docs/ordered.md).

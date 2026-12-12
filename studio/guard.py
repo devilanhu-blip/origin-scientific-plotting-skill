@@ -356,6 +356,40 @@ class GuardedSession:
         return graph
 
 
+    def accept_fit(self):
+        """Bind the two report sheets and the one graph just made by FitLinear."""
+        try:
+            self._identity()
+            op = self.op
+            _check(not self.failure and not self.graph and self.project == project_key(op),
+                   "Origin changed during the fit")
+            book = op.find_book("w", "StudioData")
+            _check(book is not None and book.lname == self.tag, "Fit workbook changed")
+            sheets = [sh.name for sh in book]
+            added = ("FitLinear1", "FitLinearCurve1")
+            _check(sorted(sheets) == sorted([*self.sheets, *added])
+                   and [n for n in sheets if n not in added] == self.sheets, "Unexpected fit sheets")
+            graphs = op.graph_list("p", True)
+            _check(len(graphs) == 1 and len(graphs[0]) == 1 and len(graphs[0][0].plot_list()) == 2,
+                   "Expected the data and fitted line in a single new graph")
+            graph = graphs[0]
+            actual = [(p.GetName(), int(p.GetType())) for p in op.po.GetPages()]
+            _check(sorted(actual) == sorted([("StudioData", op.po.OPT_WORKSHEET),
+                                             (graph.name, op.po.OPT_GRAPH)]), "Unexpected fit pages")
+            _check(op.find_sheet("w", "[StudioData]FitLinearCurve1").rows >= 501, "Missing native fit curve")
+            self._identity()
+            _check(self.project == project_key(op), "Project switched before binding the fit")
+            graph.name = "StudioGraph"
+            graph.lname = self.tag + "_plot"
+            self.sheets = sheets
+            self.graph = True
+            self.series_count = 2
+            self.check("bind-fit")
+            return graph
+        except BaseException as exc:
+            self.revoke("bind-fit", exc)
+            raise
+
     def _owned_path(self, path):
         p = Path(path).resolve()
         _check(p.parent.is_relative_to(self.folder) and p.suffix.casefold() == ".opju", "工程路径不属于本次运行")

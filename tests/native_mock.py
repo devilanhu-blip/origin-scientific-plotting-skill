@@ -239,5 +239,62 @@ class SharedXContract(unittest.TestCase):
             native.compare(obj,self.plan,0.0)
 
 
+class StandardCurveContract(unittest.TestCase):
+    """Synthetic values exercise the native readback checks without starting Origin."""
+    def test_unapproved_role_and_source_changes(self):
+        from copy import deepcopy
+        from studio import web
+        with TemporaryDirectory() as tmp:
+            app = web.App(selection.Studio(runs=Path(tmp)))
+            state = app.dispatch("calibration", {})
+            self.assertTrue(state["calibration_demo"])
+            request = dict(x="浓度 [mg/L]", y="吸光度 [1]", data_kind="SIMULATED", fit="calibration",
+                           role_column="角色", standard_value="标准", fit_reason="模拟方法指明线性范围")
+            offer = app.dispatch("offer", dict(session=state["session"], choice=request))
+            out = app.studio.confirm(offer["token"], offer["plan_id"], "plan")
+            plan = json.loads((out / "plan.json").read_text(encoding="utf8"))
+            rows = [3, 4, 6, 8, 9, 10, 11]
+            self.assertEqual(offer["calibration"]["standard_rows"], rows)
+            self.assertIn("calibration.json", native.generated_names(plan))
+            native.validate_xy(plan, out)
+            for i, update in [(0, {"included": True}), (1, {"role": "质控"}),
+                              (5, {"cells": ["U1", "未知样", "0", "0.296"]})]:
+                data = deepcopy(plan["data_analysis"])
+                data["source_rows"][i].update(update)
+                with (out / "input_snapshot.csv").open(encoding="utf-8-sig", newline="") as f:
+                    import csv
+                    reader = csv.reader(f)
+                    headers = next(reader)
+                    with self.assertRaises(ValueError):
+                        native.native_fit.validate_source(data, plan["chart_semantics"], headers, reader)
+
+    def test_compare_independent_operation_and_line(self):
+        from copy import deepcopy
+        from studio import native_fit as fit
+        x, y = [0, 2, 1, 3], [0.02, 0.39, 0.23, 0.62]
+        calc = dict(slope=0.196, intercept=0.021, r_squared=9604/9645,
+                    residuals=[-0.001, -0.023, 0.013, 0.011])
+        data = dict(rows=[dict(x=a, y=b) for a, b in zip(x, y)], calibration=dict(x_range=[0, 3], **calc))
+        fx = [i * 3 / 500 for i in range(501)]
+        fy = [0.021 + 0.196 * v for v in fx]
+        result = dict(engine="Origin FitLinear", uid=101, update=2, report=fit.REPORT, curve=fit.CURVE,
+                      sources=[fit.XY+"!A", fit.XY+"!B", ""], curve_x=fx, curve_y=fy, n=4, dof=2,
+                      settings=dict(YWeight=0, XWeight=0, FixIntercept=0, FixSlope=0, ApparentFit=0),
+                      residual_x=x, **calc)
+        line = dict(plot_type=200, range=[1, 501], connect=1, sources=[fit.CURVE+"!A", fit.CURVE+"!B"],
+                    point_color="#0072B2", line=1, line_width=1.5, y=fy, plot_trace=[[1, fx[0], fy[0]]])
+        style = dict(color=line["point_color"], line="solid", line_width=1.5)
+        fit.compare(result, line, data, style)
+        for part in [dict(uid=0), dict(n=6), dict(dof=3), dict(slope=0.192), dict(r_squared=1),
+                     dict(residuals=[0]*4), dict(residual_x=sorted(x)), dict(sources=line["sources"]),
+                     dict(settings=dict(result["settings"], YWeight=1)), dict(curve_x=fx[:-1]+[3.01])]:
+            with self.subTest(case=next(iter(part))), self.assertRaises(ValueError):
+                fit.compare({**deepcopy(result), **part}, line, data, style)
+        for part in [dict(plot_type=201), dict(range=[2, 501]), dict(sources=result["sources"][:2]),
+                     dict(y=fy[:-1]), dict(plot_trace=[[1, 0, 0]])]:
+            with self.subTest(case=next(iter(part))), self.assertRaises(ValueError):
+                fit.compare(result, {**line, **part}, data, style)
+
+
 if __name__ == "__main__":
     unittest.main()

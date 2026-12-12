@@ -4,6 +4,7 @@ import json
 import re
 import unicodedata
 
+from .calibration import FIELDS, MIN_STANDARDS, calibrate, validate_calibration
 from .source import UNIT_ALIASES, UNKNOWN_UNITS, describe, issue, selected_rows
 
 VERSION = "P3"
@@ -30,10 +31,14 @@ UNSUPPORTED = {
     "branch_by": "请使用明确的原行分段范围",
     "group_by": "暂不支持分组",
     "sort": "本版仅保留原始行序",
-    "fit": "本版仅支持无拟合",
-    "model": "本版仅支持无拟合",
+    "fit": "仅支持无拟合或显式标准曲线 fit=calibration",
+    "model": "请使用 fit=calibration 明确选择标准曲线",
+    "extrapolate": "标准曲线只覆盖选中标准的 X 范围",
+    "inverse": "暂不支持未知样反算",
+    "exclude": "不得从已选标准中删点",
 }
 ALLOWED = {
+    *FIELDS,
     "x",
     "y",
     "x_unit",
@@ -70,7 +75,7 @@ def validate_options(request):
         if key in ALLOWED:
             continue
         if key == "fit":
-            if value == "none" or value == {"model": "none"}:
+            if value in ("none", "calibration") or value == {"model": "none"}:
                 continue
             if isinstance(value, dict) and value:
                 for field, option in value.items():
@@ -346,7 +351,6 @@ def appearance(preset, count, kind, segmented):
         style.update(line=LINE_PATTERNS[0], line_width=width)
         for index, slot in enumerate(style.get("series", [])):
             slot.update(line=LINE_PATTERNS[index], line_width=width)
-    style["preset_sha256"] = digest(style)
     return style
 
 
@@ -363,6 +367,7 @@ def compile_plan(snapshot, request):
     ys, y = select_y_axes(source, request, x, diagnostics)
     kind = check_connection(request, diagnostics)
     segments = compile_segments(request, source["record_lines"], diagnostics)
+    diagnostics.extend(validate_calibration(request, source))
     if diagnostics:
         pending = {
             "DATA_KIND_REQUIRED",
@@ -374,8 +379,14 @@ def compile_plan(snapshot, request):
         status = "NEEDS_CONFIRMATION" if all(d["code"] in pending for d in diagnostics) else "REJECTED"
         return status, None, diagnostics
 
-    rows = list(selected_rows(snapshot, x, ys))
-    enough = len(rows) >= MIN_ROWS
+    calibration = None
+    minimum = MIN_ROWS
+    if request.get("fit") == "calibration":
+        rows, source_rows, calibration = calibrate(snapshot, request, x, y)
+        minimum = MIN_STANDARDS
+    else:
+        rows = list(selected_rows(snapshot, x, ys))
+    enough = len(rows) >= minimum
     if not enough:
         diagnostics.append(issue("NATIVE_MIN_ROWS", "source.row_count", "仅供离线核对，原生写表至少需要两条观测。"))
     data = {
@@ -426,6 +437,13 @@ def compile_plan(snapshot, request):
             for part in segments
         ]
     style = appearance(request.get("preset", "clean"), chart["series"], kind, bool(segments))
+    if calibration:
+        data.update(model="linear", source_rows=source_rows, calibration=calibration)
+        chart.update(standard_rows=calibration["standard_rows"],
+                     row_range=[rows[0]["source_row"], rows[-1]["source_row"]])
+        style["fit_line"] = dict(color=EXTRA_COLORS[style["preset"]][0], line="solid",
+                                 line_width=2.5 if style["preset"] == "talk" else 1.5)
+    style["preset_sha256"] = digest(style)
     formats = [f for f in ("png", "pdf") if f in request.get("formats", ["png", "pdf"])]
     delivery = dict(
         page="origin_default",
@@ -438,19 +456,24 @@ def compile_plan(snapshot, request):
     version = "P2" if len(ys) > 1 else "P1"
     if segments or chart["connect"]:
         version = VERSION
+    if calibration:
+        version = "P4"
     execution = dict(
         target_engine="origin",
         capability_version=version,
-        min_rows=MIN_ROWS,
+        min_rows=minimum,
         row_requirement_met=enough,
         pending=[],
         native_authorized=False,
         native_status="REQUIRES_OPT_IN_AND_CONFIRMATION",
         native_execution="NOT_EXECUTED",
     )
+    if calibration and calibration["r_squared"] is None:
+        execution["native_status"] = "OFFLINE_ONLY"
+        diagnostics.append(issue("R_SQUARED_UNDEFINED", "fit", calibration["r_squared_reason"]))
     schema = "studio.plan/" + version[1:]
     plan = dict(schema_version=schema, compiler_version=version, **groups, execution=execution)
     identity = digest(plan)
     plan["digests"] = {name: digest(group) for name, group in groups.items()}
     plan["plan_id"] = identity
-    return "PLAN_READY" if enough else "OFFLINE_ONLY", plan, diagnostics
+    return "PLAN_READY" if not diagnostics else "OFFLINE_ONLY", plan, diagnostics

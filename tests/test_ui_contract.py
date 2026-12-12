@@ -378,6 +378,8 @@ class UIContract(unittest.TestCase):
         (folder / "delivery").mkdir()
         # Placeholders only, discarded with the test fixture. Never presented as graphics or OPJU.
         originals = ("project.opju", "graph.png", "graph.pdf")
+        if "calibration" in plan["data_analysis"]:
+            originals += ("calibration.json",)
         for name in originals:
             (folder / name).write_bytes(f"SIMULATED placeholder for {name}".encode())
         for name in files:
@@ -414,6 +416,8 @@ class UIContract(unittest.TestCase):
             (folder / "graph.png").write_bytes(b"SIMULATED changed review artifact")
         elif self.scenario == "changed_rows":
             (folder / "rows.csv").write_bytes(b"SIMULATED changed rows")
+        elif self.scenario == "changed_calibration":
+            (folder / "calibration.json").write_bytes(b"SIMULATED changed calibration")
         elif self.scenario == "changed_confirmation":
             receipt = read(folder / "confirmation.json")
             receipt["confirmed"] = "SIMULATED modified timestamp"
@@ -422,6 +426,32 @@ class UIContract(unittest.TestCase):
             self.path.write_text(CSV.replace("-2", "99"), "utf-8-sig")
         selection.persist(folder / "evidence.json", evidence)
         return subprocess.CompletedProcess(command, 0, "", "")
+
+    def test_reviewed_standard_rows_and_result_identity(self):
+        self.worker.side_effect = self.fake_worker
+        self.studio.allow_native = True
+        for case in ("changed_calibration", "wrong_generated:calibration.json", "normal"):
+            self.worker.reset_mock()
+            self.scenario = case
+            state = self.app.dispatch("calibration", {})
+            self.assertTrue(state["calibration_demo"])
+            request = dict(data_kind="SIMULATED", x="浓度 [mg/L]", y="吸光度 [1]",
+                           role_column="角色", standard_value="标准", fit="calibration",
+                           fit_reason="模拟方法规定浓度和吸光度呈线性关系", formats=["pdf"])
+            offer = self.app.dispatch("offer", dict(session=state["session"], choice=request))
+            self.assertEqual([row[0] for row in offer["rows"]], [3, 4, 6, 8, 9, 10, 11])
+            self.assertEqual([r["source_row"] for r in offer["calibration"]["excluded_rows"]], [2, 5, 7])
+            self.app.dispatch("submit", submission(offer, "native"))
+            result = self.finish()
+            self.worker.assert_called_once()
+            if case == "normal":
+                self.assertEqual(result["status"], "done")
+                self.assertIn("拟合参数与残差", [f["name"] for f in result["files"]])
+            else:
+                self.assertEqual(result["status"], "failed")
+                self.assertEqual(result["files"], [])
+        state = self.app.dispatch("cycle", {})
+        self.assertFalse(state["calibration_demo"])
 
     def mock_submit(self, scenario):
         self.scenario = scenario

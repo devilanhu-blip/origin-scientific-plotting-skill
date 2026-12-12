@@ -14,6 +14,7 @@ from datetime import datetime
 from pathlib import Path
 
 from .agent_entry import prepare
+from .calibration import FIELDS
 from .plan import PRESETS
 from .source import CSV_LIMIT
 
@@ -22,7 +23,7 @@ DEMO = ROOT / "examples/SIMULATED_sensor_response.csv"
 RUNS = ROOT / "runs"
 STYLES = {"clean": "清晰", "mono": "单色", "talk": "汇报"}
 KEYS = {"x", "y", "x_unit", "y_unit", "y_quantity", "labels", "data_kind", "formats", "preset",
-        "kind", "connect", "connect_reason", "segments"}
+        "kind", "connect", "connect_reason", "segments", "fit", *FIELDS}
 
 
 class ChoiceError(ValueError):
@@ -57,8 +58,8 @@ def persist(path, obj):
 def request_for(source, choice):
     require(type(choice) is dict and not set(choice) - KEYS, "请求含未登记的选项，请重新选择")
     for k, v in choice.items():
-        if k == "connect":
-            require(type(v) is bool, "连线确认必须为布尔值")
+        if k in ("connect", "all_standards"):
+            require(type(v) is bool, f"{k} 必须为布尔值")
         elif k == "segments":
             require(isinstance(v, list) and 2 <= len(v) <= 3, "请指定两个或三个分段")
         elif k in ("y", "labels") and isinstance(v, list):
@@ -76,6 +77,9 @@ def request_for(source, choice):
 def native_issue(plan):
     if not plan or not plan["execution"]["row_requirement_met"]:
         return "至少需要两条有效的观测才能用 Origin 绘图"
+    calibration = plan["data_analysis"].get("calibration")
+    if calibration and calibration["r_squared"] is None:
+        return calibration["r_squared_reason"] + "本次仅支持离线复算。"
     for k in ("x", "y"):
         col = plan["data_analysis"][k]
         label = col["quantity"] + " / " + col["unit"]
@@ -189,6 +193,8 @@ class Studio:
         )
         if "legend" in chart:
             response["legend"] = chart["legend"]
+        if "calibration" in data:
+            response["calibration"] = deepcopy(data["calibration"])
         if "ys" in data:
             response.update(
                 ys=data["ys"],

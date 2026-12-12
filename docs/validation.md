@@ -1,5 +1,9 @@
 # Validation record
 
+## v0.4.0-alpha.1 · Linear calibration in Origin
+
+On one Windows host, three simulated datasets covered 7, 4 and 7 standards. Checks included unknowns with missing X, a QC observation with X, nonmonotonic and repeated standards, an explicit recalculation on a copy, an in-memory intercept change and restoration. The native operation ID, coefficients, residuals and 501 curve values were read back. A separate browser run selected PDF and retained PNG for review. All four PNGs and rendered PDF pages were inspected. This release supports unweighted, free-intercept fits within the observed standard range only.
+
 ## v0.3.0-alpha.1 · Shared X and ordered cycles
 
 Simulated ordered-cycle checks on one Windows host covered duplicate readings, separate phase ranges, the native straight-line setting and disabled X sorting. The editable graph was reopened and the edited copy checked. Native PNG and PDF pages were inspected. A connection records acquisition order only. It does not establish a fitted relationship.

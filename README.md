@@ -1,14 +1,15 @@
 # Origin scientific plotting skill
 
-[简体中文](README.zh-CN.md) · **v0.3.0-alpha.1** · [Download](https://github.com/devilanhu-blip/origin-scientific-plotting-skill/releases/tag/v0.3.0-alpha.1) · [MIT](LICENSE) · [Validation](docs/validation.md)
+[简体中文](README.zh-CN.md) · **v0.4.0-alpha.1** · [Download](https://github.com/devilanhu-blip/origin-scientific-plotting-skill/releases/tag/v0.4.0-alpha.1) · [MIT](LICENSE) · [Validation](docs/validation.md)
 
-Choose scatter, straight line or line with markers. Plot one to three Y columns against the same X, or split one Y into two or three ordered phases without bridging the turning point. [Try the simulated cycle](examples/SIMULATED_cycle.csv) · [Selection guide](docs/ordered.md).
+Select all standards or identify them by an explicit role column. Review the retained rows, exclusions, coefficients and residuals before creating a linked, editable FitLinear report in Origin. [Calibration walkthrough](docs/calibration.md) · [Simulated input](examples/SIMULATED_calibration.csv).
 
 Open a local CSV, check the axes and compare three styles in a browser. With the optional Windows connector, Studio creates an editable Origin project, exports PNG and PDF, then reopens a copy to test a cell edit and an axis-title edit. All examples are simulated.
 
 | Goal | Entry point | Output |
 | --- | --- | --- |
 | Explore one X column and one to three Y columns | Studio, Python 3.12 standard library | Local preview, source rows and a saved plan |
+| Compare [ordered phases](docs/ordered.md) or [fit a calibration](docs/calibration.md) | Studio, optionally with `--native` | Phase boundaries or retained standards and residuals |
 | Edit a graph in Origin | Studio with `--native` on the [tested Windows build](docs/dependencies.md) | Editable OPJU and a choice of PNG, PDF or both |
 | Preview two ordered series with symmetric Y errors | [Original offline CLI](docs/offline.md) with Pillow | A static PNG, pointwise half-widths and reusable style revisions |
 

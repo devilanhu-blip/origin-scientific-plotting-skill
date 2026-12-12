@@ -10,6 +10,7 @@
 | Editable OPJU, save, reopen, test edit | No | Yes | No |
 | Native PNG / PDF | No | Yes | No |
 | Exactly two ordered series with defined absolute Y half-widths | No | No | Offline PNG only |
-| Excel, fitting, error estimation, 3D, multi-panel | No | No | No |
+| [Standard curve](calibration.md) with explicit inclusion | Linear plan and residuals | FitLinear report and linked line | No |
+| Excel, other fits, error estimation, 3D, multi-panel | No | No | No |
 
 The first public native profile targets 64-bit Windows, CPython 3.12 and an installed Origin 2026b build 10.3.5.243. The pilot used simulated data on one host. Applicability to a new experiment, an untested version or other machines requires separate verification. [Studio](studio.md) · [Offline CLI](offline.md) · [Validation](validation.md)

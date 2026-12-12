@@ -14,12 +14,14 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import quote, unquote
 from .source import CSV_LIMIT
+from .artifacts import generated_names
 from .selection import ChoiceError, require, file_hash, ROOT, DEMO, redirected, revalidate
 from .agent_entry import _unique_fields
 
 HTML = ROOT / "studio/index.html"
 CHANNELS = ROOT / "examples/SIMULATED_sensor_channels.csv"
 CYCLE = ROOT / "examples/SIMULATED_cycle.csv"
+CALIBRATION = ROOT / "examples/SIMULATED_calibration.csv"
 
 
 def channels_demo(studio):
@@ -100,7 +102,7 @@ def launch(folder):
         and receipt.get("plan_id") == plan["plan_id"]
         and receipt.get("project_sha256") == receipt["sha256"]["project.opju"]
         and receipt.get("generated_sha256")
-        == {n: receipt["sha256"][n] for n in ("project.opju", "graph.png", "graph.pdf")}
+        == {n: receipt["sha256"][n] for n in generated_names(plan)}
         and receipt.get("files") == expected
         and sorted(x.name for x in (folder / "delivery").iterdir()) == sorted(expected),
         "实绘回执或交付文件与已确认的计划不符",
@@ -109,7 +111,7 @@ def launch(folder):
         confirmation == file_hash(folder / "confirmation.json") and revalidate(folder) == plan,
         "任务计划或原始数据已改变",
     )
-    for name in ("project.opju", "graph.png", "graph.pdf", "rows.csv"):
+    for name in (*generated_names(plan), "rows.csv"):
         require(file_hash(folder / name) == receipt["sha256"][name], "原生输出或计算表已改变")
     for name in expected:
         require(
@@ -141,6 +143,8 @@ class App:
         if action == "native":
             receipt = launch(folder)
             names = [("delivery/" + n, n) for n in receipt["files"]]
+            if "calibration.json" in receipt["generated_sha256"]:
+                names.append(("calibration.json", "拟合参数与残差"))
             names.extend(
                 (name, "查看验收 " + name[-3:].upper())
                 for name in ("graph.png", "graph.pdf")
@@ -192,6 +196,7 @@ class App:
             "demo": set(),
             "channels": set(),
             "cycle": set(),
+            "calibration": set(),
             "cancel": set(),
             "close": set(),
             "reload": set(),
@@ -218,15 +223,16 @@ class App:
                 require(self.folder is not None and self.folder.is_dir(), "没有可用结果")
                 os.startfile(self.folder)
                 return {"opened": True}
-            if key in ("demo", "channels", "cycle", "reload"):
+            if key in ("demo", "channels", "cycle", "calibration", "reload"):
                 s.cancel()
                 require(key != "reload" or not s.browser_import, "浏览器选入的 CSV 必须重新选择原件")
-                path = {"demo": DEMO, "channels": CHANNELS, "cycle":CYCLE, "reload": s.path}.get(key)
+                path = {"demo": DEMO, "channels": CHANNELS, "cycle":CYCLE, "calibration": CALIBRATION, "reload": s.path}.get(key)
                 if not path:
                     return s.state()
                 state = s.load(path)
                 state["channels_demo"] = channels_demo(s)
                 state["cycle_demo"] = path.resolve()==CYCLE.resolve()
+                state["calibration_demo"] = path.resolve() == CALIBRATION.resolve()
                 self.job = {"status": "idle"}
                 return state
             if key == "offer":
@@ -311,6 +317,7 @@ class Handler(BaseHTTPRequestHandler):
             with app.lock:
                 state = dict(app.studio.state(), once=app.once, channels_demo=channels_demo(app.studio))
                 state["cycle_demo"]=bool(app.studio.path and app.studio.path.resolve()==CYCLE.resolve())
+                state["calibration_demo"] = bool(app.studio.path and app.studio.path.resolve() == CALIBRATION.resolve())
                 if state["browser_import"]:
                     state.update(source=None, session=None, requires_file=True)
             return self.send(200, state)

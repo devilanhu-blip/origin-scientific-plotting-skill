@@ -47,6 +47,18 @@ dialog{width:min(580px,96vw);max-height:90vh;border:1px solid var(--line);paddin
 #legend .dotBox svg{width:35px}#plotMode{margin:8px 0}.grid aside section{padding-block:12px}
 @media(min-width:901px){.grid>div{position:sticky;top:10px}}
 @media(max-width:900px){.grid aside{grid-template-columns:1fr 1fr}.grid section:last-child{grid-column:auto}}
+#fitReview{margin:0 20px 12px;border:1px solid #cee5df;background:#f4faf8;border-radius:10px;padding:11px 15px;font-size:13px}
+#fitEquation{font-size:15px;font-variant-numeric:tabular-nums;color:#005b52}
+#fitReview summary{cursor:pointer;color:var(--green);padding-top:4px}
+#fitReview .sheet{max-height:240px;margin:6px 0}
+#fitFields label,#roleFields{margin:8px 0 0}
+#roleFields{display:grid;grid-template-columns:minmax(0,1fr) minmax(98px,38%);gap:8px}
+#roleFields[hidden]{display:none}#roleFields label{margin:0}
+#fitFields .small,#fitHint{font-size:12px;margin-top:7px}
+#excluded{overflow-wrap:anywhere;white-space:pre-wrap}
+#fitNav{display:flex;align-items:center;gap:9px;justify-content:flex-end;margin-top:4px}
+#fitNav[hidden]{display:none}#fitNav button{font-size:12px;min-height:26px;padding:3px 9px}
+@media(min-width:901px) and (min-height:720px){.grid>div:last-child{position:sticky;top:10px}}
 </style></head><body>
 <header><div><div class="logo"><svg viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" rx="10" fill="#075e57"/><path d="M8 8v20h21" stroke="#fff" stroke-width="1.6" fill="none"/><g fill="#a4efc9"><circle cx="13" cy="21" r="2.4"/><circle cx="19" cy="15" r="2.4"/><circle cx="25" cy="10" r="2.4"/><circle cx="26" cy="19" r="1.6"/></g></svg>Origin Studio<small>科研选图台</small></div><div class="flow"><span class="badge green" id="mode">本机运行</span><button id="close" class="quiet">结束会话</button></div></div></header>
 <main>
@@ -57,7 +69,7 @@ dialog{width:min(580px,96vw);max-height:90vh;border:1px solid var(--line);paddin
 </details>
 <input id="csvfile" type="file" accept=".csv,text/csv" hidden>
 <div id="problem" class="hint" role="alert" hidden></div>
-<div class="welcome" id="welcome" hidden><div class="hero box"><div><div class="eyebrow">Origin Studio · 1–3 个系列</div><h1>从实验表到<br>科研图预览</h1><p>核对坐标和单位，比较三种风格。保存计划后，可在本机查看原行数据和绘图设置。</p><div class="buttons"><button class="primary" data-load="choose">选择 CSV 文件</button><button data-load="cycle">升降温示例</button><button data-load="channels">体验三系列</button><button class="link" data-load="demo">单系列示例</button></div><small>UTF-8 CSV，最大 16 MiB。导入副本只保存在本机项目。</small></div><div class="art"><svg viewBox="0 0 420 300" role="img" aria-label="模拟散点图示意"><rect x="8" y="5" width="404" height="285" rx="12" fill="#fff"/><path d="M57 36V247H380" stroke="#284651" stroke-width="1.7" fill="none"/><path d="M58 84H380M58 138H380M58 192H380" stroke="#e2e9e8"/><g fill="#0072b2"><circle cx="78" cy="222" r="5"/><circle cx="105" cy="190" r="5"/><circle cx="132" cy="166" r="5"/><circle cx="159" cy="144" r="5"/><circle cx="186" cy="123" r="5"/><circle cx="213" cy="105" r="5"/><circle cx="240" cy="89" r="5"/><circle cx="267" cy="79" r="5"/><circle cx="294" cy="73" r="5"/><circle cx="321" cy="65" r="5"/><circle cx="348" cy="58" r="5"/></g><g fill="#5a7079" font-size="13"><text x="203" y="274">X</text><text x="28" y="140">Y</text></g></svg><p>模拟示意图　·　未启动 Origin</p></div></div></div>
+<div class="welcome" id="welcome" hidden><div class="hero box"><div><div class="eyebrow">Origin Studio · 1–3 个系列</div><h1>从实验表到<br>科研图预览</h1><p>核对坐标和单位，比较三种风格。保存计划后，可在本机查看原行数据和绘图设置。</p><div class="buttons"><button class="primary" data-load="choose">选择 CSV 文件</button><button data-load="cycle">升降温示例</button><button data-load="calibration">标准曲线示例</button><button data-load="channels">体验三系列</button><button class="link" data-load="demo">单系列示例</button></div><small>UTF-8 CSV，最大 16 MiB。导入副本只保存在本机项目。</small></div><div class="art"><svg viewBox="0 0 420 300" role="img" aria-label="模拟散点图示意"><rect x="8" y="5" width="404" height="285" rx="12" fill="#fff"/><path d="M57 36V247H380" stroke="#284651" stroke-width="1.7" fill="none"/><path d="M58 84H380M58 138H380M58 192H380" stroke="#e2e9e8"/><g fill="#0072b2"><circle cx="78" cy="222" r="5"/><circle cx="105" cy="190" r="5"/><circle cx="132" cy="166" r="5"/><circle cx="159" cy="144" r="5"/><circle cx="186" cy="123" r="5"/><circle cx="213" cy="105" r="5"/><circle cx="240" cy="89" r="5"/><circle cx="267" cy="79" r="5"/><circle cx="294" cy="73" r="5"/><circle cx="321" cy="65" r="5"/><circle cx="348" cy="58" r="5"/></g><g fill="#5a7079" font-size="13"><text x="203" y="274">X</text><text x="28" y="140">Y</text></g></svg><p>模拟示意图　·　未启动 Origin</p></div></div></div>
 <div id="work" hidden>
 <div class="row intro"><div><h1>绘制实验图</h1><p class="small">保留原始行序与重复点。连线时请确认顺序和分段。</p></div><span class="badge" id="kindTag"></span></div>
 <div class="grid">
@@ -80,19 +92,33 @@ dialog{width:min(580px,96vw);max-height:90vh;border:1px solid var(--line);paddin
 <div id="connection" class="subform" hidden><label>连接依据<input id="reason" placeholder="例如，按仪器采集顺序连线" maxlength="160"></label>
 <label class="checks"><input type="checkbox" id="connect">按原序连接，分段时不跨段</label></div>
 </section>
-<section><h2><span>04</span>图件格式</h2><div class="toggle" id="formats"><button data-value="both">PNG + PDF</button><button data-value="png">PNG</button><button data-value="pdf">PDF</button></div><small>原生绘制时交付 OPJU 和所选图件，另保留两种图件供核验。</small></section>
+<section id="modelSection"><h2><span>04</span>实验分析</h2>
+<label>分析方法<select id="analysis"><option value="">只绘图，不拟合</option><option value="calibration">线性标准曲线</option></select></label>
+<div id="fitHint" class="dim" hidden>线性校准适用于单系列、未分段的散点。</div>
+<div id="fitFields" hidden>
+<label>标准行范围<select id="fitScope"><option value="">请选择纳入规则</option><option value="role">按角色列筛选标准</option><option value="all">我确认每行都是标准</option></select></label>
+<div id="roleFields" hidden><label>角色列<select id="roleColumn"></select></label><label>标准的原文<input id="standardValue" placeholder="如 标准" maxlength="200"></label></div>
+<label>线性拟合依据<input id="fitReason" placeholder="请写明校准方法及适用范围" maxlength="300"></label>
+<p class="small">无权最小二乘，截距自由。仅在标准范围内画拟合线，不反算未知样。</p>
+</div></section>
+<section><h2><span>05</span>图件格式</h2><div class="toggle" id="formats"><button data-value="both">PNG + PDF</button><button data-value="png">PNG</button><button data-value="pdf">PDF</button></div><small>原生绘制时交付 OPJU 和所选图件，另保留两种图件供核验。</small></section>
 </aside>
 <div>
 <article><div class="row panelhead"><h2 id="chartTitle">数据预览</h2><span class="badge">浏览器离线草图</span></div>
 <div class="stage"><svg id="chart" role="img" aria-label="所选数据的浏览器预览"></svg><div id="empty" class="message" hidden></div></div>
 <div id="legend" aria-label="系列图例"></div>
 <div class="meta dim"><span id="facts">根据表格核对坐标</span><span id="kindHint">原生默认页</span></div>
-<div class="styles"><div class="row"><h2><span class="n">05</span>图形风格</h2><span class="small" id="size"></span></div><div class="cards" id="cards"></div></div>
+<div id="fitReview" hidden><b id="fitEquation"></b><p id="fitCounts"></p>
+<details id="fitDetails"><summary>核对标准行、排除记录与残差</summary>
+<p id="fitUnits" class="dim"></p>
+<div id="fitNav" hidden><button id="fitPrev">上一页</button><span id="fitPage" aria-live="polite"></span><button id="fitNext">下一页</button></div>
+<div class="sheet"><table id="fitTable"></table></div><p id="excluded"></p></details></div>
+<div class="styles"><div class="row"><h2><span class="n">06</span>图形风格</h2><span class="small" id="size"></span></div><div class="cards" id="cards"></div></div>
 <div class="submit"><div><p id="summary">等待核对</p><small id="detail">请选择坐标和单位。</small></div><div class="buttons"><button id="save" disabled>保存计划</button><button id="draw" class="primary" disabled>用 Origin 绘制　→</button></div></div>
 </article>
 <div class="out box" id="result" hidden aria-live="polite"><div class="row"><h2 id="status"></h2><button id="folder" class="link">打开结果目录</button></div><p id="msg"></p><p class="mono" id="path"></p><div class="chips" id="downloads"></div></div></div>
 </div>
-<div class="foot dim"><span>本机保留导入副本 · 修改后另存新版</span><div><button class="link" data-load="demo">单系列示例</button>　<button class="link" data-load="cycle">升降温示例</button><button class="link" data-load="channels">三系列示例</button>　<button class="link" data-load="reload">重新读取 CSV</button></div></div>
+<div class="foot dim"><span>本机保留导入副本 · 修改后另存新版</span><div><button class="link" data-load="demo">单系列示例</button>　<button class="link" data-load="cycle">升降温示例</button>　<button class="link" data-load="calibration">标准曲线示例</button><button class="link" data-load="channels">三系列示例</button>　<button class="link" data-load="reload">重新读取 CSV</button></div></div>
 </div></main>
 <dialog id="confirmDialog"><h2>确认本次 Origin 绘图</h2><dl class="summary" id="review"></dl><p class="small">将启动独立的 Origin 实例。若已有 Origin 工程打开，本次不会继续。请勿在运行中操作该实例。</p><div class="row"><button id="cancel">返回调整</button><button id="go" class="primary">确认并开始绘制</button></div></dialog>
 <dialog id="sourceDialog"><h2>原表前 3 条记录</h2><p id="sourceName"></p><div class="sheet"><table id="dataTable"></table></div><p class="mono" id="sha"></p><div class="row"><small>行号对应 CSV 物理起始行</small><button id="hideData">返回</button></div></dialog>
@@ -182,6 +208,9 @@ function preview(){
  const x=plan.x,y=plan.y,rows=plan.rows;
  let xl=Infinity,xh=-Infinity,yl=Infinity,yh=-Infinity;
  for(const [,a,...v] of rows){xl=Math.min(xl,a);xh=Math.max(xh,a);yl=Math.min(yl,...v);yh=Math.max(yh,...v)}
+ const fit=plan.calibration;
+ const ends=fit?fit.x_range.map(a=>fit.slope*a+fit.intercept):[];
+ yl=Math.min(yl,...ends);yh=Math.max(yh,...ends);
  const sx=scalar(xl,xh),sy=scalar(yl,yh);
  const l=Math.min(w*.32,Math.max(62,Math.max(...sy.labels.map(v=>v[1].length))*7.3+42)),r=w-28,t=17,b=h-50;
  const xx=a=>l+(r-l)*(.05+.9*a),yy=a=>b-(b-t)*(.06+.88*a);
@@ -207,6 +236,14 @@ function preview(){
  svg(el,'text',{...text,transform:`translate(15 ${(t+b)/2}) rotate(-90)`,'font-size':13},shorten(y.quantity+' / '+y.unit,Math.floor((b-t)/12)));
  const styles=plan.style.series||[plan.style];
  $('legend').replaceChildren();
+ if(fit){
+  const line=plan.style.fit_line;
+  svg(el,'line',{x1:xx(0),x2:xx(1),y1:yy(sy.at(ends[0])),y2:yy(sy.at(ends[1])),stroke:line.color,'stroke-width':line.line_width});
+  const a=element('span',''),b=element('span','');a.className=b.className='dotBox';
+  marker(svg(a,'svg',{viewBox:'0 0 18 18','aria-hidden':'true'}),styles[0],9,9,4.5);a.append(element('span','标准点'));
+  svg(svg(b,'svg',{viewBox:'0 0 18 18','aria-hidden':'true'}),'path',{d:'M0 9H18',stroke:line.color,'stroke-width':line.line_width});
+  b.append(element('span','线性拟合'));$('legend').append(a,b);
+ }
  for(let i=0;i<styles.length;i++){
   const s=styles[i],r=s.symbol_size*.78,tag=plan.legend?.[i]?.label||y.quantity;
   const part=plan.segments?.[i],seriesRows=part?rows.slice(part.first-1,part.last):rows,idx=part?2:i+2;
@@ -290,7 +327,7 @@ function setCount(count,preset){
   if(count>1)row.append(nameLabel);else row.style.gridTemplateColumns='1fr';
   sel.onchange=()=>{
    field.value=lookup(sel.value)?.quantity||'';
-   $('connect').checked=false; updateCommon();update(0);
+   resetFit();$('connect').checked=false; updateCommon();update(0);
   };
   $('yFields').append(row)
  }
@@ -299,6 +336,57 @@ function setCount(count,preset){
  set('unitHelp',count>1?'仅合并同量同单位的列。图例按所选顺序排列。':'请核对识别的单位，无量纲填写 1。');
  set('kindHint',kinds[chartKind]+' · 原序');
  resetSegments();updateCommon();buildCards();marking()
+}
+function fitEnabled(){return $('analysis').value==='calibration'}
+function resetFit(){
+ $('analysis').value='';$('fitReason').value='';$('fitScope').value='';
+ $('standardValue').value='';$('roleColumn').value='';syncFit()
+}
+function syncFit(){
+ const active=fitEnabled();
+ $('fitFields').hidden=!active;
+ $('roleFields').hidden=$('fitScope').value!=='role';
+ $('fitReview').hidden=true;
+ for(const b of $('seriesCount').children)b.disabled=active&&b.dataset.count!=='1';
+ for(const b of $('plotMode').children)b.disabled=active&&b.dataset.kind!=='scatter';
+ $('segControls').hidden=seriesCount!==1||active;
+ $('analysis').disabled=seriesCount!==1||chartKind!=='scatter'||segments().length>0;
+ $('fitHint').hidden=!$('analysis').disabled;
+ if(active)set('kindHint','仅标准范围 · 自由截距');
+ else set('kindHint',kinds[chartKind]+(chartKind==='scatter'?' · 原序':' · 原序连接'));
+}
+function numberLabel(v){return Number.isFinite(v)?String(Number(v.toPrecision(7))):'未定义'}
+function fitSummary(f){
+ const sign=f.intercept<0?' − ':' + ';
+ return 'Y = '+numberLabel(f.slope)+' X'+sign+numberLabel(Math.abs(f.intercept))+'　·　R² = '+numberLabel(f.r_squared)
+}
+function rowList(rows){
+ if(!rows.length)return '无';
+ return rows.length>20?rows.slice(0,20).join('、')+' …（共 '+rows.length+' 行）':rows.join('、')
+}
+function fitDisplay(p){
+ const f=p.calibration;if(!f)return;
+ $('fitReview').hidden=false;
+ set('fitEquation',fitSummary(f));
+ set('fitCounts',f.n+' 个标准　·　排除 '+f.excluded_rows.length+' 行　·　X 范围 '+f.x_range.join(' – ')+' '+p.x.unit);
+ set('fitUnits','斜率单位 '+f.slope_unit+'，截距单位 '+f.intercept_unit+'。残差为实测值减拟合值。'+(f.r_squared_reason||''));
+ const table=$('fitTable');
+ const add=(row,tag='td')=>{const tr=element('tr','');for(const text of row)tr.append(element(tag,text));table.append(tr)};
+ const records=p.rows.map(([n,x,y],i)=>[n,x,y,numberLabel(f.fitted[i]),numberLabel(f.residuals[i])]);
+ for(const r of f.excluded_rows)records.push([r.source_row,'排除',r.role,'—','—']);
+ records.sort((a,b)=>a[0]-b[0]);
+ const size=40,pages=Math.ceil(records.length/size);
+ function page(index){
+  table.replaceChildren();add(['原行','X / 状态','Y / 角色','拟合 Y','残差'],'th');
+  const part=records.slice(index*size,(index+1)*size);
+  for(const row of part)add(row);
+  table.parentElement.scrollTop=0;
+  $('fitNav').hidden=pages===1;$('fitPrev').disabled=index===0;$('fitNext').disabled=index===pages-1;
+  set('fitPage',(index+1)+' / '+pages);
+  set('excluded',(pages===1?'':'本页')+'排除记录　'+(part.filter(r=>r[1]==='排除').map(r=>'第 '+r[0]+' 行 · 「'+r[2]+'」').join('，')||'无'));
+  $('fitPrev').onclick=()=>page(index-1);$('fitNext').onclick=()=>page(index+1)
+ }
+ page(0)
 }
 function choose(){
  const y=ys().map(e=>e.value);
@@ -312,6 +400,11 @@ function choose(){
  if(yu&&y.some(v=>lookup(v)?.unit!==yu))c.y_unit=yu;
  if(chartKind!=='scatter')Object.assign(c,{kind:chartKind,connect:$('connect').checked,connect_reason:$('reason').value.trim()});
  const parts=segments();if(parts.length)c.segments=parts;
+ if(fitEnabled()){
+  c.fit='calibration';c.fit_reason=$('fitReason').value.trim();
+  if($('fitScope').value==='all')c.all_standards=true;
+  if($('fitScope').value==='role'){c.role_column=$('roleColumn').value;c.standard_value=$('standardValue').value}
+ }
  return c
 }
 function unavailable(msg,bad=false){
@@ -321,7 +414,7 @@ function unavailable(msg,bad=false){
 }
 function update(delay=130){
  if(busy||!st?.source)return;
- clearTimeout(timer);const seq=++sequence;plan=null;problem();marking();
+ clearTimeout(timer);const seq=++sequence;plan=null;problem();marking();syncFit();
  $('save').disabled=$('draw').disabled=true;$('result').hidden=true;
  const c=choose();set('kindTag',c.data_kind==='MEASURED'?'实验测量':c.data_kind==='SIMULATED'?'模拟数据':'类别待确认');
  if(!c.data_kind||!c.x||ys().some(sel=>!sel.value))return unavailable('请先核对数据类别，并为每个系列选择坐标列');
@@ -331,10 +424,13 @@ function update(delay=130){
  }
  if(!$('x_unit').value.trim()||!$('y_unit').value.trim())return unavailable('请输入坐标单位。无量纲请明确填写 1。');
  if(chartKind!=='scatter'&&(!c.connect||!c.connect_reason))return unavailable('请填写连线依据并确认按原始行序连接。');
+ if(c.fit&&!$('fitScope').value)return unavailable('请确认标准范围，含未知样的混合表应按角色筛选。');
+ if(c.fit&&!c.all_standards&&(!c.role_column||!c.standard_value))return unavailable('请选择角色列，并填写代表标准的原文。');
+ if(c.fit&&!c.fit_reason)return unavailable('请提供选择线性拟合的实验依据。');
  timer=setTimeout(async()=>{
  try{
    const p=await api('offer',{session:st.session,choice:c});if(seq!==sequence)return;
-   plan=p;$('chart').removeAttribute('hidden');$('empty').hidden=true;
+   plan=p;fitDisplay(p);$('chart').removeAttribute('hidden');$('empty').hidden=true;
    set('chartTitle',p.y.quantity+' 与 '+p.x.quantity+'　·　'+label[style]);
    set('size',(chartKind==='line'?'':'点径 '+p.style.symbol_size+'　')+(chartKind!=='scatter'?'线宽 '+p.style.line_width:''));
    const unique=new Set(p.rows.map(v=>v[1])).size;
@@ -350,6 +446,7 @@ function update(delay=130){
  }catch(e){if(seq===sequence)unavailable(e.message
     .replace(/labels\[(\d+)\]/g,(_,n)=>'图例 '+(Number(n)+1))
     .replace(/y\[(\d+)\]/g,(_,n)=>'Y'+(Number(n)+1))
+    .replace(/standard_value/g,'标准的原文').replace(/role_column/g,'角色列').replace(/fit_reason/g,'拟合依据')
     .replace(/y_quantity/g,'共同 Y 量名'),true)}
  },delay)
 }
@@ -376,7 +473,7 @@ async function load(kind,file){
   if(!st.source||!reset)return;
   const s=st.source;set('filename',s.name);$('filename').title=s.name;set('rows',s.row_count+' 行　·　'+s.headers.length+' 列');
   $('dataKind').disabled=s.simulated;$('dataKind').value=s.simulated?'SIMULATED':'';
-  optionList($('x'));
+  optionList($('x'));optionList($('roleColumn'));resetFit();$('fitDetails').open=false;
   const channels=st.channels_demo===true,cycle=st.cycle_demo===true;
   chooseKind('scatter');$('reason').value='';
   if(channels||s.demo||cycle)$('x').selectedIndex=2;
@@ -385,6 +482,11 @@ async function load(kind,file){
   setCount(channels?3:1,channels?
     {headers:s.headers.slice(2),labels:['样品甲','样品乙','样品丙'],quantity:'电压'}:
     {headers:[s.demo||cycle?s.headers[2]:s.headers.length===2?s.headers[1]:''],labels:[],quantity:''});
+  if(st.calibration_demo&&s.simulated&&s.headers.join('|')==='样品|角色|浓度 [mg/L]|吸光度 [1]'){
+   $('x').value=s.headers[2];unit('x');$('y').value=s.headers[3];updateCommon();
+   $('analysis').value='calibration';$('fitScope').value='role';$('roleColumn').value=s.headers[1];$('standardValue').value='标准';
+   $('fitReason').value='模拟方法规定标准范围内吸光度与浓度呈线性';
+  }
   if(cycle&&s.columns[0].segment_candidates?.length){
     $('segmentMode').value='1';renderSegments();chooseKind('linesymbol');
     $('reason').value='按升温、降温各自的采集顺序连接，保留重复温度';$('connect').checked=true
@@ -404,7 +506,11 @@ for(const b of document.querySelectorAll('[data-load]'))b.onclick=()=>{
   $('csvfile').value='';$('csvfile').click()
  }else load(b.dataset.load)
 };
-$('x').onchange=()=>{unit('x');$('connect').checked=false;update(0)};
+$('analysis').onchange=()=>{if(!fitEnabled())resetFit();update(0)};
+$('fitScope').onchange=()=>{$('standardValue').value='';$('roleColumn').value='';update(0)};
+$('roleColumn').onchange=()=>{$('standardValue').value='';update(0)};
+for(const id of ['fitReason','standardValue'])$(id).oninput=()=>update();
+$('x').onchange=()=>{resetFit();unit('x');$('connect').checked=false;update(0)};
 for(const b of $('plotMode').children)b.onclick=()=>{chooseKind(b.dataset.kind);update(0)};
 $('reason').oninput=()=>{$('connect').checked=false;update()};
 $('connect').onchange=()=>update(0);
@@ -413,8 +519,8 @@ for(const id of ['x_unit','y_unit','yQuantity'])$(id).oninput=()=>{$('connect').
 for(const b of $('seriesCount').children)b.onclick=()=>{
  if(Number(b.dataset.count)!==seriesCount){setCount(Number(b.dataset.count));update(0)}
 };
-$('dataKind').onchange=()=>update(0);
-$('swap').onclick=()=>{$('connect').checked=false;for(const suffix of ['','_unit']){const x=$('x'+suffix),y=$('y'+suffix);[x.value,y.value]=[y.value,x.value]}update(0)};
+$('dataKind').onchange=()=>{resetFit();update(0)};
+$('swap').onclick=()=>{resetFit();$('connect').checked=false;for(const suffix of ['','_unit']){const x=$('x'+suffix),y=$('y'+suffix);[x.value,y.value]=[y.value,x.value]}update(0)};
 for(const b of $('formats').children)b.onclick=()=>{formats=b.dataset.value;update(0)};
 $('showdata').onclick=()=>{
  const s=st.source;set('sourceName',s.name);set('sha','SHA-256　'+s.sha256);$('dataTable').replaceChildren();
@@ -431,6 +537,13 @@ $('draw').onclick=()=>{
    ['横轴',axis(p.x)],['纵轴',seriesCount===1?axis(p.y):p.y.quantity+' / '+p.y.unit],
    ['图形',kinds[chartKind]+' · 原序'+(p.connect?' · '+p.connect_reason:' · 不连线')],
    ['风格',label[style]+' v'+p.style.revision+' · '+$('size').textContent]];
+ if(p.calibration){
+  const f=p.calibration;
+  show[1][1]=f.n+' 个标准 · 原行 '+rowList(f.standard_rows);
+  show.push(['纳入规则',f.all_standards?'全表均为标准':f.role_column+' = 「'+f.standard_value+'」'],
+    ['排除原行',rowList(f.excluded_rows.map(v=>v.source_row))],['线性依据',f.reason],
+    ['分析','无权、自由截距 · 仅标准范围 · 不反算未知样'],['计划复算',fitSummary(f)])
+ }
  if(p.legend)for(const [i,item] of p.legend.entries()){
   const marker=p.style.series[i];
   const part=p.segments?.[i];

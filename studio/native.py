@@ -2,6 +2,8 @@
 from __future__ import annotations
 import csv, json, shutil, math
 
+from . import native_fit
+from .artifacts import generated_names
 from .selection import file_hash, persist, require, revalidate
 
 XY = "[StudioData]XYData"
@@ -67,7 +69,7 @@ def validate_xy(plan, out):
     )
     require(
         len(data["rows"]) >= 2
-        and data["model"] == "none"
+        and data["model"] == ("linear" if "calibration" in data else "none")
         and not data["error_bindings"]
         and not data["transformations"]
         and chart["kind"] in KINDS
@@ -99,8 +101,10 @@ def validate_xy(plan, out):
         x="x",
         y=series,
         plot_kind=chart["kind"], chart=chart,
-        fit={"model": "none"},
+        fit={"model": data["model"]},
     )
+    if "calibration" in data:
+        task.update(mode="standards", fit={"model":"linear", **data["calibration"]})
     persist(out / "task.json", task)
     with (out / "input_snapshot.csv").open(encoding="utf-8-sig", newline="") as f, (
         out / "rows.csv"
@@ -126,9 +130,13 @@ def validate_xy(plan, out):
                     and item["header"] == axes[i]["header"],
                     "Legend binding differs from the request",
                 )
+        reviewed = native_fit.validate_source(data, chart, headers, reader) if "calibration" in data else None
         for row in data["rows"]:
-            line = reader.line_num + 1
-            cells = next(reader)
+            if reviewed is not None:
+                line, cells = next(reviewed)
+            else:
+                line = reader.line_num + 1
+                cells = next(reader)
             actual = [cells[i] for i in indices]
             require(
                 line == row["source_row"]
@@ -150,8 +158,10 @@ def axis_text(c):
 
 def title_for(d):
     label = d["y"]["quantity"] + "与" + d["x"]["quantity"] + "的关系"
-    if len(label) > 24:
-        label = "散点图"
+    if "calibration" in d:
+        label = d["y"]["quantity"] + "标准曲线" if len(d["y"]["quantity"]) <= 18 else "线性标准曲线"
+    elif len(label) > 24:
+        label = "实验数据"
     return label + ("（模拟数据）" if d["data_kind"] == "SIMULATED" else "")
 
 
@@ -179,7 +189,7 @@ def checked_session(folder, plan):
             sheet = self.op.find_sheet("w", XY)
             data = plan["data_analysis"]
             require(
-                sheet.cols == len(self.expected) + 1 and sheet.rows == data["row_count"],
+                sheet.cols == len(self.expected) + 1 and sheet.rows == len(data["rows"]),
                 "已登记工作表的范围发生变化",
             )
             for i, column in enumerate([*self.expected, [r["source_row"] for r in data["rows"]]]):
@@ -211,9 +221,8 @@ def build(s, plan):
     d = plan["data_analysis"]
     x, y = d["x"], d["y"]
     rows = d["rows"]
-    styles = series_styles(plan)
-    multi = len(styles) > 1
-    legend = plan["chart_semantics"].get("legend", [])
+    s.calibration = "calibration" in d
+    legend = display_legend(plan)
     axes = [x, *y_columns(d)]
     sheet = s.workbook()
     sheet.cols = len(axes) + 1
@@ -236,20 +245,46 @@ def build(s, plan):
         "Style": plan["appearance"]["preset"],
         "Method": plan["chart_semantics"]["kind"]+" / source order / no fit",
     }
-    for i, item in enumerate(legend, 1):
-        info[f"Series {i}"] = f"CSV {item['column']} / {item['label']}"
+    if s.calibration:
+        fit = d["calibration"]
+        info["Method"] = "Origin FitLinear / unweighted / free intercept"
+        info["Scope"] = f"{fit['n']} standards from {d['row_count']} records / no extrapolation"
+        info["Residual"] = "Observed Y minus fitted Y"
+    else:
+        for i, item in enumerate(legend, 1):
+            info[f"Series {i}"] = f"CSV {item['column']} / {item['label']}"
     notes.from_list(0, list(info), lname="Item")
     notes.from_list(1, list(info.values()), lname="Value")
     s.notes = info
     s.check("graph")
-    title = title_for(d)
     chart=plan["chart_semantics"]
     kind=chart["kind"]
     s.plot_bindings=bindings(plan)
-    graph = s.plot_xy(sheet,kind,s.plot_bindings)
+    if s.calibration:
+        graph = native_fit.create(s, sheet)
+        s.plot_bindings.append((1, 1, native_fit.SAMPLES))
+    else:
+        graph = s.plot_xy(sheet,kind,s.plot_bindings)
+    return style_graph(s, plan, graph)
+
+
+def style_graph(s, plan, graph):
+    s.check("style-native-graph")
+    d = plan["data_analysis"]
+    op = s.op
+    x, y = d["x"], d["y"]
+    title, legend = title_for(d), display_legend(plan)
+    kind = plan["chart_semantics"]["kind"]
+    styles = series_styles(plan)
+    if s.calibration:
+        styles = [*styles, plan["appearance"]["fit_line"]]
+    multi = len(styles) > 1
     graph.activate()
     layer = graph[0]
-    for name in ["_PTITLE"] if multi else ["_PTITLE", "Legend"]:
+    if s.calibration:
+        layer.group(False)
+        require(op.lt_exec("range stFit=[StudioGraph]1!2; set stFit -l 1;"), "Cannot draw the fitted line")
+    for name in (["_PTITLE", "OA_Title"] if multi else ["_PTITLE", "Legend"]):
         label = layer.label(name)
         if label is not None:
             label.remove()
@@ -282,13 +317,14 @@ def build(s, plan):
         require(label is not None, "缺少图形标题或轴题")
         label.set_float("font", font)
         label.set_float("fsize", sz)
-    for plot, style in zip(layer.plot_list(), styles, strict=True):
+    for i, (plot, style) in enumerate(zip(layer.plot_list(), styles, strict=True)):
         plot.color = style["color"]
-        if kind!="line":
+        plot_kind = "line" if s.calibration and i == 1 else kind
+        if plot_kind!="line":
             plot.symbol_kind = SHAPES[style["symbol"]]
             plot.symbol_interior = FILLS[style["fill"]]
             plot.symbol_size = float(style["symbol_size"])
-        if kind!="scatter":
+        if plot_kind!="scatter":
             key=f"plot{plot.index()+1}.line."
             plot.layer.SetNumProp(key+"width",style["line_width"])
             plot.layer.SetNumProp(key+"type",LINES[style["line"]])
@@ -310,6 +346,12 @@ def build(s, plan):
     return graph
 
 
+def display_legend(plan):
+    if "calibration" in plan["data_analysis"]:
+        return [{"label": "标准点"}, {"label": "线性拟合"}]
+    return plan["chart_semantics"].get("legend", [])
+
+
 def legend_text(items):
     return "\n".join(f"\\l({n}) {item['label']}" for n, item in enumerate(items, 1))
 
@@ -324,7 +366,8 @@ def observe(s):
     layer = g[0]
     plots = layer.plot_list()
     require(len(plots) == s.series_count, "原生 Plot 数量不符")
-    bound = [read_plot(op,layer,p,i,s.plot_bindings[i-1][0]) for i,p in enumerate(plots,1)]
+    bound = [read_plot(op, layer, p, i, s.plot_bindings[i-1][0],
+                       native_fit.CURVE if s.calibration and i == 2 else XY) for i,p in enumerate(plots,1)]
     sheet = op.find_sheet("w", XY)
     require(sheet is not None, "找不到原生数据页")
     count = len(bound)
@@ -344,6 +387,8 @@ def observe(s):
         source_rows=sheet.to_list(sheet.cols-1),
         legend=legend,
     )
+    if s.calibration:
+        result["fit"] = native_fit.observe(s)
     if count == 1:
         result.update(bound[0])
     else:
@@ -351,7 +396,7 @@ def observe(s):
     return result
 
 
-def read_plot(op, layer, p, i, col):
+def read_plot(op, layer, p, i, col, source=XY):
     ref = f"[{GRAPH}]1!{i}"
     require(op.lt_exec('stB=0; stE=0; string stXS$=""; string stYS$="";'), "重置读回变量失败")
     require(
@@ -364,8 +409,8 @@ def read_plot(op, layer, p, i, col):
     xref, yref = [op.get_lt_str(k).split('"', 1)[0] for k in ("stXS", "stYS")]
     b, e = op.lt_float("stB"), op.lt_float("stE")
     require(1 <= b <= e <= 100000 and int(e) == e and int(b)==b, "绘图行域无效")
-    require((xref, yref) == (XY + "!A", XY + "!" + chr(65 + col)), f"第 {i} 个系列绑定错误 {xref} {yref}")
-    sheet = op.find_sheet("w", XY)
+    require((xref, yref) == (source + "!A", source + "!" + chr(65 + col)), f"第 {i} 个系列绑定错误 {xref} {yref}")
+    sheet = op.find_sheet("w", source)
     require(sheet is not None, "找不到数据页")
     b,e=int(b),int(e)
     idx = range(b,e+1) if e-b<200 else (b,(b+e)//2,e)
@@ -397,7 +442,12 @@ def compare(o, plan, edit=None):
     rows = data["rows"]
     ys = y_columns(data)
     styles = series_styles(plan)
-    plots = o["plots"] if len(styles) > 1 else [o]
+    if "calibration" in data:
+        points, line = o["plots"]
+        plots = [points]
+        native_fit.compare(o["fit"], line, data, plan["appearance"]["fit_line"], edit)
+    else:
+        plots = o["plots"] if len(styles) > 1 else [o]
     titles = [axis_text(data[k]) for k in ("x", "y")]
     if edit is not None:
         titles[0] = "Studio edit check"
@@ -408,7 +458,7 @@ def compare(o, plan, edit=None):
         "坐标、标题或单位不符",
     )
     require(o["source_rows"] == [r["source_row"] for r in rows], "原行映射不符")
-    legend = plan["chart_semantics"].get("legend", [])
+    legend = display_legend(plan)
     if legend:
         require(o["legend"] == legend_text(legend), "图例和系列顺序不符")
     if len(ys)>1:
@@ -464,21 +514,34 @@ def exercise(s, out, plan):
     s.check("probe")
     op = s.op
     graph = op.find_graph(GRAPH)
-    graph[0].axis("x").title = "Studio edit check"
     first = (reopened["plots"][0] if "plots" in reopened else reopened)["y"][0]
     changed = 0.125 if first == 0 else 0.0
+    if s.calibration:
+        others = reopened["plots"][0]["y"][1:]
+        if all(y == changed for y in others):
+            changed = 0.25 if first != 0.25 else 0.5
     sheet = op.find_sheet("w", XY)
     s.check("edit-copy")
     sheet.activate()
     require(op.lt_exec(f"col(B)[1]={changed};"), "副本数值编辑失败")
     s.y_override = changed
+    if s.calibration:
+        native_fit.recalculate_copy(s)
+        # FitLinear owns the auto-generated legend. Re-apply the chosen style after running it.
+        graph = style_graph(s, plan, op.find_graph(GRAPH))
+    graph[0].axis("x").title = "Studio edit check"
     del sheet, graph
     edited = s.save(probes / "edited.opju")
     s.reopen(edited)
     check = observe(s)
     persist(probes / "edited.json", check)
     compare(check, plan, changed)
-    if "plots" in check:
+    if s.calibration:
+        uid = reopened["fit"]["uid"]
+        require(uid == before["fit"]["uid"] == check["fit"]["uid"], "Analysis identifier changed")
+        probe = native_fit.probe_parameter(s, uid)
+        persist(probes / "parameter.json", probe)
+    elif "plots" in check:
         require(check["plots"][1:] == reopened["plots"][1:], "非目标系列发生变化")
     s.check("before-restore")
     # Verify edited state up to the project switch, then require the original values.
@@ -488,6 +551,9 @@ def exercise(s, out, plan):
     persist(probes / "restored.json", restored)
     compare(restored, plan)
     require(reopened == restored and file_hash(copy) == sha == file_hash(project), "原工程或核验副本变化")
+    if s.calibration:
+        persist(out / "calibration.json", native_fit.summary(plan["data_analysis"], restored["fit"], probe))
+        generated["calibration.json"] = file_hash(out / "calibration.json")
     return dict(
         project_sha256=sha,
         generated_sha256=generated,
@@ -500,7 +566,7 @@ def exercise(s, out, plan):
         series_count=len(bindings(plan)),
         edited_series=1,
         untouched_series=list(range(2, len(bindings(plan)) + 1)),
-        type="Origin "+plan["chart_semantics"]["kind"],
+        type="Origin FitLinear" if s.calibration else "Origin "+plan["chart_semantics"]["kind"],
         inputs_preserved=True,
     )
 
@@ -537,7 +603,7 @@ def run(folder, expected_receipt):
                     # Capture immediately after each Origin operation, before closing the session.
                     generated = dict(facts["generated_sha256"])
                     require(
-                        set(generated) == {"project.opju", "graph.png", "graph.pdf"}
+                        set(generated) == set(generated_names(plan))
                         and facts["project_sha256"] == generated["project.opju"],
                         "原生生成摘要缺失或不一致",
                     )

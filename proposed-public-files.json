@@ -1,5 +1,5 @@
 {
-  "candidate": "v0.3.0-alpha.1",
+  "candidate": "v0.4.0-alpha.1",
   "authorization": "MAINTAINER_REQUESTED_STAGED_RELEASE",
   "scope": "Origin Studio and the offline two-series workflow. Only listed project files and simulated examples. Third-party software, workstations, experiments and private outcomes excluded.",
   "groups": [
@@ -130,6 +130,19 @@
         "docs/ordered.md",
         "examples/SIMULATED_cycle.csv",
         "tests/test_p3_offline.py"
+      ]
+    },
+    {
+      "purpose": "v0.4.0-alpha.1 new files",
+      "rights_review": "Project-authored resources, simulated data or tests only.",
+      "files": [
+        "docs/calibration.md",
+        "docs/gallery/SIMULATED-linear-standards.png",
+        "examples/SIMULATED_calibration.csv",
+        "studio/artifacts.py",
+        "studio/calibration.py",
+        "studio/native_fit.py",
+        "tests/test_p4_offline.py"
       ]
     }
   ]

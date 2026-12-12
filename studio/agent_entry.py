@@ -56,6 +56,13 @@ def revise_plan(plan, choice):
             if axis["unit_source"] == "request":
                 request[key + "_unit"] = axis["unit"]
         chart = plan["chart_semantics"]
+        if "calibration" in data:
+            fit = data["calibration"]
+            request.update(fit="calibration", fit_reason=fit["reason"])
+            if fit["all_standards"]:
+                request["all_standards"] = True
+            else:
+                request.update(role_column=fit["role_column"], standard_value=fit["standard_value"])
         if chart["connect"]:
             request.update(kind=chart["kind"], connect=True, connect_reason=chart["connect_reason"])
         if "segments" in chart:
@@ -91,6 +98,10 @@ def parse_args(argv):
     parser = ArgumentParser(description=__doc__, allow_abbrev=False, argument_default=argparse.SUPPRESS)
     parser.add_argument("path", nargs="?", help="UTF-8 CSV 文件路径")
     parser.add_argument("--data-kind", help="SIMULATED 或 MEASURED")
+    parser.add_argument("--fit-reason", help="标准范围内采用线性模型的实验依据")
+    parser.add_argument("--all-standards", action="store_true", help="明确全表均为标准样")
+    parser.add_argument("--role-column", help="混表中样品角色列的完整表头")
+    parser.add_argument("--standard-value", help="与角色列精确匹配的标准样值")
     for key in ("x", "x-unit", "y-unit", "expected-sha256", "preset", "kind", "fit"):
         parser.add_argument("--" + key)
     parser.add_argument("--y", nargs="+", help="按图例顺序选择 1–3 个完整表头")

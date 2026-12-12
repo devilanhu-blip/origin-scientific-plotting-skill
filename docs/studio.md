@@ -19,7 +19,7 @@ Append `--no-browser` if your agent can present the temporary local address. The
 
 1. Choose **选择 CSV 文件** or **体验模拟数据**. The browser sends the selected bytes to a local loopback server. A copy is kept in `runs/imports/` even if you cancel. Refreshing the page requires selecting the original again. A command-line file is read from the supplied path.
 2. Confirm **数据类别** (measured or simulated), X and Y. The input must be comma-separated UTF-8 with a unique header row. Use explicit quantities such as `时间 [s]`. Unknown units need confirmation. A unit of `1` denotes a dimensionless quantity. Changing a unit label does not convert values.
-3. Choose **清晰** (clean), **单色** (mono) or **汇报** (presentation) and the delivery format. The preview uses your selected data. Screen dimensions and tick marks can differ from the native graph. Overlapping observations stay in source order.
+3. Leave analysis off for ordinary plots. For [linear standards](calibration.md), select the role and review included rows and residuals. Choose **清晰** (clean), **单色** (mono) or **汇报** (presentation) and the delivery format. The preview uses your selected data. Screen dimensions and tick marks can differ from the native graph. Overlapping observations stay in source order.
 4. **保存计划** saves an offline plan. To obtain an editable project, start with `--native`, click **用 Origin 绘制**, inspect the summary, and click **确认并开始绘制**. An existing Origin session blocks the job. No automatic attachment or forced exit. Leave the new instance alone until the job finishes.
 5. Open **打开结果目录**. Check the actual PNG and PDF for units, legibility, overlaps, cropping and watermarks. To change the style, select another preset and submit again. This builds a fresh project and preserves previous output. Manual edits to a previous project do not propagate.
 
@@ -34,4 +34,4 @@ Append `--no-browser` if your agent can present the temporary local address. The
 
 Studio uses linear axes. [Connected plots and separate phases](ordered.md) require explicit order confirmation for lines. The shared-X profile accepts [one to three series](shared-x.md) with a shared X and common Y quantity and unit. It preserves zeros, duplicate X values and nonmonotonic observations. It rejects missing selected values and conflicting units. At least two valid observations are required for native plotting. A single row is for offline inspection. Parser limits are 16 MiB, 128 columns and 100,000 records. These limits do not guarantee native performance or publication-quality layout at those sizes.
 
-For a two-stage **offline** error-bar preview, use the [legacy CLI](offline.md). Excel, automatic fitting, error estimation and prescribed journal sizes remain outside this build.
+For a two-stage **offline** error-bar preview, use the [legacy CLI](offline.md). Excel, other models, error estimation and prescribed journal sizes remain outside this build.
