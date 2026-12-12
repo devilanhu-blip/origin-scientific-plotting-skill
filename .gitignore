@@ -34,6 +34,9 @@ wheelhouse/
 !docs/gallery/*.png
 !examples/SIMULATED_sensor_response.csv
 !examples/SIMULATED_independent_observations.csv
+!examples/SIMULATED_sensor_channels.csv
+/本机*.cmd
+/本机*.md
 /runs/
 /acceptance/
 *.opju.*

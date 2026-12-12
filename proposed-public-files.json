@@ -1,7 +1,7 @@
 {
-  "candidate": "v0.2.0-alpha.1",
-  "authorization": "MAINTAINER_REQUESTED_P1_RELEASE",
-  "scope": "Origin Studio P1 and the original offline error-bar workflow. Only the listed files are packaged. See LICENSE and THIRD_PARTY_NOTICES.md.",
+  "candidate": "v0.3.0-dev.1",
+  "authorization": "LOCAL_DEVELOPMENT_CANDIDATE",
+  "scope": "Local development build for one to three series. Previous public release is v0.2.0-alpha.1. Excludes workstation scripts, test evidence, run data and projects.",
   "groups": [
     {
       "purpose": "Offline scientific source and built-in style resources",
@@ -112,6 +112,15 @@
         "tests/test_native_contract.py",
         "tests/test_p1_offline.py",
         "tests/test_ui_contract.py"
+      ]
+    },
+    {
+      "purpose": "Shared X development materials",
+      "rights_review": "Project source and simulated channel readings only. Local review pending publication decision.",
+      "files": [
+        "docs/shared-x.md",
+        "examples/SIMULATED_sensor_channels.csv",
+        "tests/test_p2_offline.py"
       ]
     }
   ]

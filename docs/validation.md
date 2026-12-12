@@ -1,4 +1,12 @@
-# Validation record · v0.2.0-alpha.1
+# Validation record
+
+## P2 development profile
+
+The shared-X profile was exercised on the same Windows workstation using simulated data. The interactive two-series test selected columns 5 and 2 against column 3. The three-series test appended column 4. The color and monochrome runs preserved the same chart semantics. Independent comparison covered 44 + 66 + 66 plotted points, including repeated X. Edits to the first series on a copy did not change the other series. Both exports were visually reviewed. [Try the shared-X example](shared-x.md).
+
+The data model assumes one physical quantity and one shared Y unit, confirmed by the operator. Real experimental interpretation, other machines and other Origin builds remain unverified.
+
+## Released P1 profile · v0.2.0-alpha.1
 
 ## What was exercised
 

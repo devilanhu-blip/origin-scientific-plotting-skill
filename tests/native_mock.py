@@ -169,5 +169,75 @@ class NativeContract(unittest.TestCase):
                 self.assertEqual(json.loads((out / "evidence.json").read_text("utf8"))["status"], "failed")
 
 
+class SharedXContract(unittest.TestCase):
+    """Exercise the same multi-series reconciliation used before COM activation."""
+    def setUp(self):
+        tmp = TemporaryDirectory(prefix="SIMULATED_multi_")
+        self.addCleanup(tmp.cleanup)
+        s = selection.Studio(
+            ROOT / "examples/SIMULATED_sensor_channels.csv", runs=Path(tmp.name)
+        )
+        headers = s.source["headers"]
+        choice = dict(
+            x=headers[1], y=[headers[4], headers[2], headers[3]],
+            labels=["C","A","B"], y_quantity="电压", data_kind="SIMULATED",
+            preset="mono", formats=["png","pdf"],
+        )
+        offer = s.offer(s.session_id, choice)
+        self.out = s.confirm(offer["token"], offer["plan_id"], "plan")
+        self.plan = json.loads((self.out / "plan.json").read_text("utf8"))
+
+    def test_validate_selected_order(self):
+        native.validate_xy(self.plan, self.out)
+        task = json.loads((self.out / "task.json").read_text("utf8"))
+        self.assertEqual([c["source_column"] for c in task["columns"]], [2,5,3,4])
+        self.assertEqual(task["y"], ["y1","y2","y3"])
+
+    def test_block_replaced_last_series(self):
+        self.plan["data_analysis"]["rows"][1]["ys"][2] = 12345.0
+        with self.assertRaises(ValueError):
+            native.validate_xy(self.plan, self.out)
+
+    def test_block_reordered_legend(self):
+        self.plan["chart_semantics"]["legend"].reverse()
+        with self.assertRaises(ValueError):
+            native.validate_xy(self.plan, self.out)
+
+    def test_compare_each_plot_and_edited_column(self):
+        from copy import deepcopy
+
+        d = self.plan["data_analysis"]
+        xs, *ys = native.table_vectors(d)
+        plots = []
+        for i, y in enumerate(ys):
+            plots.append(dict(
+                sources=["[StudioData]XYData!A", "[StudioData]XYData!"+"BCD"[i]],
+                range=[1,12], plot_type=201, point_color="#000000", point_size=5,
+                shape=[2,1,3][i], fill=[0,1,0][i], y=y,
+                plot_trace=[[row,xx,yy] for row,(xx,yy) in enumerate(zip(xs,y),1)],
+            ))
+        obj = dict(
+            x=xs,plots=plots,labels=["时间","C","A","B"],source_rows=list(range(2,14)),
+            units=["s","mV","mV","mV"],title="电压与时间的关系（模拟数据）",
+            titles=["时间 / s","电压 / mV"],legend="\\l(1) C\n\\l(2) A\n\\l(3) B",
+        )
+        native.compare(obj,self.plan)
+        for field,bad in (("shape",1),("fill",1),("point_color","#FF0000"),
+                          ("sources",["[StudioData]XYData!A","[StudioData]XYData!C"]),
+                          ("range",[1,11]),("plot_type",202)):
+            with self.subTest(field=field):
+                changed=deepcopy(obj)
+                changed["plots"][2][field]=bad
+                with self.assertRaises(ValueError):
+                    native.compare(changed,self.plan)
+        obj["titles"][0]="Studio edit check"
+        plots[0]["y"][0]=0.0
+        plots[0]["plot_trace"][0][-1]=0.0
+        native.compare(obj,self.plan,0.0)
+        plots[1]["y"][0]=9.0
+        with self.assertRaises(ValueError):
+            native.compare(obj,self.plan,0.0)
+
+
 if __name__ == "__main__":
     unittest.main()

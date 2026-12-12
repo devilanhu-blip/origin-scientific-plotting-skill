@@ -17,17 +17,41 @@ dialog{width:min(580px,96vw);max-height:90vh;border:1px solid var(--line);paddin
 @media(max-width:1150px){.card svg{width:44px}.card{gap:6px}.card i{display:none}.submit{flex-wrap:wrap}.submit button{padding:9px 12px}.grid{grid-template-columns:312px minmax(0,1fr);gap:12px}aside{padding:0 15px}}
 @media(max-width:900px){.hero,.grid{grid-template-columns:1fr}.hero .art{padding:20px}.grid aside{display:grid;grid-template-columns:1fr 1fr;gap:0 20px}.grid section+section{border:0}.grid section:last-child{grid-column:1/-1;padding-top:0}.grid section:last-child .toggle{margin:7px 0}.logo small{display:none}.intro h1{font-size:21px}.hero svg{max-width:320px}}
 @media(max-width:590px){header>div{height:58px}.logo{font-size:16px;gap:6px}.logo svg{width:26px}.intro{padding-block:15px}.intro p,header .badge,.card svg,.styles .small{display:none}.grid aside{display:block}section{padding:12px 0}.grid section+section{border-top:1px solid var(--line);padding-top:12px}.card{padding:8px 5px;justify-content:center;text-align:center}.cards{gap:6px}.stage{padding:0 4px}.styles,.submit,.panelhead{padding:13px}.panelhead{flex-wrap:wrap}.panelhead h2{font-size:15px}.stage svg{height:255px}.submit .buttons{flex:1;justify-content:flex-end}.submit button{white-space:nowrap}.meta{padding:6px 12px 12px}.hero>div{padding:25px}.hero button{padding:10px 12px}}
+.seriesRow{display:grid;grid-template-columns:minmax(0,1.12fr) minmax(0,1fr);gap:8px;align-items:end;margin-top:8px}
+.seriesRow label,.seriesRow select{min-width:0}
+.seriesRow label{display:block}.seriesRow input,.seriesRow select{margin-top:3px}
+.seriesRow input{font-size:13px}.seriesRow span{font-size:12px}
+#quantityLine{margin-top:10px;margin-bottom:5px;grid-template-columns:1fr 88px}
+.dotBox{display:inline-flex;gap:6px;align-items:center;max-width:100%;overflow-wrap:anywhere;font-weight:500}
+.dotBox svg{flex:none;width:18px;height:18px}#legend{display:flex;gap:8px 22px;align-items:center;justify-content:center;flex-wrap:wrap;padding:4px 15px 2px;font-size:13px}
+#legend:empty{display:none}#seriesCount{margin:7px 0}
+.order{font-size:12px}#yFields{margin-bottom:9px}
+.compactRow{display:flex;justify-content:space-between;align-items:center;gap:8px}
+#nativeHelp{margin:8px 0}#nativeHelp summary{cursor:pointer}
+.multi .grid{grid-template-columns:minmax(360px,383px) minmax(0,1fr)}
+.multi section{padding-block:12px}.multi .file{margin:8px 0;padding:8px 10px}
+.multi .axis{margin-top:9px;margin-bottom:6px}.multi label{font-size:12px}
+.multi select,.multi input{height:34px}.multi .submit{padding:13px 18px}
+.multi #cards{gap:8px}.multi .card{padding:9px;gap:6px}
+.multi .stage svg,.multi .message{height:clamp(270px,42vh,465px)}
+.multi #work>.intro{padding:12px 0}
+.multi .badge{line-height:1.6}
+@media(min-width:901px){.multi .grid>div{position:sticky;top:10px}}
+@media(max-width:1080px){.multi .grid{grid-template-columns:315px minmax(0,1fr)}.multi .card svg{width:35px;min-width:30px}}
+@media(max-width:900px){.multi .grid{grid-template-columns:1fr}.multi .grid aside{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.multi .grid section:last-child{padding-top:0}}
+@media(max-height:790px) and (min-width:901px){.multi .stage svg,.multi .message{height:37vh}.multi section{padding-block:9px}.multi select,.multi input{height:31px}.seriesRow{margin-top:5px}.multi .toggle{margin-top:6px;margin-bottom:5px}.multi .meta{padding-block:5px}}
+@media(max-width:590px){.multi .stage svg,.multi .message{height:245px;min-height:245px}.multi .submit{padding:12px}.multi .grid aside{display:block}.multi .grid section:last-child{padding-top:10px}}
 </style></head><body>
 <header><div><div class="logo"><svg viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" rx="10" fill="#075e57"/><path d="M8 8v20h21" stroke="#fff" stroke-width="1.6" fill="none"/><g fill="#a4efc9"><circle cx="13" cy="21" r="2.4"/><circle cx="19" cy="15" r="2.4"/><circle cx="25" cy="10" r="2.4"/><circle cx="26" cy="19" r="1.6"/></g></svg>Origin Studio<small>科研选图台</small></div><div class="flow"><span class="badge green" id="mode">本机运行</span><button id="close" class="quiet">结束会话</button></div></div></header>
 <main>
-<details class="small" style="margin:12px 0">
+<details id="nativeHelp" class="small">
   <summary style="cursor:pointer">如何启用本机 Origin 绘制</summary>
   <p>默认模式可离线预览并保存计划。生成可编辑的 OPJU 需要本机已安装和激活的 Origin、Windows x64、64 位 Python 3.12，以及同一环境中的 originpro、OriginExt、numpy 和 pandas。</p>
   <p>在项目目录运行 <code>python -I -B -X utf8 launch.py --native</code>，选好数据和风格后再确认绘制。</p>
 </details>
 <input id="csvfile" type="file" accept=".csv,text/csv" hidden>
 <div id="problem" class="hint" role="alert" hidden></div>
-<div class="welcome" id="welcome" hidden><div class="hero box"><div><div class="eyebrow">单系列散点图</div><h1>从实验表到<br>散点图预览</h1><p>核对坐标和单位，比较三种风格。保存计划后，可在本机查看原行数据和绘图设置。</p><div class="buttons"><button class="primary" data-load="choose">选择 CSV 文件</button><button data-load="demo">体验模拟数据</button></div><small>UTF-8 CSV，最大 16 MiB。导入副本只保存在本机项目。</small></div><div class="art"><svg viewBox="0 0 420 300" role="img" aria-label="模拟散点图示意"><rect x="8" y="5" width="404" height="285" rx="12" fill="#fff"/><path d="M57 36V247H380" stroke="#284651" stroke-width="1.7" fill="none"/><path d="M58 84H380M58 138H380M58 192H380" stroke="#e2e9e8"/><g fill="#0072b2"><circle cx="78" cy="222" r="5"/><circle cx="105" cy="190" r="5"/><circle cx="132" cy="166" r="5"/><circle cx="159" cy="144" r="5"/><circle cx="186" cy="123" r="5"/><circle cx="213" cy="105" r="5"/><circle cx="240" cy="89" r="5"/><circle cx="267" cy="79" r="5"/><circle cx="294" cy="73" r="5"/><circle cx="321" cy="65" r="5"/><circle cx="348" cy="58" r="5"/></g><g fill="#5a7079" font-size="13"><text x="203" y="274">X</text><text x="28" y="140">Y</text></g></svg><p>模拟示意图　·　未启动 Origin</p></div></div></div>
+<div class="welcome" id="welcome" hidden><div class="hero box"><div><div class="eyebrow">Origin Studio · 1–3 个系列</div><h1>从实验表到<br>散点图预览</h1><p>核对坐标和单位，比较三种风格。保存计划后，可在本机查看原行数据和绘图设置。</p><div class="buttons"><button class="primary" data-load="choose">选择 CSV 文件</button><button data-load="channels">体验三系列</button><button class="link" data-load="demo">单系列示例</button></div><small>UTF-8 CSV，最大 16 MiB。导入副本只保存在本机项目。</small></div><div class="art"><svg viewBox="0 0 420 300" role="img" aria-label="模拟散点图示意"><rect x="8" y="5" width="404" height="285" rx="12" fill="#fff"/><path d="M57 36V247H380" stroke="#284651" stroke-width="1.7" fill="none"/><path d="M58 84H380M58 138H380M58 192H380" stroke="#e2e9e8"/><g fill="#0072b2"><circle cx="78" cy="222" r="5"/><circle cx="105" cy="190" r="5"/><circle cx="132" cy="166" r="5"/><circle cx="159" cy="144" r="5"/><circle cx="186" cy="123" r="5"/><circle cx="213" cy="105" r="5"/><circle cx="240" cy="89" r="5"/><circle cx="267" cy="79" r="5"/><circle cx="294" cy="73" r="5"/><circle cx="321" cy="65" r="5"/><circle cx="348" cy="58" r="5"/></g><g fill="#5a7079" font-size="13"><text x="203" y="274">X</text><text x="28" y="140">Y</text></g></svg><p>模拟示意图　·　未启动 Origin</p></div></div></div>
 <div id="work" hidden>
 <div class="row intro"><div><h1>绘制散点图</h1><p class="small">保留原始行序和重复点，不连线、不拟合。</p></div><span class="badge" id="kindTag"></span></div>
 <div class="grid">
@@ -37,20 +61,27 @@ dialog{width:min(580px,96vw);max-height:90vh;border:1px solid var(--line);paddin
 <label>数据类别<select id="dataKind"><option value="">请选择数据类别</option><option value="MEASURED">实验测量</option><option value="SIMULATED">模拟数据</option></select></label></section>
 <section><div class="row"><h2><span>02</span>坐标与单位</h2><button class="link" id="swap">交换 X / Y</button></div>
 <div class="axis"><label>X 轴列<select id="x"></select></label><label>单位<input id="x_unit" placeholder="如 s" maxlength="32"></label></div>
-<div class="axis"><label>Y 轴列<select id="y"></select></label><label>单位<input id="y_unit" placeholder="如 V" maxlength="32"></label></div>
-<div class="order">请核对识别的单位，无量纲填写 1。</div></section>
+<div class="compactRow"><label>Y 系列数量</label><span class="dim">同一横轴，原序散点</span></div>
+<div id="seriesCount" class="toggle" aria-label="系列数量"><button data-count="1">单系列</button><button data-count="2">两系列</button><button data-count="3">三系列</button></div>
+<div id="yFields"></div>
+<div id="quantityLine" class="axis">
+<label id="quantityLabel">共同 Y 量名<input id="yQuantity" placeholder="如 电压" maxlength="32"></label>
+<label id="yUnitLabel">Y 轴单位<input id="y_unit" placeholder="如 mV" maxlength="32"></label>
+</div>
+<div class="order" id="unitHelp">请核对识别的单位，无量纲填写 1。</div></section>
 <section><h2><span>03</span>图件格式</h2><div class="toggle" id="formats"><button data-value="both">PNG + PDF</button><button data-value="png">PNG</button><button data-value="pdf">PDF</button></div><small>原生绘制时交付 OPJU 和所选图件，另保留两种图件供核验。</small></section>
 </aside>
 <div>
 <article><div class="row panelhead"><h2 id="chartTitle">数据预览</h2><span class="badge">浏览器离线草图</span></div>
 <div class="stage"><svg id="chart" role="img" aria-label="所选列的离线散点预览"></svg><div id="empty" class="message" hidden></div></div>
-<div class="meta dim"><span id="facts">根据表格核对坐标</span><span>单系列散点　·　原生默认页</span></div>
+<div id="legend" aria-label="系列图例"></div>
+<div class="meta dim"><span id="facts">根据表格核对坐标</span><span id="kindHint">原生默认页</span></div>
 <div class="styles"><div class="row"><h2><span class="n">04</span>图形风格</h2><span class="small" id="size"></span></div><div class="cards" id="cards"></div></div>
 <div class="submit"><div><p id="summary">等待核对</p><small id="detail">请选择坐标和单位。</small></div><div class="buttons"><button id="save" disabled>保存计划</button><button id="draw" class="primary" disabled>用 Origin 绘制　→</button></div></div>
 </article>
 <div class="out box" id="result" hidden aria-live="polite"><div class="row"><h2 id="status"></h2><button id="folder" class="link">打开结果目录</button></div><p id="msg"></p><p class="mono" id="path"></p><div class="chips" id="downloads"></div></div></div>
 </div>
-<div class="foot dim"><span>浏览器选入的 CSV 副本仅保存在本机项目　·　更改选择后另存为新任务</span><div><button class="link" data-load="demo">打开模拟表</button>　<button class="link" data-load="reload">重新读取 CSV</button></div></div>
+<div class="foot dim"><span>本机保留导入副本 · 修改后另存新版</span><div><button class="link" data-load="demo">单系列示例</button>　<button class="link" data-load="channels">三系列示例</button>　<button class="link" data-load="reload">重新读取 CSV</button></div></div>
 </div></main>
 <dialog id="confirmDialog"><h2>确认本次 Origin 绘图</h2><dl class="summary" id="review"></dl><p class="small">将启动独立的 Origin 实例。若已有 Origin 工程打开，本次不会继续。请勿在运行中操作该实例。</p><div class="row"><button id="cancel">返回调整</button><button id="go" class="primary">确认并开始绘制</button></div></dialog>
 <dialog id="sourceDialog"><h2>原表前 3 条记录</h2><p id="sourceName"></p><div class="sheet"><table id="dataTable"></table></div><p class="mono" id="sha"></p><div class="row"><small>行号对应 CSV 物理起始行</small><button id="hideData">返回</button></div></dialog>
@@ -59,6 +90,14 @@ dialog{width:min(580px,96vw);max-height:90vh;border:1px solid var(--line);paddin
 const $=id=>document.getElementById(id), token='__STUDIO_TOKEN__';
 let st,plan,style='clean',formats='both',sequence=0,timer,busy=false,once=false,browserFile;
 const label={clean:'清晰',mono:'单色',talk:'汇报'};
+const glyphNames={circle:'实心圆',square:'空心方块',triangle:'实心三角'};
+let seriesCount=1;
+const ys=()=>Array.from({length:seriesCount},(_,i)=>$('y'+(i||'')));
+const lookup=name=>st.source.columns.find(c=>c.header===name);
+function optionList(select){
+ select.replaceChildren(new Option('请选择列',''));
+ for(const name of st.source.headers)select.add(new Option(name,name));
+}
 const set=(id,msg)=>$(id).textContent=msg;
 function problem(msg=''){$('problem').hidden=!msg;set('problem',msg);if(msg)$('problem').scrollIntoView({block:'nearest'})}
 async function api(action,data){
@@ -87,7 +126,7 @@ function preview(){
  el.setAttribute('viewBox',`0 0 ${w} ${h}`);el.replaceChildren();
  const x=plan.x,y=plan.y,rows=plan.rows;
  let xl=Infinity,xh=-Infinity,yl=Infinity,yh=-Infinity;
- for(const [,a,b] of rows){xl=Math.min(xl,a);xh=Math.max(xh,a);yl=Math.min(yl,b);yh=Math.max(yh,b)}
+ for(const [,a,...v] of rows){xl=Math.min(xl,a);xh=Math.max(xh,a);yl=Math.min(yl,...v);yh=Math.max(yh,...v)}
  const sx=scalar(xl,xh),sy=scalar(yl,yh);
  const l=Math.min(w*.32,Math.max(62,Math.max(...sy.labels.map(v=>v[1].length))*7.3+42)),r=w-28,t=17,b=h-50;
  const xx=a=>l+(r-l)*(.05+.9*a),yy=a=>b-(b-t)*(.06+.88*a);
@@ -111,15 +150,39 @@ function preview(){
  const shorten=(s,m)=>s.length>m?s.slice(0,m-1)+'…':s;
  svg(el,'text',{...text,x:(l+r)/2,y:h-6,'font-size':13},shorten(x.quantity+' / '+x.unit,Math.floor((r-l)/12)));
  svg(el,'text',{...text,transform:`translate(15 ${(t+b)/2}) rotate(-90)`,'font-size':13},shorten(y.quantity+' / '+y.unit,Math.floor((b-t)/12)));
- const rad=plan.style.symbol_size*.79,col=plan.style.color;
- if(rows.length<=500){
-  for(const [n,a,v] of rows){const dot=svg(el,'circle',{cx:xx(sx.at(a)),cy:yy(sy.at(v)),r:rad,fill:col});svg(dot,'title',{},'CSV 第 '+n+' 行　X = '+a+'　Y = '+v)}
- }else{
-  let path='';
-  for(const [,a,v] of rows)path+='M'+xx(sx.at(a)).toFixed(2)+' '+yy(sy.at(v)).toFixed(2)+'h.01';
-  svg(el,'path',{d:path,stroke:col,'stroke-width':rad*2,'stroke-linecap':'round',fill:'none'})
+ const styles=plan.style.series||[plan.style];
+ $('legend').replaceChildren();
+ for(let i=0;i<styles.length;i++){
+  const s=styles[i],r=s.symbol_size*.78,tag=plan.legend?.[i]?.label||y.quantity;
+  if(styles.length>1){
+   const box=element('span','');box.className='dotBox';
+   const key=svg(box,'svg',{viewBox:'0 0 18 18','aria-hidden':'true'});
+   marker(key,s,9,9,Math.max(4,r));box.append(element('span',tag));
+   $('legend').append(box);
+  }
+  if(rows.length<=500){
+   for(const row of rows){
+    const val=row[i+2],symbol=marker(el,s,xx(sx.at(row[1])),yy(sy.at(val)),r);
+    svg(symbol,'title',{},tag+' · CSV 第 '+row[0]+' 行　X = '+row[1]+'　Y = '+val)
+   }
+  }else{
+   // Limit the size of each individual path while preserving every observation.
+   for(let j=0;j<rows.length;j+=1000){
+    const points=rows.slice(j,j+1000).map(row=>shape(s,xx(sx.at(row[1])),yy(sy.at(row[i+2])),r));
+    svg(el,'path',{d:points.join(''),...paint(s)});
+   }
+  }
  }
 }
+function paint(s){return {stroke:s.color,'stroke-width':s.fill==='open'?1.5:.6,fill:s.fill==='open'?'white':s.color}}
+function shape(s,x,y,r){
+ x=Number(x.toFixed(2));y=Number(y.toFixed(2));
+ if(s.symbol==='triangle')return 'M'+x+' '+(y-r*1.2)+'l'+r+' '+(2*r)+'h-'+(2*r)+'Z';
+ if(s.symbol==='square')return 'M'+(x-r)+' '+(y-r)+'h'+(2*r)+'v'+(2*r)+'h-'+(2*r)+'Z';
+ return 'M'+(x-r)+' '+y+'a'+r+' '+r+' 0 1 0 '+2*r+' 0a'+r+' '+r+' 0 1 0 -'+2*r+' 0Z'
+}
+function marker(el,s,x,y,r){return svg(el,'path',{d:shape(s,x,y,r),...paint(s)})}
+
 function marking(){for(const [id,val] of [['formats',formats],['cards',style]])for(const b of $(id).children)b.setAttribute('aria-pressed',String(b.dataset.value===val))}
 function buildCards(){
  $('cards').replaceChildren();
@@ -127,29 +190,78 @@ function buildCards(){
   const b=element('button','');b.className='card';b.dataset.value=s.id;
   const g=svg(b,'svg',{viewBox:'0 0 68 46','aria-hidden':'true'});
   svg(g,'path',{d:'M6 4V40H65',fill:'none',stroke:'#9eb3b7'});
-  for(const [x,y] of [[14,32],[25,23],[33,27],[43,14],[55,10]])svg(g,'circle',{cx:x,cy:y,r:s.size*.54,fill:s.color});
+  const colors={clean:['#0072B2','#D55E00','#009E73'],mono:['#000','#000','#000'],talk:['#174C80','#B54E12','#49753A']}[s.id];
+  for(let i=0;i<seriesCount;i++){
+   const pen={color:colors[i],fill:i===1?'open':'solid',symbol:['circle','square','triangle'][i]};
+   for(let j=0;j<3;j++)marker(g,pen,17+j*19,34-j*5-i*10,seriesCount===1?s.size*.57:s.size*.46)
+  }
   const title=element('span','');title.append(element('b',s.name),element('small',{clean:'日常报告',mono:'黑白打印',talk:'演示投影'}[s.id]));
   b.append(title,element('i',''));b.onclick=()=>{style=s.id;update(0)};$('cards').append(b)
  }
 }
-function unit(k){const c=st.source.columns.find(c=>c.header===$(k).value);$(k+'_unit').value=c?.unit||''}
-function choose(){const c={x:$('x').value,y:$('y').value,data_kind:$('dataKind').value,preset:style,formats:formats==='both'?['png','pdf']:[formats]};
- for(const k of ['x','y']){
-  const u=$(k+'_unit').value.trim(),headerUnit=st.source.columns.find(v=>v.header===c[k])?.unit;
-  if(u&&u!==headerUnit)c[k+'_unit']=u
- }return c}
+function unit(k){$(k+'_unit').value=lookup($(k).value)?.unit||''}
+function updateCommon(){
+ const entries=ys().map(select=>lookup(select.value));
+ const units=entries.map(c=>c?.unit).filter(Boolean);
+ $('y_unit').value=units.length===entries.length?units[0]:'';
+}
+function setCount(count,preset){
+ const retained=ys().map((node,i)=>({value:node?.value||'',label:$('tag'+i)?.value||''}));
+ if(preset)retained.length=0;
+ seriesCount=count;
+ document.body.classList.toggle('multi',count>1);
+ $('swap').hidden=count>1;$('quantityLabel').hidden=count===1;
+ $('quantityLine').style.gridTemplateColumns=count>1?'minmax(0,1fr) 92px':'1fr';
+ for(const b of $('seriesCount').children)b.setAttribute('aria-pressed',Number(b.dataset.count)===count);
+ $('yFields').replaceChildren();
+ for(let i=0;i<count;i++){
+  const row=element('div','');row.className='seriesRow';
+  const lab=element('label',count===1?'Y 轴列':'Y'+(i+1)+' 数据列');
+  const sel=element('select','');sel.id='y'+(i||'');optionList(sel);
+  sel.value=preset?.headers[i]||retained[i]?.value||'';
+  lab.append(sel);row.append(lab);
+  const nameLabel=element('label','图例 '+(i+1)),field=element('input','');
+  field.id='tag'+i;field.maxLength=20;field.placeholder='系列名称';
+  field.value=preset?.labels[i]||retained[i]?.label||lookup(sel.value)?.quantity||'';
+  field.oninput=()=>update();nameLabel.append(field);
+  if(count>1)row.append(nameLabel);else row.style.gridTemplateColumns='1fr';
+  sel.onchange=()=>{
+   field.value=lookup(sel.value)?.quantity||'';
+   updateCommon();update(0);
+  };
+  $('yFields').append(row)
+ }
+ if(preset)$('yQuantity').value=preset.quantity;
+ if(count===1)$('yQuantity').value='';
+ set('unitHelp',count>1?'仅合并同量同单位的列。图例按所选顺序排列。':'请核对识别的单位，无量纲填写 1。');
+ set('kindHint',count>1?'共享 X · 无连线':'单系列 · 原生默认页');
+ updateCommon();buildCards();marking()
+}
+function choose(){
+ const y=ys().map(e=>e.value);
+ const c={x:$('x').value,y:seriesCount===1?y[0]:y,data_kind:$('dataKind').value,preset:style,formats:formats==='both'?['png','pdf']:[formats]};
+ if(seriesCount>1){
+   c.y_quantity=$('yQuantity').value.trim();
+   c.labels=y.map((v,i)=>$('tag'+i).value.trim())
+ }
+ const xu=$('x_unit').value.trim(),yu=$('y_unit').value.trim();
+ if(xu&&xu!==lookup(c.x)?.unit)c.x_unit=xu;
+ if(yu&&y.some(v=>lookup(v)?.unit!==yu))c.y_unit=yu;
+ return c
+}
 function unavailable(msg,bad=false){
+ $('legend').replaceChildren();
  $('empty').hidden=false;$('empty').classList.toggle('error',bad);set('empty',msg);$('chart').setAttribute('hidden','');
- set('facts','单系列　·　保留全部观测');set('summary','待核对');set('detail','请先核对数据类别、坐标和单位。');set('chartTitle','数据预览');set('size','')
+ set('facts','散点图　·　保留全部观测');set('summary','待核对');set('detail','请先核对数据类别、坐标和单位。');set('chartTitle','数据预览');set('size','')
 }
 function update(delay=130){
  if(busy||!st?.source)return;
  clearTimeout(timer);const seq=++sequence;plan=null;problem();marking();
  $('save').disabled=$('draw').disabled=true;$('result').hidden=true;
  const c=choose();set('kindTag',c.data_kind==='MEASURED'?'实验测量':c.data_kind==='SIMULATED'?'模拟数据':'类别待确认');
- if(!c.data_kind||!c.x||!c.y)return unavailable('请选择数据类别和 X、Y 轴列');
- for(const k of ['x','y']){
-  const col=st.source.columns.find(v=>v.header===c[k]);
+ if(!c.data_kind||!c.x||ys().some(sel=>!sel.value))return unavailable('请先核对数据类别，并为每个系列选择坐标列');
+ for(const header of [c.x,...ys().map(v=>v.value)]){
+  const col=lookup(header);
   if(col?.unit_conflict)return unavailable('表头“'+col.header+'”出现多个单位，请核对来源。',true);
  }
  if(!$('x_unit').value.trim()||!$('y_unit').value.trim())return unavailable('请输入坐标单位。无量纲请明确填写 1。');
@@ -158,16 +270,21 @@ function update(delay=130){
    const p=await api('offer',{session:st.session,choice:c});if(seq!==sequence)return;
    plan=p;$('chart').removeAttribute('hidden');$('empty').hidden=true;
    set('chartTitle',p.y.quantity+' 与 '+p.x.quantity+'　·　'+label[style]);
-   set('size','点径 '+p.style.symbol_size+'　'+p.style.color);
+   set('size',seriesCount>1?'点径 '+p.style.symbol_size+'　·　按图例顺序':'点径 '+p.style.symbol_size+'　'+p.style.color);
    const unique=new Set(p.rows.map(v=>v[1])).size;
-   const distinct=new Set(p.rows.map(v=>v[1]+'|'+v[2])).size;
-   const extra=distinct<p.rows.length?'　·　'+distinct+' 组不同坐标，重合点均保留':unique<p.rows.length?'　·　重复 X 已保留':'';
-   set('facts',p.rows.length+' 个观测　·　原表 '+p.csv_rows.join('–')+' 行'+extra);
+   const positions=new Set();
+   for(const row of p.rows)for(let j=2;j<row.length;j++)positions.add(row[1]+'|'+row[j]);
+   const count=p.rows.length*seriesCount;
+   const extra=(positions.size<count?'　·　'+positions.size+' 组不同坐标，重合点均保留':'')+(unique<p.rows.length?'　·　重复 X 已保留':'');
+   set('facts',seriesCount+' 个系列 × '+p.rows.length+' 行　·　'+count+' 点'+extra);
    const outputs=['OPJU',...p.delivery.formats.map(v=>v.toUpperCase())].join(' + ');
    set('summary',st.native?outputs:'计划格式　'+outputs);
    set('detail',p.native_issue||(!st.native?'本次仅生成离线计划':'原生绘制后重开并检查可编辑性'));
    $('save').disabled=false;$('draw').disabled=!!p.native_issue||!st.native;preview();
- }catch(e){if(seq===sequence)unavailable(e.message,true)}
+ }catch(e){if(seq===sequence)unavailable(e.message
+    .replace(/labels\[(\d+)\]/g,(_,n)=>'图例 '+(Number(n)+1))
+    .replace(/y\[(\d+)\]/g,(_,n)=>'Y'+(Number(n)+1))
+    .replace(/y_quantity/g,'共同 Y 量名'),true)}
  },delay)
 }
 async function sendCSV(file){
@@ -193,14 +310,14 @@ async function load(kind,file){
   if(!st.source||!reset)return;
   const s=st.source;set('filename',s.name);$('filename').title=s.name;set('rows',s.row_count+' 行　·　'+s.headers.length+' 列');
   $('dataKind').disabled=s.simulated;$('dataKind').value=s.simulated?'SIMULATED':'';
-  for(const k of ['x','y']){
-   $(k).replaceChildren(new Option('请选择列',''));
-   for(const name of s.headers)$(k).add(new Option(name,name));
-   const index=k==='x'?0:1;
-   if(s.demo)$(k).selectedIndex=index+2;else if(s.headers.length===2)$(k).selectedIndex=index+1;
-   unit(k)
-  }
-  buildCards();
+  optionList($('x'));
+  const channels=st.channels_demo===true;
+  if(channels||s.demo)$('x').selectedIndex=2;
+  else if(s.headers.length===2)$('x').selectedIndex=1;
+  unit('x');
+  setCount(channels?3:1,channels?
+    {headers:s.headers.slice(2),labels:['样品甲','样品乙','样品丙'],quantity:'电压'}:
+    {headers:[s.demo?s.headers[2]:s.headers.length===2?s.headers[1]:''],labels:[],quantity:''});
  }catch(e){loadError=e.message}finally{
   lock(false);
   if(loadError){
@@ -216,7 +333,11 @@ for(const b of document.querySelectorAll('[data-load]'))b.onclick=()=>{
   $('csvfile').value='';$('csvfile').click()
  }else load(b.dataset.load)
 };
-for(const k of ['x','y']){$(k).onchange=()=>{unit(k);update(0)};$(k+'_unit').oninput=()=>update()}
+$('x').onchange=()=>{unit('x');update(0)};
+for(const id of ['x_unit','y_unit','yQuantity'])$(id).oninput=()=>update();
+for(const b of $('seriesCount').children)b.onclick=()=>{
+ if(Number(b.dataset.count)!==seriesCount){setCount(Number(b.dataset.count));update(0)}
+};
 $('dataKind').onchange=()=>update(0);
 $('swap').onclick=()=>{for(const suffix of ['','_unit']){const x=$('x'+suffix),y=$('y'+suffix);[x.value,y.value]=[y.value,x.value]}update(0)};
 for(const b of $('formats').children)b.onclick=()=>{formats=b.dataset.value;update(0)};
@@ -230,7 +351,16 @@ $('hideData').onclick=()=>$('sourceDialog').close();
 $('draw').onclick=()=>{
  if(!plan||busy)return;
  const axis=c=>'第 '+c.column+' 列　'+c.quantity+' / '+c.unit;
- const p=plan, show=[['文件',st.source.name+'　·　'+$('kindTag').textContent],['数据','CSV 第 '+p.csv_rows.join('–')+' 行　·　'+p.rows.length+' 点'],['横轴',axis(p.x)],['纵轴',axis(p.y)],['图形','散点，不排序、不连线、无误差棒、无拟合'],['风格',label[style]+' v'+p.style.revision+'　·　实心圆 '+p.style.symbol_size+'　'+p.style.color],['输出',p.delivery.files.join('，')+'　·　原生默认页'],['新目录',p.target]];
+ const p=plan, show=[['文件',st.source.name+'　·　'+$('kindTag').textContent],
+   ['数据','CSV 第 '+p.csv_rows.join('–')+' 行　·　'+seriesCount+' 个系列，共 '+p.rows.length*seriesCount+' 点'],
+   ['横轴',axis(p.x)],['纵轴',seriesCount===1?axis(p.y):p.y.quantity+' / '+p.y.unit],
+   ['图形','散点，保留原序，无连线、误差棒或拟合'],
+   ['风格',label[style]+' v'+p.style.revision+'　·　点径 '+p.style.symbol_size]];
+ if(p.legend)for(const [i,item] of p.legend.entries()){
+  const marker=p.style.series[i];
+  show.push(['Y'+(i+1),'第 '+item.column+' 列 '+item.header+' → '+item.label+' · '+glyphNames[marker.symbol]+' '+marker.color]);
+ }
+ show.push(['输出',p.delivery.files.join('，')+'　·　原生默认页'],['新目录',p.target]);
  $('review').replaceChildren();for(const [k,v] of show)$('review').append(element('dt',k),element('dd',v));$('confirmDialog').showModal()
 };
 async function cancel(){

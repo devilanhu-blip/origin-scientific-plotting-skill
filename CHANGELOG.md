@@ -1,5 +1,11 @@
 # Changes
 
+## P2 · Development
+
+- Select two or three same-unit Y columns against one shared X. Check each source row, name the common quantity and specify the legend order.
+- Use separate symbols so a monochrome figure remains distinguishable. Verify native curve bindings, legend and independent edits.
+- Keep the single-series interface and its existing positional CSV invocation.
+
 ## v0.2.0-alpha.1 · Origin Studio
 
 - Open a local browser picker for a UTF-8 CSV, check column names, units and physical source rows, and compare three scatter presets. A single series needs no error column.

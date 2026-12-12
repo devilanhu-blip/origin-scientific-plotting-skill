@@ -1,12 +1,14 @@
 # Origin scientific plotting skill
 
-[简体中文](README.zh-CN.md) · **v0.2.0-alpha.1** · [Download](https://github.com/devilanhu-blip/origin-scientific-plotting-skill/releases/tag/v0.2.0-alpha.1) · [MIT](LICENSE) · [Validation](docs/validation.md)
+[简体中文](README.zh-CN.md) · **P2 development build** · [Previous P1 release](https://github.com/devilanhu-blip/origin-scientific-plotting-skill/releases/tag/v0.2.0-alpha.1) · [MIT](LICENSE) · [Validation](docs/validation.md)
+
+P2 adds two or three scatter series sharing X, with explicit units and an editable native legend. [Try the shared-X workflow](docs/shared-x.md) using the [simulated channels](examples/SIMULATED_sensor_channels.csv). The earlier GitHub release covers one native series.
 
 Open a local CSV, check the axes and compare three styles in a browser. With the optional Windows connector, Studio creates an editable Origin project, exports PNG and PDF, then reopens a copy to test a cell edit and an axis-title edit. All examples are simulated.
 
 | Goal | Entry point | Output |
 | --- | --- | --- |
-| Explore one X column and one Y column | Studio, Python 3.12 standard library | Local scatter preview, source rows and a saved plan |
+| Explore one X column and one to three Y columns | Studio, Python 3.12 standard library | Local scatter preview, source rows and a saved plan |
 | Edit a scatter plot in Origin | Studio with `--native` on the [tested Windows build](docs/dependencies.md) | Editable OPJU and a choice of PNG, PDF or both |
 | Preview two ordered series with symmetric Y errors | [Original offline CLI](docs/offline.md) with Pillow | A static PNG, pointwise half-widths and reusable style revisions |
 

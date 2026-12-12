@@ -18,6 +18,19 @@ from .selection import ChoiceError, require, file_hash, ROOT, DEMO, redirected, 
 from .agent_entry import _unique_fields
 
 HTML = ROOT / "studio/index.html"
+CHANNELS = ROOT / "examples/SIMULATED_sensor_channels.csv"
+
+
+def channels_demo(studio):
+    """Only prefill a bundled example selected explicitly, never a browser import."""
+    return bool(
+        studio.source
+        and not studio.browser_import
+        and studio.path.resolve() == CHANNELS.resolve()
+        and studio.source["headers"] == ["编号", "时间 [s]", "通道 A [mV]", "通道 B [mV]", "通道 C [mV]"]
+    )
+
+
 LAUNCHER = ROOT / "launch.py"
 LIMIT = 32768
 
@@ -99,7 +112,9 @@ def launch(folder):
         require(file_hash(folder / name) == receipt["sha256"][name], "原生输出或计算表已改变")
     for name in expected:
         require(
-            file_hash(folder / "delivery" / name) == file_hash(folder / name) == receipt["sha256"][name],
+            file_hash(folder / "delivery" / name)
+            == file_hash(folder / name)
+            == receipt["sha256"][name],
             "交付文件与原生导出不一致",
         )
     return receipt
@@ -161,7 +176,8 @@ class App:
     def import_csv(self, name, content):
         with self.lock:
             require(
-                not self.closing and not self.complete and self.job["status"] != "running", "当前会话不能更换 CSV"
+                not self.closing and not self.complete and self.job["status"] != "running",
+                "当前会话不能更换 CSV",
             )
             self.studio.cancel()
             new = local_csv(self.studio.runs, name, content)
@@ -173,6 +189,7 @@ class App:
         require(type(data) is dict, "请求必须为对象")
         keys = {
             "demo": set(),
+            "channels": set(),
             "cancel": set(),
             "close": set(),
             "reload": set(),
@@ -199,13 +216,14 @@ class App:
                 require(self.folder is not None and self.folder.is_dir(), "没有可用结果")
                 os.startfile(self.folder)
                 return {"opened": True}
-            if key in ("demo", "reload"):
+            if key in ("demo", "channels", "reload"):
                 s.cancel()
                 require(key != "reload" or not s.browser_import, "浏览器选入的 CSV 必须重新选择原件")
-                path = {"demo": DEMO, "reload": s.path}.get(key)
+                path = {"demo": DEMO, "channels": CHANNELS, "reload": s.path}.get(key)
                 if not path:
                     return s.state()
                 state = s.load(path)
+                state["channels_demo"] = channels_demo(s)
                 self.job = {"status": "idle"}
                 return state
             if key == "offer":
@@ -213,7 +231,9 @@ class App:
             folder = s.confirm(**data)
             self.folder = folder
             self.job = dict(status="running", folder=str(folder), action=data["action"])
-            self.worker = threading.Thread(target=self.work, args=(folder, data["action"]), daemon=False)
+            self.worker = threading.Thread(
+                target=self.work, args=(folder, data["action"]), daemon=False
+            )
             self.worker.start()
             return self.job
 
@@ -286,7 +306,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(200, app.page, "text/html; charset=utf-8")
         if key == "state":
             with app.lock:
-                state = dict(app.studio.state(), once=app.once)
+                state = dict(app.studio.state(), once=app.once, channels_demo=channels_demo(app.studio))
                 if state["browser_import"]:
                     state.update(source=None, session=None, requires_file=True)
             return self.send(200, state)

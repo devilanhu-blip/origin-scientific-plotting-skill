@@ -39,17 +39,24 @@ def revise_plan(plan, choice):
         data = plan["data_analysis"]
         request = dict(
             x=data["x"]["header"],
-            y=data["y"]["header"],
             data_kind=data["data_kind"],
             expected_sha256=data["sha256"],
             preset=plan["appearance"]["preset"],
             formats=plan["delivery"]["formats"],
         )
-        for key in ("x", "y"):
-            if data[key]["unit_source"] == "request":
-                request[key + "_unit"] = data[key]["unit"]
+        if "ys" in data:
+            request["y"] = [axis["header"] for axis in data["ys"]]
+            request["y_quantity"] = data["y"]["quantity"]
+            request["labels"] = [entry["label"] for entry in plan["chart_semantics"]["legend"]]
+            first_y = data["ys"][0]
+        else:
+            first_y = data["y"]
+            request["y"] = first_y["header"]
+        for key, axis in (("x", data["x"]), ("y", first_y)):
+            if axis["unit_source"] == "request":
+                request[key + "_unit"] = axis["unit"]
         path = data["source_ref"]
-    except (KeyError, TypeError):
+    except (KeyError, TypeError, IndexError):
         return _receipt("REJECTED", [issue("INVALID_PLAN", "plan", "请提供完整候选计划。")])
     original = prepare(path, request)
     if original["plan"] is None:
@@ -75,10 +82,13 @@ class ArgumentParser(argparse.ArgumentParser):
 
 def parse_args(argv):
     parser = ArgumentParser(description=__doc__, allow_abbrev=False, argument_default=argparse.SUPPRESS)
-    parser.add_argument("path", help="UTF-8 CSV 文件路径")
+    parser.add_argument("path", nargs="?", help="UTF-8 CSV 文件路径")
     parser.add_argument("--data-kind", help="SIMULATED 或 MEASURED")
-    for key in ("x", "y", "x-unit", "y-unit", "expected-sha256", "preset", "kind", "fit"):
+    for key in ("x", "x-unit", "y-unit", "expected-sha256", "preset", "kind", "fit"):
         parser.add_argument("--" + key)
+    parser.add_argument("--y", nargs="+", help="按图例顺序选择 1–3 个完整表头")
+    parser.add_argument("--y-quantity", help="多个 Y 共用的物理量名")
+    parser.add_argument("--labels", nargs="+", help="与多列 Y 一一对应的图例标签")
     parser.add_argument("--formats", nargs="+", help="png pdf")
     parser.add_argument("--request", help="完整 JSON 请求，单独使用")
     args = sys.argv[1:] if argv is None else argv
@@ -86,10 +96,23 @@ def parse_args(argv):
     for argument in args:
         key = argument.partition("=")[0]
         if key.startswith("--") and key in seen:
-            raise ValueError(f"重复选项 {key}，仅支持单 X、单 Y。")
+            raise ValueError(f"重复选项 {key}，多个 Y 列名请在同一 --y 后依次给出。")
         seen.add(key)
     options = vars(parser.parse_args(args))
-    path = options.pop("path")
+    path = options.pop("path", None)
+    if path is None:
+        # A variable-length option can consume the following positional CSV.
+        # Keep explicit positionals authoritative, even for headers ending in .csv.
+        candidates = []
+        for key in ("y", "labels", "formats"):
+            values = options.get(key, [])
+            if len(values) > 1 and values[-1].casefold().endswith(".csv"):
+                candidates.append(values)
+        if len(candidates) != 1:
+            parser.error("请提供唯一的 CSV 路径，存在歧义时将路径放在选项之前。")
+        path = candidates[0].pop()
+    if "y" in options and len(options["y"]) == 1:
+        options["y"] = options["y"][0]
     if "request" in options:
         if len(options) != 1:
             raise ValueError("--request 与单项选项不可混用。")

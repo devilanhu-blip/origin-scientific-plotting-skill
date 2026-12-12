@@ -21,7 +21,7 @@ ROOT = Path(__file__).resolve().parents[1]
 DEMO = ROOT / "examples/SIMULATED_sensor_response.csv"
 RUNS = ROOT / "runs"
 STYLES = {"clean": "清晰", "mono": "单色", "talk": "汇报"}
-KEYS = {"x", "y", "x_unit", "y_unit", "data_kind", "formats", "preset"}
+KEYS = {"x", "y", "x_unit", "y_unit", "y_quantity", "labels", "data_kind", "formats", "preset"}
 
 
 class ChoiceError(ValueError):
@@ -56,7 +56,12 @@ def persist(path, obj):
 def request_for(source, choice):
     require(type(choice) is dict and not set(choice) - KEYS, "请求含未登记的选项，请重新选择")
     for k, v in choice.items():
-        if k != "formats":
+        if k in ("y", "labels") and isinstance(v, list):
+            require(
+                2 <= len(v) <= 3 and all(type(s) is str and len(s) <= 500 for s in v),
+                "请按选列顺序提供两至三个 Y 和对应图例",
+            )
+        elif k != "formats":
             require(type(v) is str and len(v) <= 500, "列名或单位无效")
     if source["name"].upper().startswith("SIMULATED"):
         require(choice.get("data_kind") == "SIMULATED", "模拟文件须保留模拟数据标记")
@@ -93,9 +98,12 @@ def snapshot(plan, folder):
         f.write(raw)
     with (folder / "rows.csv").open("x", encoding="utf-8-sig", newline="") as f:
         w = csv.writer(f)
-        w.writerow(["source_row", "x", "y"])
+        multiple = "ys" in data
+        keys = [entry["id"] for entry in plan["chart_semantics"]["legend"]] if multiple else ["y"]
+        w.writerow(["source_row", "x", *keys])
         for r in data["rows"]:
-            w.writerow([r["source_row"], r["x_text"], r["y_text"]])
+            tokens = r["ys_text"] if multiple else [r["y_text"]]
+            w.writerow([r["source_row"], r["x_text"], *tokens])
     persist(folder / "plan.json", plan)
 
 
@@ -155,7 +163,7 @@ class Studio:
         self.current = dict(
             plan=plan, request=request, token=nonce, until=time.monotonic() + 600, run=name
         )
-        return dict(
+        response = dict(
             token=nonce,
             plan_id=plan["plan_id"],
             digests=plan["digests"],
@@ -163,13 +171,21 @@ class Studio:
             target=str(self.runs / name),
             x=data["x"],
             y=data["y"],
-            rows=[[r["source_row"], r["x"], r["y"]] for r in data["rows"]],
             data_kind=data["data_kind"],
             style=plan["appearance"],
             delivery=plan["delivery"],
             native_issue=native_issue(plan) or ("" if self.enabled() else "本次仅支持离线计划，未启动 Origin"),
             csv_rows=plan["chart_semantics"]["row_range"],
         )
+        if "ys" in data:
+            response.update(
+                ys=data["ys"],
+                legend=plan["chart_semantics"]["legend"],
+                rows=[[r["source_row"], r["x"], *r["ys"]] for r in data["rows"]],
+            )
+        else:
+            response["rows"] = [[r["source_row"], r["x"], r["y"]] for r in data["rows"]]
+        return response
 
     def cancel(self):
         self.current = None

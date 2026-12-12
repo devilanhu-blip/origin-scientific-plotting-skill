@@ -191,6 +191,7 @@ class GuardedSession:
         self.tag = "ST_" + uuid.uuid4().hex[:14]
         self.sheets = []
         self.graph = False
+        self.series_count = 0
         self.files = set()
 
     def revoke(self, stage, exc):
@@ -294,7 +295,7 @@ class GuardedSession:
                 g is not None
                 and g.lname == self.tag + "_plot"
                 and len(g) == 1
-                and len(g[0].plot_list()) == 1,
+                and len(g[0].plot_list()) == self.series_count,
                 "本次图页的身份或图层发生变化",
             )
 
@@ -328,18 +329,25 @@ class GuardedSession:
         self.check("bind-provenance")
         return sheet
 
-    def scatter(self, sheet, title):
+    def scatter(self, sheet, title, count=1):
+        _check(type(count) is int and 1 <= count <= 3, "A scatter graph needs 1 to 3 series")
         self.check("add-plot")
         graph = self.op.new_graph(template="scatter", lname=self.tag + "_plot")
         _check(graph is not None, "Origin could not create a scatter graph")
         layer = graph[0]
-        _check(
-            layer.add_plot(sheet, colx=0, coly=1, type="scatter") is not None, "Missing XY scatter plot"
-        )
+        for i in range(1, count + 1):
+            self._identity()
+            _check(
+                layer.add_plot(sheet, colx=0, coly=i, type="scatter") is not None,
+                f"Missing XY scatter plot {i}",
+            )
+        if count > 1:
+            layer.group(False)
         layer.rescale()
         graph.name = "StudioGraph"
         graph.lname = self.tag + "_plot"
         self.graph = True
+        self.series_count = count
         self.check("bind-plot")
         return graph
 

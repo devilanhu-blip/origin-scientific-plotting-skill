@@ -32,6 +32,6 @@ Append `--no-browser` if your agent can present the temporary local address. The
 
 ## Scientific limits
 
-Studio P1 plots one untransformed, unconnected series with linear axes. It preserves zeros, duplicate X values and nonmonotonic observations. It rejects missing selected values and conflicting units. At least two valid observations are required for native plotting. A single row is for offline inspection. Parser limits are 16 MiB, 128 columns and 100,000 records. These limits do not guarantee native performance or publication-quality layout at those sizes.
+Studio plots untransformed, unconnected data with linear axes. The P2 development profile accepts [one to three series](shared-x.md) with a shared X and common Y quantity and unit. It preserves zeros, duplicate X values and nonmonotonic observations. It rejects missing selected values and conflicting units. At least two valid observations are required for native plotting. A single row is for offline inspection. Parser limits are 16 MiB, 128 columns and 100,000 records. These limits do not guarantee native performance or publication-quality layout at those sizes.
 
-For a two-stage **offline** error-bar preview, use the [legacy CLI](offline.md). Excel, multi-series native graphs, automatic fitting, error estimation and prescribed journal sizes are outside this release.
+For a two-stage **offline** error-bar preview, use the [legacy CLI](offline.md). Excel, automatic fitting, error estimation and prescribed journal sizes remain outside this build.

@@ -203,13 +203,15 @@ def read_number(token, line, axis):
     return value
 
 
-def selected_rows(snapshot, x, y):
+def selected_rows(snapshot, x, ys):
+    """Read all bound columns on the same physical row, in selection order."""
     for line, cells in snapshot.records:
-        x_text, y_text = cells[x["column"] - 1], cells[y["column"] - 1]
-        yield dict(
-            source_row=line,
-            x_text=x_text,
-            y_text=y_text,
-            x=read_number(x_text, line, x),
-            y=read_number(y_text, line, y),
-        )
+        x_text = cells[x["column"] - 1]
+        row = dict(source_row=line, x_text=x_text, x=read_number(x_text, line, x))
+        tokens = [cells[axis["column"] - 1] for axis in ys]
+        values = [read_number(token, line, axis) for token, axis in zip(tokens, ys, strict=True)]
+        if len(ys) == 1:
+            row.update(y_text=tokens[0], y=values[0])
+        else:
+            row.update(ys_text=tokens, ys=values)
+        yield row

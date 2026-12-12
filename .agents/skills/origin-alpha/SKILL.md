@@ -1,13 +1,15 @@
 ---
 name: origin-alpha
-description: 为有序 UTF-8 CSV 提供本机可视化选图，单系列散点可选择调用已验证构建的 Windows Origin 创建可编辑 OPJU 和 PNG/PDF，也支持独立的双系列对称 Y 误差棒离线预览。
+description: 为 UTF-8 CSV 提供本机可视化选图。可用已验证构建的 Windows Origin 绘制共享 X 的 1–3 个散点系列，生成可编辑 OPJU 和 PNG/PDF。另有独立的双系列对称 Y 误差棒离线预览。
 ---
 
 # Origin scientific plotting
 
 Read [the project guide](../../../README.md) or [中文说明](../../../README.zh-CN.md) first. Run from the checkout root. Use the operator's chosen Python environment. Keep inputs local and keep the SIMULATED label on examples. Preserve row order and repeated observations. Never invent units, missing values, errors or a fit.
 
-## Studio, single-series scatter
+## Studio, one to three scatter series
+
+For two or three Y columns, confirm they represent the same quantity and unit. Confirm their individual labels and order. Never normalize or merge unresolved units. The selection order controls native plot and legend order. Check each plot's actual data references and ensure the copy-edit probe changes only the target series. [Shared-X guide](../../../docs/shared-x.md)
 
 1. Identify the selected CSV and the experimental purpose. For a local picker without Origin, run `python -I -B -X utf8 launch.py --once` and optionally append the quoted CSV path. With no path, the operator can choose a local CSV. Add `--demo` only for the built-in simulation. Browser preview requires no third-party Python packages.
 2. When the user wants an editable project, check the [optional environment](../../../docs/dependencies.md), then add `--native` at launch. The user confirms the axes, units, style and output files in the current page. Wait for the result. Protect any open Origin instance. Do not send internal worker commands or substitute a static draft for the requested project.
