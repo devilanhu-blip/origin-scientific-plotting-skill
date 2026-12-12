@@ -1,5 +1,9 @@
 # Changes
 
+## v0.5.0-alpha.1 · Native error bars on ordered response curves
+
+Draw a single Y series with supplied symmetric half-widths, optionally split into two or three phases. Inspect the original rows and both endpoints before creating the editable Origin project. [Walkthrough](docs/half-width.md) · [Simulated heating and cooling data](examples/SIMULATED_half_width.csv).
+
 ## v0.4.0-alpha.1 · Linear calibration in Origin
 
 Select all standards or identify them by an explicit role column. Review the retained rows, exclusions, coefficients and residuals before creating a linked, editable FitLinear report in Origin. [Calibration walkthrough](docs/calibration.md) · [Simulated input](examples/SIMULATED_calibration.csv).

@@ -2,7 +2,7 @@
 from __future__ import annotations
 import csv, json, shutil, math
 
-from . import native_fit
+from . import native_fit, native_errors
 from .artifacts import generated_names
 from .selection import file_hash, persist, require, revalidate
 
@@ -51,7 +51,11 @@ def series_styles(plan):
 def vectors(row, raw=False):
     suffix = "_text" if raw else ""
     y = row["ys" + suffix] if "ys" in row else [row["y" + suffix]]
-    return [row["x" + suffix], *y]
+    return [row["x" + suffix], *y] + ([row["h" + suffix]] if "h" in row else [])
+
+
+def input_axes(data):
+    return [data["x"], *y_columns(data)] + ([data["error"]] if "error" in data else [])
 
 
 def table_vectors(data):
@@ -61,8 +65,8 @@ def table_vectors(data):
 def validate_xy(plan, out):
     """Independently map every planned series to the same physical source row."""
     data = plan["data_analysis"]
-    axes = [data["x"], *y_columns(data)]
-    count = len(axes) - 1
+    axes = input_axes(data)
+    count = len(y_columns(data))
     chart = plan["chart_semantics"]
     require(
         1 <= count <= 3 and len(bindings(plan)) == chart["series"] == len(series_styles(plan)), "Invalid series count"
@@ -70,7 +74,7 @@ def validate_xy(plan, out):
     require(
         len(data["rows"]) >= 2
         and data["model"] == ("linear" if "calibration" in data else "none")
-        and not data["error_bindings"]
+        and bool(data["error_bindings"]) == ("error" in data)
         and not data["transformations"]
         and chart["kind"] in KINDS
         and chart["connect"] is (chart["kind"]!="scatter")
@@ -80,13 +84,16 @@ def validate_xy(plan, out):
     )
     series = ["y"] if count == 1 else [f"y{n+1}" for n in range(count)]
     names = ["x", *series]
+    if "error" in data:
+        native_errors.validate(data, chart, bindings(plan))
+        names.append("h")
     columns = [
         dict(
             key=key,
             unit=axis["unit"],
             label=axis["quantity"],
             source_column=axis["column"],
-            role="x" if key == "x" else "y",
+            role={"x": "x", "h": "y_error"}.get(key, "y"),
         )
         for key, axis in zip(names, axes, strict=True)
     ]
@@ -105,6 +112,8 @@ def validate_xy(plan, out):
     )
     if "calibration" in data:
         task.update(mode="standards", fit={"model":"linear", **data["calibration"]})
+    if "error" in data:
+        task.update(error=data["error"], error_bindings=data["error_bindings"])
     persist(out / "task.json", task)
     with (out / "input_snapshot.csv").open(encoding="utf-8-sig", newline="") as f, (
         out / "rows.csv"
@@ -115,7 +124,7 @@ def validate_xy(plan, out):
         require(next(saved) == ["source_row", *names], "Parsed table columns changed")
         indices = [headers.index(a["header"]) for a in axes]
         require(
-            len(set(indices)) == count + 1 and [i + 1 for i in indices] == [a["column"] for a in axes],
+            len(set(indices)) == len(axes) and [i + 1 for i in indices] == [a["column"] for a in axes],
             "Aliased or misidentified columns",
         )
         if count > 1:
@@ -173,12 +182,14 @@ def checked_session(folder, plan):
 
         protected = False
         y_override = None
+        h_override = None
         notes = None
         expected = table_vectors(plan["data_analysis"])
 
         def _adopt(self, path):
             if getattr(self, "restore_values", False):
                 self.y_override = None
+                self.h_override = None
                 self.restore_values = False
             super()._adopt(path)
 
@@ -196,11 +207,15 @@ def checked_session(folder, plan):
                 expected = column.copy()
                 if i == 1 and self.y_override is not None:
                     expected[0] = self.y_override
+                if i == 2 and self.h_override is not None:
+                    expected[0] = self.h_override
                 require(
                     sheet.to_list(i) == expected and not sheet.obj[i].GetStrProp("formula"),
                     "已登记工作表的数据或公式发生变化，已停止",
                 )
-            units = [c["unit"] for c in [data["x"], *y_columns(data)]]
+            if "error" in data:
+                native_errors.check_columns(self.op, sheet)
+            units = [c["unit"] for c in input_axes(data)]
             require(sheet.get_labels("U")[: len(units)] == units, "工作表单位变化")
             if self.notes is not None:
                 notes = self.op.find_sheet("w", "[StudioData]Provenance")
@@ -223,15 +238,19 @@ def build(s, plan):
     rows = d["rows"]
     s.calibration = "calibration" in d
     legend = display_legend(plan)
-    axes = [x, *y_columns(d)]
+    s.half_width = "error" in d
+    axes = input_axes(d)
     sheet = s.workbook()
     sheet.cols = len(axes) + 1
     for index, axis in enumerate(axes):
         text = legend[index - 1]["label"] if "ys" in d and index else axis["quantity"]
         sheet.from_list(
-            index, s.expected[index], lname=text, units=axis["unit"], axis="Y" if index else "X"
+            index, s.expected[index], lname=text, units=axis["unit"],
+            axis="" if s.half_width else ("Y" if index else "X")
         )
     sheet.from_list(len(axes), [r["source_row"] for r in rows], lname="CSV source row", axis="N")
+    if s.half_width:
+        native_errors.designate(op, sheet)
     s.protected = True
     s.check("xy-written")
     notes = s.provenance()
@@ -241,7 +260,7 @@ def build(s, plan):
         "SHA-256": d["sha256"],
         "Plan": plan["plan_id"],
         "X column": "CSV " + str(x["column"]),
-        "Y columns": "CSV " + ", ".join(str(c["column"]) for c in axes[1:]),
+        "Y columns": "CSV " + ", ".join(str(c["column"]) for c in y_columns(d)),
         "Style": plan["appearance"]["preset"],
         "Method": plan["chart_semantics"]["kind"]+" / source order / no fit",
     }
@@ -253,6 +272,11 @@ def build(s, plan):
     else:
         for i, item in enumerate(legend, 1):
             info[f"Series {i}"] = f"CSV {item['column']} / {item['label']}"
+    if s.half_width:
+        info["Y error column"] = "CSV " + str(d["error"]["column"])
+        info["Y error semantics"] = "Symmetric absolute half-width / not a fitting weight"
+        info["Y error source"] = d["error"]["source"]
+        info["Y error definition"] = d["error"]["definition"]
     notes.from_list(0, list(info), lname="Item")
     notes.from_list(1, list(info.values()), lname="Value")
     s.notes = info
@@ -264,7 +288,9 @@ def build(s, plan):
         graph = native_fit.create(s, sheet)
         s.plot_bindings.append((1, 1, native_fit.SAMPLES))
     else:
-        graph = s.plot_xy(sheet,kind,s.plot_bindings)
+        graph = s.plot_xy(sheet, kind, s.plot_bindings, half_width=s.half_width)
+        if s.half_width:
+            native_errors.ensure_extent(graph[0], rows)
     return style_graph(s, plan, graph)
 
 
@@ -284,7 +310,7 @@ def style_graph(s, plan, graph):
     if s.calibration:
         layer.group(False)
         require(op.lt_exec("range stFit=[StudioGraph]1!2; set stFit -l 1;"), "Cannot draw the fitted line")
-    for name in (["_PTITLE", "OA_Title"] if multi else ["_PTITLE", "Legend"]):
+    for name in (["_PTITLE", "OA_Title"] if multi else ["_PTITLE", "Legend", "OA_Title"]):
         label = layer.label(name)
         if label is not None:
             label.remove()
@@ -317,8 +343,12 @@ def style_graph(s, plan, graph):
         require(label is not None, "缺少图形标题或轴题")
         label.set_float("font", font)
         label.set_float("fsize", sz)
-    for i, (plot, style) in enumerate(zip(layer.plot_list(), styles, strict=True)):
+    plots = native_errors.slots(layer) if s.half_width else list(layer.plot_list())
+    mains = plots[::2] if s.half_width else plots
+    for i, (plot, style) in enumerate(zip(mains, styles, strict=True)):
         plot.color = style["color"]
+        if s.half_width:
+            plots[2*i+1].color = style["color"]
         plot_kind = "line" if s.calibration and i == 1 else kind
         if plot_kind!="line":
             plot.symbol_kind = SHAPES[style["symbol"]]
@@ -349,11 +379,14 @@ def style_graph(s, plan, graph):
 def display_legend(plan):
     if "calibration" in plan["data_analysis"]:
         return [{"label": "标准点"}, {"label": "线性拟合"}]
-    return plan["chart_semantics"].get("legend", [])
+    legend = plan["chart_semantics"].get("legend", [])
+    if "error" in plan["data_analysis"]:
+        return [dict(item, plot=2*i+1) for i, item in enumerate(legend)]
+    return legend
 
 
 def legend_text(items):
-    return "\n".join(f"\\l({n}) {item['label']}" for n, item in enumerate(items, 1))
+    return "\n".join(f"\\l({item.get('plot', n)}) {item['label']}" for n, item in enumerate(items, 1))
 
 
 def observe(s):
@@ -366,8 +399,10 @@ def observe(s):
     layer = g[0]
     plots = layer.plot_list()
     require(len(plots) == s.series_count, "原生 Plot 数量不符")
-    bound = [read_plot(op, layer, p, i, s.plot_bindings[i-1][0],
-                       native_fit.CURVE if s.calibration and i == 2 else XY) for i,p in enumerate(plots,1)]
+    stride = 2 if s.half_width else 1
+    bound = [read_plot(op, layer, p, 1+i*stride, s.plot_bindings[i][0],
+                       native_fit.CURVE if s.calibration and i == 1 else XY)
+             for i, p in enumerate(plots[::stride])]
     sheet = op.find_sheet("w", XY)
     require(sheet is not None, "找不到原生数据页")
     count = len(bound)
@@ -387,6 +422,9 @@ def observe(s):
         source_rows=sheet.to_list(sheet.cols-1),
         legend=legend,
     )
+    if s.half_width:
+        result["errors"] = native_errors.read(op, layer, sheet)
+        result["y_limits"] = list(layer.axis("y").limits[:2])
     if s.calibration:
         result["fit"] = native_fit.observe(s)
     if count == 1:
@@ -437,7 +475,7 @@ def read_plot(op, layer, p, i, col, source=XY):
     )
 
 
-def compare(o, plan, edit=None):
+def compare(o, plan, edit=None, h_edit=None):
     data = plan["data_analysis"]
     rows = data["rows"]
     ys = y_columns(data)
@@ -448,11 +486,14 @@ def compare(o, plan, edit=None):
         native_fit.compare(o["fit"], line, data, plan["appearance"]["fit_line"], edit)
     else:
         plots = o["plots"] if len(styles) > 1 else [o]
+    if "error" in data:
+        native_errors.compare(o["errors"], data, styles, edit, h_edit)
+        native_errors.check_extent(o["y_limits"], native_errors.verify_rows(data, edit, h_edit))
     titles = [axis_text(data[k]) for k in ("x", "y")]
     if edit is not None:
         titles[0] = "Studio edit check"
     require(
-        o["units"] == [axis["unit"] for axis in [data["x"], *ys]]
+        o["units"] == [axis["unit"] for axis in input_axes(data)]
         and o["titles"] == titles
         and o["title"] == title_for(data),
         "坐标、标题或单位不符",
@@ -511,6 +552,13 @@ def exercise(s, out, plan):
     reopened = observe(s)
     persist(probes / "readback.json", reopened)
     compare(reopened, plan)
+    checks = {}
+    if s.half_width:
+        states = native_errors.prove_pairs(s, reopened["errors"])
+        checks.update(error_parent_states=states, error_pairs=len(reopened["errors"]),
+                      visibility_policy="managed_pair_on_verification_copy")
+        persist(probes / "error-parents.json", states)
+        require(observe(s) == reopened, "Plot changed after restoring error parent visibility")
     s.check("probe")
     op = s.op
     graph = op.find_graph(GRAPH)
@@ -525,6 +573,19 @@ def exercise(s, out, plan):
     sheet.activate()
     require(op.lt_exec(f"col(B)[1]={changed};"), "副本数值编辑失败")
     s.y_override = changed
+    changed_h = None
+    if s.half_width:
+        s.check("edit-half-width-copy")
+        first_h = reopened["errors"][0]["h"][0]
+        changed_h = 0.125 if first_h != 0.125 else 0.25
+        require(op.lt_exec(f"col(C)[1]={changed_h};"), "副本半宽编辑失败")
+        s.h_override = changed_h
+        checks["modified_first_h"] = [first_h, changed_h]
+        s.check("adjust-edited-extent")
+        graph.activate()
+        graph[0].rescale()
+        native_errors.ensure_extent(graph[0], native_errors.verify_rows(plan["data_analysis"], changed, changed_h))
+        graph = style_graph(s, plan, graph)
     if s.calibration:
         native_fit.recalculate_copy(s)
         # FitLinear owns the auto-generated legend. Re-apply the chosen style after running it.
@@ -535,7 +596,10 @@ def exercise(s, out, plan):
     s.reopen(edited)
     check = observe(s)
     persist(probes / "edited.json", check)
-    compare(check, plan, changed)
+    compare(check, plan, changed, changed_h)
+    if s.half_width:
+        checks["edited_pair_states"] = native_errors.prove_pairs(s, check["errors"])
+        require(observe(s) == check, "The edited error copy changed during visibility verification")
     if s.calibration:
         uid = reopened["fit"]["uid"]
         require(uid == before["fit"]["uid"] == check["fit"]["uid"], "Analysis identifier changed")
@@ -568,6 +632,7 @@ def exercise(s, out, plan):
         untouched_series=list(range(2, len(bindings(plan)) + 1)),
         type="Origin FitLinear" if s.calibration else "Origin "+plan["chart_semantics"]["kind"],
         inputs_preserved=True,
+        **checks,
     )
 
 

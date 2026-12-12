@@ -6,10 +6,11 @@
 | Shared X, two or three Y columns with a common quantity and unit | Yes | Yes, with a native legend | No |
 | Ordered lines, line with markers, single-Y phases | Yes | Yes | Independent preview profile |
 | Source rows, order and repeated X | Yes | Yes | Yes |
-| Clean, mono, presentation | Preview | Origin marker color and size | Presets and local style history |
+| Clean, mono, presentation | Preview | Origin marker, line and error styles | Presets and local style history |
 | Editable OPJU, save, reopen, test edit | No | Yes | No |
 | Native PNG / PDF | No | Yes | No |
-| Exactly two ordered series with defined absolute Y half-widths | No | No | Offline PNG only |
+| [Single Y with absolute Y half-widths](half-width.md), one to three phases | Rows and endpoints | Separate native error objects | Separate workflow below |
+| Two independent ordered series, each with its own Y and error columns | No | No | Offline PNG only |
 | [Standard curve](calibration.md) with explicit inclusion | Linear plan and residuals | FitLinear report and linked line | No |
 | Excel, other fits, error estimation, 3D, multi-panel | No | No | No |
 

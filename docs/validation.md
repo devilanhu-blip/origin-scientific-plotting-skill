@@ -1,5 +1,9 @@
 # Validation record
 
+## v0.5.0-alpha.1 · Native error bars on ordered response curves
+
+Simulated checks on one Windows workstation covered zero half-widths, repeated X, negative Y, endpoints crossing zero and plots with one, two and three phases. The edited verification copy changed both Y and the half-width. In a two-phase case, five display states were inspected before and after the edit. Studio controls the two objects in each pair explicitly. Hiding just one object manually may leave the other visible. PNG and PDF pages were inspected. Some caps overlap at repeated X.
+
 ## v0.4.0-alpha.1 · Linear calibration in Origin
 
 On one Windows host, three simulated datasets covered 7, 4 and 7 standards. Checks included unknowns with missing X, a QC observation with X, nonmonotonic and repeated standards, an explicit recalculation on a copy, an in-memory intercept change and restoration. The native operation ID, coefficients, residuals and 501 curve values were read back. A separate browser run selected PDF and retained PNG for review. All four PNGs and rendered PDF pages were inspected. This release supports unweighted, free-intercept fits within the observed standard range only.
@@ -38,6 +42,6 @@ Use the [Studio walkthrough](studio.md) and [tested environment](dependencies.md
 
 ## Limits
 
-The native evidence applies to one workstation, a specific Origin build and simulated inputs. It does not validate your model, unit conversions, measurement uncertainty, publication dimensions, PDF text editability or compatibility with other builds. The two-stage error-bar path remains an offline PNG renderer. Earlier private pilots used different code and are not counted as evidence for this release.
+The native evidence applies to one workstation, a specific Origin build and simulated inputs. It does not validate your model, unit conversions, measurement uncertainty, publication dimensions, PDF text editability or compatibility with other builds. The legacy two-series profile remains an offline PNG renderer. See the [Studio error-bar profile](half-width.md) for native support. Earlier private pilots used different code and are not counted as evidence for this release.
 
 For the previous public release, see the [archived Alpha.1 validation record](https://github.com/devilanhu-blip/origin-scientific-plotting-skill/blob/v0.1.0-alpha.1/docs/validation.md).

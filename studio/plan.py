@@ -5,6 +5,7 @@ import re
 import unicodedata
 
 from .calibration import FIELDS, MIN_STANDARDS, calibrate, validate_calibration
+from .half_width import FIELDS as ERROR_FIELDS, bind_error, validate_error
 from .source import UNIT_ALIASES, UNKNOWN_UNITS, describe, issue, selected_rows
 
 VERSION = "P3"
@@ -26,8 +27,8 @@ UNSUPPORTED = {
     "x_range": "暂不支持拟合区间",
     "range": "暂不支持区间选择",
     "fit_range": "暂不支持拟合区间",
-    "y_error": "暂不支持误差棒",
-    "error_bars": "暂不支持误差棒",
+    "y_error": "请用 error_column、error_source 和 error_definition 指定绝对 Y 半宽",
+    "error_bars": "请用 error_column、error_source 和 error_definition 指定绝对 Y 半宽",
     "branch_by": "请使用明确的原行分段范围",
     "group_by": "暂不支持分组",
     "sort": "本版仅保留原始行序",
@@ -39,6 +40,7 @@ UNSUPPORTED = {
 }
 ALLOWED = {
     *FIELDS,
+    *ERROR_FIELDS,
     "x",
     "y",
     "x_unit",
@@ -99,7 +101,11 @@ def validate_options(request):
 
 
 def select_axis(source, request, role, diagnostics):
-    header = request.get(role)
+    field = "error_column" if role == "error" else role
+    header = request.get(field)
+    if role == "error" and (not isinstance(header, str) or header not in source["headers"]):
+        diagnostics.append(issue("ERROR_COLUMN", field, "请指定本表内半宽列的完整表头。"))
+        return
     if header is None or header == "":
         diagnostics.append(issue("AXIS_REQUIRED", role, f"请按表头确认 {role.upper()} 轴。"))
         return
@@ -368,6 +374,10 @@ def compile_plan(snapshot, request):
     kind = check_connection(request, diagnostics)
     segments = compile_segments(request, source["record_lines"], diagnostics)
     diagnostics.extend(validate_calibration(request, source))
+    error = None
+    if any(key in request for key in ERROR_FIELDS):
+        error = select_axis(source, request, "error", diagnostics)
+        diagnostics.extend(validate_error(request, error, y))
     if diagnostics:
         pending = {
             "DATA_KIND_REQUIRED",
@@ -437,6 +447,11 @@ def compile_plan(snapshot, request):
             for part in segments
         ]
     style = appearance(request.get("preset", "clean"), chart["series"], kind, bool(segments))
+    if error:
+        bind_error(snapshot, request, error, data, chart)
+        style["error_color"] = style["color"]
+        for slot in style.get("series", []):
+            slot["error_color"] = slot["color"]
     if calibration:
         data.update(model="linear", source_rows=source_rows, calibration=calibration)
         chart.update(standard_rows=calibration["standard_rows"],
@@ -458,6 +473,8 @@ def compile_plan(snapshot, request):
         version = VERSION
     if calibration:
         version = "P4"
+    if error:
+        version = "P5"
     execution = dict(
         target_engine="origin",
         capability_version=version,

@@ -296,5 +296,87 @@ class StandardCurveContract(unittest.TestCase):
                 fit.compare(result, {**line, **part}, data, style)
 
 
+class PairedErrorContract(unittest.TestCase):
+    def setUp(self):
+        from studio import web
+        ctx = TemporaryDirectory(prefix="SIMULATED_widths_")
+        self.addCleanup(ctx.cleanup)
+        app = web.App(selection.Studio(runs=Path(ctx.name)))
+        state = app.dispatch("widths", {})
+        self.assertTrue(state["widths_demo"])
+        choice = dict(x="温度 [K]", y="电压 [mV]", data_kind="SIMULATED", error_column="半宽 [mV]",
+                      error_source="模拟仪器逐条记录的电压绝对半宽列", error_definition="与电压同单位的对称绝对半宽",
+                      segments=[dict(start=2, end=6, label="升温"), dict(start=7, end=11, label="降温")])
+        offer = app.dispatch("offer", dict(session=state["session"], choice=choice))
+        self.assertEqual(offer["rows"][0], [2, 290, 1.05, 0.04, 1.01, 1.09])
+        self.folder = app.studio.confirm(offer["token"], offer["plan_id"], "plan")
+        self.plan = json.loads((self.folder/"plan.json").read_text("utf8"))
+        self.data = self.plan["data_analysis"]
+        self.styles = native.series_styles(self.plan)
+
+    def test_source_and_slots(self):
+        native.validate_xy(self.plan, self.folder)
+        self.assertEqual([entry["plot"] for entry in native.display_legend(self.plan)], [1, 3])
+        self.assertEqual(native.legend_text(native.display_legend(self.plan)), "\\l(1) 升温\n\\l(3) 降温")
+        validate = native.native_errors.validate
+        with patch.dict(self.data["error"], unit="℃"), patch.dict(self.data["y"], unit="°C"):
+            validate(self.data, self.plan["chart_semantics"], native.bindings(self.plan))
+        with patch.dict(self.data, error_bindings=[]), self.assertRaises(ValueError):
+            validate(self.data, self.plan["chart_semantics"], native.bindings(self.plan))
+        actions = [(self.data["error_bindings"][1], "parent_plot", 2),
+                   (self.data["error_bindings"][0], "error_plot", 4),
+                   (self.data["rows"][1], "upper", 2.0), (self.data["rows"][1], "h", -0.03),
+                   (self.data["error"], "unit", "V")]
+        for obj, field, invalid in actions:
+            with self.subTest(field=field), patch.dict(obj, {field:invalid}), self.assertRaises(ValueError):
+                validate(self.data, self.plan["chart_semantics"], native.bindings(self.plan))
+
+    def test_error_readback_and_modified_copy(self):
+        errors = native.native_errors
+        observed = []
+        for pair, style in zip(self.data["error_bindings"], self.styles, strict=True):
+            rows = self.data["rows"][pair["first"]-1:pair["last"]]
+            observed.append(dict(**pair, range=[pair["first"], pair["last"]], unit="mV", plot_type=231,
+                                 source="[StudioData]XYData!C", h=[r["h"] for r in rows],
+                                 endpoints=[[r["lower"], r["upper"]] for r in rows], color=style["color"],
+                                 visible=True, skip=0, offset=0, settings=dict(DirectionPlus=1, DirectionMinus=1, EndVal=0)))
+        errors.compare(observed, self.data, self.styles)
+        for key, value in dict(h=[0]*5, endpoints=[], visible=False, color="#FFFFFF", skip=1, offset=1,
+                               settings={}, source="[StudioData]XYData!B", range=[5, 10], error_plot=2).items():
+            with self.subTest(key=key), patch.dict(observed[1], {key:value}), self.assertRaises(ValueError):
+                errors.compare(observed, self.data, self.styles)
+        with self.assertRaises(ValueError):
+            errors.compare(observed, self.data, self.styles, 0.0, 0.125)
+        observed[0]["h"][0] = 0.125
+        observed[0]["endpoints"][0] = [-0.125, 0.125]
+        errors.compare(observed, self.data, self.styles, 0.0, 0.125)
+        with self.assertRaises(ValueError):
+            errors.check_extent([0, 2], errors.verify_rows(self.data, 0.0, 0.125))
+
+    def test_managed_visibility_is_not_automatic_propagation(self):
+        errors = native.native_errors
+        class Page(list):
+            name = "StudioGraph"
+            def activate(self):
+                pass
+        flags = [True]*4
+        page = Page([object()])
+        def toggle(cmd):
+            a, b = cmd.rstrip(";").split()[-2:]
+            flags[int(b)-1] = a == "0"
+            return True
+        op = SimpleNamespace(find_graph=lambda *_:page, lt_exec=toggle, lt_float=lambda *_:1)
+        session = SimpleNamespace(op=op, check=lambda *_:None, note=lambda *a, **k:None)
+        with patch.object(errors, "visibility", side_effect=lambda *_:flags.copy()):
+            states = errors.prove_pairs(session, self.data["error_bindings"])
+            self.assertEqual(states, [[1]*4, [0,0,1,1], [1]*4, [1,1,0,0], [1]*4])
+            def wrong_target(cmd):
+                flags[3] = False
+                return toggle(cmd)
+            op.lt_exec = wrong_target
+            with self.assertRaises(ValueError):
+                errors.prove_pairs(session, self.data["error_bindings"])
+
+
 if __name__ == "__main__":
     unittest.main()

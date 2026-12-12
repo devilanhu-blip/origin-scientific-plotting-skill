@@ -329,7 +329,7 @@ class GuardedSession:
         self.check("bind-provenance")
         return sheet
 
-    def plot_xy(self,sheet,kind,bindings):
+    def plot_xy(self, sheet, kind, bindings, *, half_width=False):
         count=len(bindings)
         _check(kind in {"scatter","line","linesymbol"} and 1<=count<=3,"Unsupported XY graph")
         self.check("add-plot")
@@ -339,19 +339,32 @@ class GuardedSession:
         graph.lname=self.tag+"_plot"
         graph.activate()
         layer=graph[0]
-        for i,(col,start,end) in enumerate(bindings,1):
+        stride = 2 if half_width else 1
+        options = {"colyerr": 2} if half_width else {}
+        self.graph = True
+        for sequence,(col,start,end) in enumerate(bindings):
             self._identity()
+            i = sequence * stride + 1
             _check(1<=col<=3 and 1<=start<=end<=sheet.rows,"Unexpected plot range")
-            _check(layer.add_plot(sheet,colx=0,coly=col,type=kind) is not None,f"Missing plot {i}")
+            plot = layer.add_plot(sheet, colx=0, coly=col, type=kind, **options)
+            self.series_count += stride
+            self.check("register-plots")
+            _check(plot is not None and plot.index()+1 == i, f"Unexpected main plot {i}")
             ref=f"[StudioGraph]1!{i}"
             _check(self.op.lt_exec(f"range stP={ref};set stP -b {start};set stP -e {end};"),"Plot row range failed")
             if kind!="scatter":
                 _check(self.op.lt_exec(f"range stP={ref}; set stP -l 1; StudioGraph!layer1.plot{i}.line.sortx=0;"),
                        "Cannot guarantee acquisition order")
+            if half_width:
+                _check(col == 1 and layer.get_float(f"plot{i+1}.pid") == 231,
+                       "Expected a separate native Y-error plot")
+                _check(self.op.lt_exec(
+                    f"range stBase={ref}; set stBase -skip 0; range stErr=[StudioGraph]1!{i+1};"
+                    f"set stErr -b {start}; set stErr -e {end}; set stErr -erdy 0; set stErr -os 0;"),
+                    "Cannot set the error range or symmetry")
         layer.group(False)
         layer.rescale()
-        self.graph=True
-        self.series_count=count
+        _check(self.series_count == count * stride, "Graph slot count changed")
         self.check("bind-plot")
         return graph
 

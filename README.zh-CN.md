@@ -1,8 +1,8 @@
 # Origin 科研绘图 Skill
 
-[English](README.md) · **v0.4.0-alpha.1** · [下载](https://github.com/devilanhu-blip/origin-scientific-plotting-skill/releases/tag/v0.4.0-alpha.1) · [MIT 许可证](LICENSE) · [验收范围](docs/validation.md)
+[English](README.md) · **v0.5.0-alpha.1** · [下载](https://github.com/devilanhu-blip/origin-scientific-plotting-skill/releases/tag/v0.5.0-alpha.1) · [MIT 许可证](LICENSE) · [验收范围](docs/validation.md)
 
-可以按角色列筛选标准，或明确确认全表均为标准。绘图前核对参与行、排除记录、参数和逐点残差，确认后用 Origin 生成可编辑的 FitLinear 报告和曲线。[标准曲线示例](docs/calibration.md) · [模拟混表](examples/SIMULATED_calibration.csv)。
+单个 Y 现在可按原行绘制对称绝对半宽，支持散点、折线、点线和两到三个阶段。核对每行端点后，生成可编辑的 Origin 工程和所选图件。[误差棒使用说明](docs/half-width.md) · [模拟升降温表](examples/SIMULATED_half_width.csv)。
 
 选一份 UTF-8 CSV，核对坐标和单位，在浏览器比较三种风格。装有受支持版本 Origin 的 Windows 用户，还可以让 Studio 创建原生工作簿和图页，导出图件，并在副本上验证保存后仍能编辑。
 
@@ -11,6 +11,7 @@
 | 预览一列 X 和一至三列 Y | Studio 默认模式，Python 3.12 标准库 | 浏览器草图、数据行与计划 |
 | [分段绘图](docs/ordered.md)或[线性校准](docs/calibration.md) | Studio，可加 `--native` | 段内原序，或仅选定标准的拟合参数与残差 |
 | 得到可编辑 Origin 工程 | Studio 加 `--native`，需要[受测本机环境](docs/dependencies.md) | OPJU，另选 PNG、PDF 或两者 |
+| [单 Y 逐行绝对半宽](docs/half-width.md) | Studio，可加 `--native` | 上下端点、原生误差棒和分段图 |
 | 绘制两个带对称 Y 误差棒的系列 | [原离线 CLI](docs/offline.md)，需 Pillow | 静态 PNG，可保存和回放本机风格 |
 
 ## 先试选图，不用安装 Origin

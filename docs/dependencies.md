@@ -1,6 +1,6 @@
 # Dependencies and tested environments
 
-Studio preview and plan saving use Python 3.12 and the local browser. The original error-bar CLI also uses Pillow. Native scatter export has separate requirements below. Dependency installation and CI provisioning can require a download.
+Studio preview and plan saving use Python 3.12 and the local browser. The original error-bar CLI also uses Pillow. Native Origin export has separate requirements below. Dependency installation and CI provisioning can require a download.
 
 | Component | Public Alpha support | Environment checked |
 | --- | --- | --- |

@@ -22,6 +22,7 @@ HTML = ROOT / "studio/index.html"
 CHANNELS = ROOT / "examples/SIMULATED_sensor_channels.csv"
 CYCLE = ROOT / "examples/SIMULATED_cycle.csv"
 CALIBRATION = ROOT / "examples/SIMULATED_calibration.csv"
+WIDTHS = ROOT / "examples/SIMULATED_half_width.csv"
 
 
 def channels_demo(studio):
@@ -197,6 +198,7 @@ class App:
             "channels": set(),
             "cycle": set(),
             "calibration": set(),
+            "widths": set(),
             "cancel": set(),
             "close": set(),
             "reload": set(),
@@ -223,16 +225,17 @@ class App:
                 require(self.folder is not None and self.folder.is_dir(), "没有可用结果")
                 os.startfile(self.folder)
                 return {"opened": True}
-            if key in ("demo", "channels", "cycle", "calibration", "reload"):
+            if key in ("demo", "channels", "cycle", "calibration", "widths", "reload"):
                 s.cancel()
                 require(key != "reload" or not s.browser_import, "浏览器选入的 CSV 必须重新选择原件")
-                path = {"demo": DEMO, "channels": CHANNELS, "cycle":CYCLE, "calibration": CALIBRATION, "reload": s.path}.get(key)
+                path = {"demo": DEMO, "channels": CHANNELS, "cycle":CYCLE, "calibration": CALIBRATION, "widths": WIDTHS, "reload": s.path}.get(key)
                 if not path:
                     return s.state()
                 state = s.load(path)
                 state["channels_demo"] = channels_demo(s)
                 state["cycle_demo"] = path.resolve()==CYCLE.resolve()
                 state["calibration_demo"] = path.resolve() == CALIBRATION.resolve()
+                state["widths_demo"] = path.resolve() == WIDTHS.resolve()
                 self.job = {"status": "idle"}
                 return state
             if key == "offer":
@@ -318,6 +321,7 @@ class Handler(BaseHTTPRequestHandler):
                 state = dict(app.studio.state(), once=app.once, channels_demo=channels_demo(app.studio))
                 state["cycle_demo"]=bool(app.studio.path and app.studio.path.resolve()==CYCLE.resolve())
                 state["calibration_demo"] = bool(app.studio.path and app.studio.path.resolve() == CALIBRATION.resolve())
+                state["widths_demo"] = bool(app.studio.path and app.studio.path.resolve() == WIDTHS.resolve())
                 if state["browser_import"]:
                     state.update(source=None, session=None, requires_file=True)
             return self.send(200, state)

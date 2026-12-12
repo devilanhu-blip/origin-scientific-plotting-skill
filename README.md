@@ -1,8 +1,8 @@
 # Origin scientific plotting skill
 
-[简体中文](README.zh-CN.md) · **v0.4.0-alpha.1** · [Download](https://github.com/devilanhu-blip/origin-scientific-plotting-skill/releases/tag/v0.4.0-alpha.1) · [MIT](LICENSE) · [Validation](docs/validation.md)
+[简体中文](README.zh-CN.md) · **v0.5.0-alpha.1** · [Download](https://github.com/devilanhu-blip/origin-scientific-plotting-skill/releases/tag/v0.5.0-alpha.1) · [MIT](LICENSE) · [Validation](docs/validation.md)
 
-Select all standards or identify them by an explicit role column. Review the retained rows, exclusions, coefficients and residuals before creating a linked, editable FitLinear report in Origin. [Calibration walkthrough](docs/calibration.md) · [Simulated input](examples/SIMULATED_calibration.csv).
+Draw a single Y series with supplied symmetric half-widths, optionally split into two or three phases. Inspect the original rows and both endpoints before creating the editable Origin project. [Walkthrough](docs/half-width.md) · [Simulated heating and cooling data](examples/SIMULATED_half_width.csv).
 
 Open a local CSV, check the axes and compare three styles in a browser. With the optional Windows connector, Studio creates an editable Origin project, exports PNG and PDF, then reopens a copy to test a cell edit and an axis-title edit. All examples are simulated.
 
@@ -11,6 +11,7 @@ Open a local CSV, check the axes and compare three styles in a browser. With the
 | Explore one X column and one to three Y columns | Studio, Python 3.12 standard library | Local preview, source rows and a saved plan |
 | Compare [ordered phases](docs/ordered.md) or [fit a calibration](docs/calibration.md) | Studio, optionally with `--native` | Phase boundaries or retained standards and residuals |
 | Edit a graph in Origin | Studio with `--native` on the [tested Windows build](docs/dependencies.md) | Editable OPJU and a choice of PNG, PDF or both |
+| [Inspect a response with absolute Y half-widths](docs/half-width.md) | Studio, optionally with `--native` | Original-row endpoints and paired Y errors |
 | Preview two ordered series with symmetric Y errors | [Original offline CLI](docs/offline.md) with Pillow | A static PNG, pointwise half-widths and reusable style revisions |
 
 ## Try it in under a minute

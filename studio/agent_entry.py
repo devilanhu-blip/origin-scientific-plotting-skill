@@ -56,6 +56,12 @@ def revise_plan(plan, choice):
             if axis["unit_source"] == "request":
                 request[key + "_unit"] = axis["unit"]
         chart = plan["chart_semantics"]
+        if "error" in data:
+            error = data["error"]
+            request.update(error_column=error["header"], error_source=error["source"],
+                           error_definition=error["definition"])
+            if error["unit_source"] == "request":
+                request["error_unit"] = error.get("input_unit", error["unit"])
         if "calibration" in data:
             fit = data["calibration"]
             request.update(fit="calibration", fit_reason=fit["reason"])
@@ -102,6 +108,10 @@ def parse_args(argv):
     parser.add_argument("--all-standards", action="store_true", help="明确全表均为标准样")
     parser.add_argument("--role-column", help="混表中样品角色列的完整表头")
     parser.add_argument("--standard-value", help="与角色列精确匹配的标准样值")
+    parser.add_argument("--error-column", help="逐行对称绝对 Y 半宽列的完整表头")
+    parser.add_argument("--error-unit", help="半宽列的单位，须与 Y 一致")
+    parser.add_argument("--error-source", help="原始半宽数值的材料出处")
+    parser.add_argument("--error-definition", help="材料给出的对称绝对半宽定义")
     for key in ("x", "x-unit", "y-unit", "expected-sha256", "preset", "kind", "fit"):
         parser.add_argument("--" + key)
     parser.add_argument("--y", nargs="+", help="按图例顺序选择 1–3 个完整表头")

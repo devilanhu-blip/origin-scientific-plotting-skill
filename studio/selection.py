@@ -15,6 +15,7 @@ from pathlib import Path
 
 from .agent_entry import prepare
 from .calibration import FIELDS
+from .half_width import FIELDS as ERROR_FIELDS
 from .plan import PRESETS
 from .source import CSV_LIMIT
 
@@ -23,7 +24,7 @@ DEMO = ROOT / "examples/SIMULATED_sensor_response.csv"
 RUNS = ROOT / "runs"
 STYLES = {"clean": "清晰", "mono": "单色", "talk": "汇报"}
 KEYS = {"x", "y", "x_unit", "y_unit", "y_quantity", "labels", "data_kind", "formats", "preset",
-        "kind", "connect", "connect_reason", "segments", "fit", *FIELDS}
+        "kind", "connect", "connect_reason", "segments", "fit", *FIELDS, *ERROR_FIELDS}
 
 
 class ChoiceError(ValueError):
@@ -109,9 +110,13 @@ def snapshot(plan, folder):
         w = csv.writer(f)
         multiple = "ys" in data
         keys = [entry["id"] for entry in plan["chart_semantics"]["legend"]] if multiple else ["y"]
+        if "error" in data:
+            keys.append("h")
         w.writerow(["source_row", "x", *keys])
         for r in data["rows"]:
             tokens = r["ys_text"] if multiple else [r["y_text"]]
+            if "error" in data:
+                tokens.append(r["h_text"])
             w.writerow([r["source_row"], r["x_text"], *tokens])
     persist(folder / "plan.json", plan)
 
@@ -195,7 +200,13 @@ class Studio:
             response["legend"] = chart["legend"]
         if "calibration" in data:
             response["calibration"] = deepcopy(data["calibration"])
-        if "ys" in data:
+        if "error" in data:
+            response.update(
+                error=deepcopy(data["error"]),
+                error_bindings=deepcopy(data["error_bindings"]),
+                rows=[[r["source_row"], r["x"], r["y"], r["h"], r["lower"], r["upper"]] for r in data["rows"]],
+            )
+        elif "ys" in data:
             response.update(
                 ys=data["ys"],
                 rows=[[r["source_row"], r["x"], *r["ys"]] for r in data["rows"]],
