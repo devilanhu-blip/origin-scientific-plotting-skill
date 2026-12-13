@@ -8,6 +8,7 @@ import sys
 from .plan import compile_plan, digest, validate_kind, validate_options
 from .source import SourceError, inspect_csv, issue
 from .xlsx_loader import inspect_xlsx
+from .continuous import original_request
 
 
 def _receipt(status, diagnostics, source=None, plan=None):
@@ -50,10 +51,10 @@ def prepare(path, request=None, *, runs=None):
                 issues.append(issue("SOURCE_CHANGED", "expected_sha256", "工作簿内容已改变，请重新读取。"))
             if "expected_range_sha256" in request:
                 issues.append(issue("RANGE_CHANGED", "expected_range_sha256", "请先重新选择原工作表和区域。"))
-            if issues:
+            if issues and not all(i["code"]=="JOB_REQUIRED" for i in issues):
                 return _receipt("REJECTED", issues, source)
             return _receipt("NEEDS_CONFIRMATION", [
-                issue("RANGE_REQUIRED", "sheet/cell_range", "请选择可见工作表和包含表头的矩形区域。")
+                issue("RANGE_REQUIRED", "sheet/cell_range", "请选择可见工作表和包含表头的矩形区域。"),*issues
             ], source)
         status, plan, diagnostics = compile_plan(snapshot, request, runs=runs)
         return _receipt(status, _cell_locations(diagnostics, source), source, plan)
@@ -87,7 +88,11 @@ def revise_plan(plan, choice, *, runs=None):
                 request[key] = plan["appearance"][key]
         chart = plan["chart_semantics"]
         original_x=data["x"]
-        if "arrhenius" in data:
+        if "job" in data:
+            request.pop("x")
+            request["job"]=original_request(data["job"])
+            first_y=data["y"]
+        elif "arrhenius" in data:
             fit=data["arrhenius"]
             original_x,first_y=data["temperature"],data["rate"]
             request.update(x=original_x["header"],y=first_y["header"],fit="arrhenius",
@@ -227,6 +232,7 @@ def parse_args(argv):
     parser.add_argument("--formats", nargs="+", help="png pdf")
     parser.add_argument("--page", help="可选 85mm 单栏（需 PDF）或 16:9 宽屏，省略时使用原生默认页")
     parser.add_argument("--request", help="完整 JSON 请求，单独使用")
+    parser.add_argument("--job",help="连续变化法的读数与配方双表映射 JSON 对象")
     args = sys.argv[1:] if argv is None else argv
     seen = set()
     for argument in args:
@@ -250,7 +256,7 @@ def parse_args(argv):
     for role in ("x","y"):
         if role in options and len(options[role])==1:
             options[role]=options[role][0]
-    for field in ("segments", "style_overrides", "style_ref", "error_columns"):
+    for field in ("segments", "style_overrides", "style_ref", "error_columns","job"):
         if field in options:
             options[field] = json.loads(options[field], object_pairs_hook=_unique_fields)
     if "request" in options:

@@ -71,6 +71,8 @@ SIMULATED_TABLES = {
     "6c2846f8525342d7b5bebef22e4a8236de057d93da57dda489c6869c446411ea",
     "a93ac5c26584b9a184ef60da6f7fdb39e9842e74b0823c8b8f7837a7016cd255",
     "99fd8d4661eedf3abc10eacca751b0b08425b310d0e254d210607d37a6a4a488",
+    "4224ef063d8681b26e35735122937263d37bff5af12401bdc29c728cb44fbc57",
+    "69b559b261cde73adbcf51b20b9f8293a111189decb7c3ae8910c064fc258548",
 }
 SIMULATION_MARKER = re.compile(
     r"(?<![a-z0-9])simulated(?![a-z0-9])|(?<!非)(?<!不是)模拟(?:实验|测试|测量)?数据",

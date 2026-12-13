@@ -26,7 +26,7 @@ STYLES = {"clean": "清晰", "mono": "单色", "talk": "汇报"}
 KEYS = {"x", "y", "x_unit", "y_unit", "y_quantity", "labels", "data_kind", "formats", "preset",
         "kind", "connect", "connect_reason", "segments", "fit", *FIELDS, *ERROR_FIELDS,
         "style_ref", "style_overrides", "page", "error_columns","group_by","group_values","x_quantity",
-        "same_reaction","reaction_order","transform","all_temperatures","temperature_range_k"}
+        "same_reaction","reaction_order","transform","all_temperatures","temperature_range_k","job"}
 
 
 class ChoiceError(ValueError):
@@ -68,7 +68,7 @@ def persist(path, obj):
 def request_for(source, choice):
     require(type(choice) is dict and not set(choice) - KEYS, "请求含未登记的选项，请重新选择")
     for k, v in choice.items():
-        if k in ("style_ref", "style_overrides"):
+        if k in ("style_ref", "style_overrides","job"):
             require(type(v) is dict, f"{k} 需要明确的字段对象")
         elif k in ("connect", "all_standards", "acknowledge_similar_roles", "standards_only",
                    "same_reaction","all_temperatures"):
@@ -139,11 +139,33 @@ def snapshot(plan, folder):
     return {snapshot_name(data): data["sha256"], "rows.csv": f.sha.hexdigest(), "plan.json": plan_hash}
 
 
+class _RowDigest:
+    def __init__(self):
+        self.sha = hashlib.sha256()
+
+    def write(self,text):
+        self.sha.update(text.encode("utf8"))
+        return len(text)
+
+
+def rows_digest(plan):
+    """Reproduce the exact CSV encoding and quoting without writing another file."""
+    out = _RowDigest()
+    write_rows(plan,out)
+    return out.sha.hexdigest()
+
+
 def write_rows(plan, stream):
     """Use the identical original text and row mapping for saving and replay."""
     data = plan["data_analysis"]
     stream.write("\ufeff")
     writer = csv.writer(stream)
+    if "job" in data:
+        fields=["trace_id","recipe_row","group","sample","metal_mol","ligand_mol","total_mol","baseline","corrected"]
+        writer.writerow(["source_row","x","y",*fields])
+        for row in data["rows"]:
+            writer.writerow([row["source_row"],row["x_text"],row["y_text"],*(row[k] for k in fields)])
+        return
     multiple = "ys" in data
     keys = [entry["id"] for entry in plan["chart_semantics"]["legend"]] if multiple else ["y"]
     if "error" in data:
@@ -244,6 +266,8 @@ class Studio:
         plan = compile_checked(self.path, request, runs=self.runs)
         data = plan["data_analysis"]
         response = self._display(plan)
+        if "job" in data:
+            request["job"]["expected_recipe_sha256"]=data["job"]["recipe_range_sha256"]
         if not response["native_issue"] and not self.enabled():
             response["native_issue"] = "本次仅支持离线计划，未启动 Origin"
         nonce = secrets.token_urlsafe(24)
@@ -286,6 +310,10 @@ class Studio:
         if "arrhenius" in data:
             response.update(arrhenius=data["arrhenius"],temperature=data["temperature"],rate=data["rate"],
                             source_rows=data["source_rows"])
+        if "job" in data:
+            response.update(job=data["job"],job_rows=data["rows"])
+            if data["job"]["baseline"]=="endpoints":
+                response["corrected_rows"]=[[r["source_row"],r["x"],r["corrected"]] for r in data["rows"]]
         if "standards" in data:
             response["standards"] = deepcopy(data["standards"])
         if "errors" in data:
@@ -436,6 +464,18 @@ def revalidate(folder):
         and receipt["rows_sha256"] == file_hash(folder / "rows.csv"),
         "确认与文件不匹配",
     )
-    now = compile_checked(Path(data["source_ref"]), receipt["request"], runs=RUNS)
+    request = receipt.get("request")
+    require(isinstance(request,dict) and request.get("expected_sha256")==data["sha256"]
+            and (data.get("format")!="xlsx" or
+                 (request.get("expected_range_sha256")==data["range_sha256"]
+                  and "sheet" in request and "cell_range" in request)),
+            "原件或主表选区的确认摘要缺失或不一致")
+    if "job" in data:
+        require(isinstance(request.get("job"),dict)
+                and request["job"].get("expected_recipe_sha256")==data["job"]["recipe_range_sha256"],
+                "配方选区的确认摘要已失效")
+    now = compile_checked(Path(data["source_ref"]), request, runs=RUNS)
+    require(rows_digest(now)==receipt["rows_sha256"]==file_hash(folder/"rows.csv"),
+            "历史行表与原件重新计算的逐行内容不一致")
     require(plan == now and not native_issue(now), "重新核对未通过")
     return now

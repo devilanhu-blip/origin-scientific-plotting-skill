@@ -212,6 +212,9 @@ def validate_traces(plan, out):
 def validate_xy(plan, out):
     """Independently map every planned series to the same physical source row."""
     page_layout.check_request(plan["delivery"])
+    if "job" in plan["data_analysis"]:
+        from .native_job import validate
+        return validate(plan,out)
     if "arrhenius" in plan["data_analysis"]:
         return native_kinetics.validate(plan, out, checked_source)
     if "traces" in plan["chart_semantics"]:
@@ -331,6 +334,8 @@ def validate_xy(plan, out):
 
 
 def axis_text(c):
+    if c.get("job_axis"):
+        return c["quantity"]
     if c["quantity"] == "ln[k/(1 s⁻¹)]" and c["unit"] == "1":
         return c["quantity"]
     if c["quantity"] == "1/T" and c["unit"] == "K⁻¹":
@@ -342,6 +347,9 @@ def axis_text(c):
 
 
 def title_for(d, wide=False):
+    if "job_plot" in d:
+        from .native_job import title
+        return title(d)
     label = d["y"]["quantity"] + "与" + d["x"]["quantity"] + "的关系"
     if "arrhenius" in d:
         label = "Arrhenius 线性拟合"
@@ -357,6 +365,9 @@ def title_for(d, wide=False):
 
 
 def checked_session(folder, plan):
+    if "job" in plan["data_analysis"]:
+        from .native_job import checked_session as sample_session
+        return sample_session(folder,plan)
     from .guard import GuardedSession
 
     class PlotSession(GuardedSession):
@@ -707,8 +718,9 @@ def observe(s):
     return result
 
 
-def read_plot(op, layer, p, i, col, source=XY):
-    ref = f"[{GRAPH}]1!{i}"
+def read_plot(op, layer, p, i, col, source=XY, *, graph_name=GRAPH):
+    require(graph_name in (GRAPH,"Corrected"), "Unknown native page")
+    ref = f"[{graph_name}]1!{i}"
     require(op.lt_exec('stB=0; stE=0; string stXS$=""; string stYS$="";'), "重置读回变量失败")
     require(
         op.lt_exec(
@@ -730,7 +742,7 @@ def read_plot(op, layer, p, i, col, source=XY):
     pid=layer.get_float(f"plot{i}.pid")
     connection={}
     if pid!=201:
-        require(op.lt_exec(f"stConn=-1;stSort=-1;range stP={ref};get stP -l stConn; stSort=StudioGraph!layer1.plot{i}.line.sortx;"),
+        require(op.lt_exec(f"stConn=-1;stSort=-1;range stP={ref};get stP -l stConn; stSort={graph_name}!layer1.plot{i}.line.sortx;"),
                 "Cannot query connection and sort order")
         connection=dict(connect=op.lt_float("stConn"),sort_x=op.lt_float("stSort"),
                         line=p.layer.GetNumProp(f"plot{i}.line.type"),
@@ -869,6 +881,9 @@ def check_temperature_edit(s, plan, probes, pristine, reopened):
 
 
 def exercise(s, out, plan):
+    if "job" in plan["data_analysis"]:
+        from .native_job import exercise as sample_exercise
+        return sample_exercise(s,out,plan)
     g = build(s, plan)
     before = observe(s)
     persist(out / "before.json", before)

@@ -239,6 +239,8 @@ dialog{width:min(580px,96vw);max-height:90vh;border:1px solid var(--line);paddin
      <button data-gallery="dual" aria-pressed="false">双样品误差棒</button>
      <button data-gallery="calibration" aria-pressed="false">标准曲线</button>
      <button data-gallery="energy" aria-pressed="false">Arrhenius</button>
+     <button data-gallery="jobraw" aria-pressed="false">原始 A</button>
+     <button data-gallery="jobdelta" aria-pressed="false">校正 ΔA</button>
      <button data-gallery="scatter" aria-pressed="false">原序散点</button>
      <button data-gallery="mono" aria-pressed="false">黑白打印</button>
      <button data-gallery="talk" aria-pressed="false">汇报点形</button>
@@ -247,7 +249,7 @@ dialog{width:min(580px,96vw);max-height:90vh;border:1px solid var(--line);paddin
     <div class="galleryApply"><span id="galleryHint">两段点线和给定半宽 · 清晰</span><button id="tryGallery">用我的表试这个外观 →</button></div>
    </div>
   </div>
-  <div class="row examplesHead"><h2>用模拟表试一试</h2><span class="small">打开后可以自由换列、换风格</span></div>
+  <div class="row examplesHead"><h2>用模拟表试一试</h2><a class="sheetDownload" download="SIMULATED_continuous.xlsx" href="job-example.xlsx">下载连续变化法双表示例 ↧</a></div>
   <div class="examples">
    <button data-load="demo" aria-label="单系列示例"><b>单系列散点</b><span>电压与电流</span></button>
    <button data-load="channels" aria-label="体验三系列"><b>三系列对比</b><span>共用 X 轴</span></button>
@@ -260,6 +262,7 @@ dialog{width:min(580px,96vw);max-height:90vh;border:1px solid var(--line);paddin
    <button data-load="paired"><b>独立 X / Y</b><span>两组数据不等长</span></button>
    <button data-load="arrhenius"><b>Arrhenius</b><span>从 °C、min⁻¹ 换算</span></button>
    <button data-load="arrhenius-si"><b>等价单位对照</b><span>从 K、s⁻¹ 拟合</span></button>
+   <button data-load="job-demo" class="jobExample"><b>连续变化法</b><span>配方与读数 · 双图</span></button>
   </div>
  </div>
 </div>
@@ -267,6 +270,7 @@ dialog{width:min(580px,96vw);max-height:90vh;border:1px solid var(--line);paddin
  <section class="box bookBox">
   <div class="row"><span class="eyebrow">XLSX　·　工作表选区</span><button class="link" data-load="choose">更换文件</button></div>
   <h1 id="bookName"></h1>
+  <label id="bookJobHint" class="checks"><input id="bookJob" type="checkbox">连续变化法 · 先选读数区域，再关联配方表</label>
   <p class="small">选一张工作表和一个矩形区域。首行为列名，包含单位。表中的说明、标题和脚注应留在选区外。</p>
   <div class="bookForm">
    <label>工作表<select id="bookSheet"></select></label>
@@ -297,8 +301,32 @@ dialog{width:min(580px,96vw);max-height:90vh;border:1px solid var(--line);paddin
  <option value="shared">共用 X · 一列或多列 Y</option>
  <option value="grouped">按样品列分组 · 交错记录</option>
  <option value="paired">独立 X / Y · 各样品可不等长</option>
+ <option id="jobOption" value="job">连续变化法 · 读数 + 配方</option>
 </select></label>
-<div id="shapeHint" class="small"></div>
+<div id="jobInputs" hidden>
+ <div class="jobIntro">Fe³⁺–钛铁试剂 · 连续变化法<span>按“组别 + 样号”逐字配对。样号保留前导零，读数与配方可分别排序。</span></div>
+ <div class="jobSet">
+  <div class="row"><strong>1　读数表</strong><button class="link" id="mapReading">匹配同名列</button></div>
+  <div id="readingArea" class="small"></div>
+  <div id="readingColumns" class="mapGrid"></div>
+ </div>
+ <div class="jobSet">
+  <div class="row"><strong>2　配方表</strong><button class="link" id="mapRecipe">匹配同名列</button></div>
+  <label>配方工作表<select id="recipeSheet"></select></label>
+  <div class="jobLine"><label>配方区域（含表头）<input id="recipeArea" maxlength="32" placeholder="如 C4:I26"></label><button id="readRecipe">读取配方</button></div>
+  <p id="recipeHint" class="small" aria-live="polite"></p>
+  <div id="recipeColumns" class="mapGrid"></div>
+  <details id="recipeSample" hidden><summary id="recipeTitle">配方原文</summary><div class="sheet"><table id="recipeTable"></table></div><p id="recipeNote" class="small"></p></details>
+  <button class="link" id="jobOpenAll" hidden>查看完整配对表 →</button>
+ </div>
+ <div class="jobSet">
+  <strong>3　两组样品</strong>
+  <div id="sampleHint" class="small" aria-live="polite"></div>
+  <div id="jobGroups" class="mapGrid"></div>
+ </div>
+ <button id="nextJob" class="jobNext">选择分数方向与校正方法 →</button>
+</div>
+<div id="ordinaryAxes"><div id="shapeHint" class="small"></div>
 <div id="groupControls" hidden>
  <label>样品列<select id="groupHeader"></select></label>
  <p id="groupHint" class="small" aria-live="polite"></p>
@@ -314,8 +342,22 @@ dialog{width:min(580px,96vw);max-height:90vh;border:1px solid var(--line);paddin
 <label id="yUnitLabel">Y 轴单位<input id="y_unit" placeholder="如 mV" maxlength="32"></label>
 </div>
 <div class="order" id="unitHelp">请核对识别的单位，无量纲填写 1。</div>
-<div class="unitProof" id="unitProof" hidden></div></section>
-<section hidden data-step="analysis"><h2><span>03</span>图型与顺序</h2><div id="plotMode" class="toggle"><button data-kind="scatter">散点</button><button data-kind="line">折线</button><button data-kind="linesymbol">点线</button></div>
+<div class="unitProof" id="unitProof" hidden></div></div></section>
+<section id="jobAnalysis" data-step="analysis" hidden>
+ <h2><span>03</span>横坐标与校正</h2>
+ <p id="jobLocation" class="small"></p>
+ <label>横坐标方向<select id="fraction"><option value="">请明确选择</option><option value="ligand">配体物质的量分数</option><option value="metal">金属物质的量分数</option></select></label>
+ <div id="fractionRule" class="jobMath"></div>
+ <label>测量图页<select id="jobBaseline"><option value="none">仅原始吸光度 A</option><option value="endpoints">原始 A 与校正 ΔA 两张图</option></select></label>
+ <div id="jobConfirm" hidden>
+  <div class="jobMath">A₀ = (1 − x) A(0) + x A(1)<br>ΔA = A − A₀</div>
+  <label class="checks"><input type="checkbox" id="jobApproval">确认两组波长和参比一致，各组可用自身实测端点作线性基线。</label>
+  <label>端点校正依据<textarea id="jobReason" rows="3" maxlength="300" placeholder="请根据实验方法说明为什么适用"></textarea></label>
+ </div>
+ <p class="small">只按记录绘制散点。最高观测点不能确定唯一配位比，此图不用于自动求稳定常数。</p>
+ <button id="backMap" class="link">← 返回核对两张表</button>
+</section>
+<section id="ordinaryPlot" hidden data-step="analysis"><h2><span>03</span>图型与顺序</h2><div id="plotMode" class="toggle"><button data-kind="scatter">散点</button><button data-kind="line">折线</button><button data-kind="linesymbol">点线</button></div>
 <div id="segControls"><label>单列分段<select id="segmentMode"></select></label><div class="subform" id="ranges" hidden></div></div>
 <div id="connection" class="subform" hidden><label>连接依据<input id="reason" placeholder="例如，按仪器采集顺序连线" maxlength="160"></label>
 <label class="checks"><input type="checkbox" id="connect"><span id="connectText">按原序连接，分段时不跨段</span></label></div>
@@ -375,6 +417,10 @@ dialog{width:min(580px,96vw);max-height:90vh;border:1px solid var(--line);paddin
   <div id="guideReasons"></div><div class="sheet compactSheet"><table id="sampleRows"></table></div>
  </details>
 </div>
+<div id="jobBar" hidden>
+ <span>同一工程 · 两张图</span>
+ <div class="toggle" id="jobSwitch"><button data-metric="both">并排看两图</button><button data-metric="raw">原始 A</button><button data-metric="corrected">校正 ΔA</button></div>
+</div>
 <div id="choicesView">
 <div id="reference" hidden>
  <div class="row panelhead"><h2 id="refTitle"></h2><span class="badge">A · 固定草图</span></div>
@@ -393,6 +439,11 @@ dialog{width:min(580px,96vw);max-height:90vh;border:1px solid var(--line);paddin
 <div class="stage"><svg id="chart" role="img" aria-label="所选数据的浏览器预览"></svg><div id="empty" class="message" hidden></div></div>
 <div id="legend" class="legend" aria-label="系列图例"></div>
 <div class="row compareFoot" id="bFoot" hidden><span id="bDetail"></span><button id="adoptB" class="primary">采用 B 版</button></div>
+</div>
+<div id="correctedPanel" hidden>
+ <div class="row panelhead"><h2 id="correctedTitle">校正吸光度 ΔA</h2><span class="badge">浏览器离线草图</span></div>
+ <div class="stage"><svg id="correctedChart" role="img" aria-label="校正后的吸光度草图"></svg></div>
+ <div class="legend" id="correctedLegend" aria-label="校正图系列图例"></div>
 </div></div>
 <div class="meta dim"><span id="facts">根据表格核对坐标</span><span id="kindHint">原生默认页</span></div>
 <div id="difference" hidden></div>
@@ -440,6 +491,18 @@ dialog{width:min(580px,96vw);max-height:90vh;border:1px solid var(--line);paddin
  <details id="speed" hidden><summary>本机绘图响应</summary><p class="dim" id="elapsedLook"></p></details>
  <p id="styleNotice" hidden></p>
 </div>
+<div id="jobReview" hidden>
+ <div class="row"><b id="jobCaption"></b><button class="link" id="jobSettings">核对方法</button></div>
+ <p class="small" id="jobConditions"></p>
+ <p id="jobWarnings" hidden></p>
+ <div id="groupSummary"></div>
+ <details id="jobDetails"><summary>逐个核对样号、两表原行、组成和吸光度</summary>
+  <p id="jobSpot" hidden role="status"></p>
+  <div class="row" id="jobPager"><button id="jobPrev">上一页</button><span id="jobPage"></span><button id="jobNext">下一页</button></div>
+  <div class="sheet" id="jobSheet" tabindex="0" role="region" aria-label="读数与配方完整对照表"><table id="jobJoined"></table></div>
+  <p id="jobUnitNote" class="small"></p>
+ </details>
+</div>
 <div id="traceCheck" hidden><b id="traceCaption"></b>
  <details id="traceDetails"><summary>核对每个样品的列、原行与空白</summary>
  <div id="traceMappings"></div>
@@ -463,7 +526,8 @@ dialog{width:min(580px,96vw);max-height:90vh;border:1px solid var(--line);paddin
 <div class="buttons"><button id="save" disabled>保存计划</button><button id="draw" class="primary" disabled>用 Origin 绘制并保存 OPJU</button></div></div>
 </article>
 <div class="out box" id="result" hidden aria-live="polite"><div class="row"><h2 id="status"></h2><button id="folder" class="link">打开结果目录</button></div><p id="msg"></p><div class="chips" id="downloads"></div>
-<div id="publishedView" hidden><div id="publishedImage" hidden><h3>本次 Origin 导出 · PNG 核验图</h3><img id="actual" alt="本次实际生成并核对摘要的 Origin 图件"></div>
+<div id="publishedView" hidden><div id="publishedImage" hidden><h3 id="rawImageTitle">本次 Origin 导出 · PNG 核验图</h3><img id="actual" alt="本次实际生成并核对摘要的 Origin 图件">
+<div id="otherImage" hidden><h3>校正吸光度 · 同一工程的第二页</h3><img id="actualCorrected" alt="本次 Origin 校正图"></div></div>
 <div class="receiptBody"><p id="selectedFiles"></p><p id="reviseHelp" class="dim"></p>
 <button id="revise" hidden>按同一表另存一版</button></div></div>
 <p class="mono" id="path"></p><details id="fileChecks" hidden><summary>核对计划编号与文件 SHA-256</summary><dl id="checkList"></dl></details></div></div>
@@ -558,6 +622,7 @@ function scalar(lo,hi){
  return {at,labels:labels.map(([t,v])=>[t,fmt(v)])}
 }
 function axisCaption(axis){
+ if(axis.job_axis)return axis.quantity;
  if(axis.quantity==='ln[k/(1 s⁻¹)]'&&axis.unit==='1')return axis.quantity;
  if(axis.quantity==='1/T'&&axis.unit==='K⁻¹')return '(1/T) / K⁻¹';
  const u=axis.unit;
@@ -617,6 +682,7 @@ function renderPlot(plan,el,legend){
   const s=styles[i],r=s.symbol_size*.78,tag=plan.legend?.[i]?.label||y.quantity;
   const seriesRows=dense?[]:sampleRows(plan,i),idx=sampleAxis(plan,i);
   const h=plan.error||plan.errors?.[i];
+  const bySource=plan.job&&seriesRows.length<=500?new Map(plan.job_rows.map(r=>[r.source_row,r])):null;
   if(!dense&&h)drawErrors(el,seriesRows,xx,yy,sx,sy,s);
   const pathStyle={fill:'none',stroke:s.color,'stroke-width':s.line_width||1.5,'stroke-linejoin':'round','stroke-dasharray':({dot:'2 4',dash:'7 5'})[s.line]||'none'};
   if(!dense&&chartKind!=='scatter'){
@@ -634,7 +700,8 @@ function renderPlot(plan,el,legend){
   if(seriesRows.length<=500){
    for(const row of seriesRows){
     const val=row[idx],symbol=marker(el,s,xx(sx.at(row[1])),yy(sy.at(val)),r);
-    svg(symbol,'title',{},tag+' · '+fileType()+' 第 '+row[0]+' 行　X = '+row[1]+'　Y = '+val+(h?' ± '+row[3]+' '+h.unit:''))
+    const sample=bySource?.get(row[0]);
+    svg(symbol,'title',{},tag+(sample?' · 样号「'+groupText(sample.sample)+'」 · 配方行 '+sample.recipe_row:'')+' · '+fileType()+' 第 '+row[0]+' 行　X = '+row[1]+'　Y = '+val+(h?' ± '+row[3]+' '+h.unit:''))
    }
   }else{
    // Limit the size of each individual path while preserving every observation.
@@ -684,6 +751,7 @@ function buildCards(){
  drawCards(null)
 }
 function drawCards(p){
+ if(p?.job)p=jobPlot(p,jobSide);
  // Never thin the curve by index. Dense series get a key, not a surrogate shape.
  const rows=p?.rows||[],fit=p?.calibration||p?.arrhenius,kind=p?.kind||'scatter';
  const legendOnly=rows.length>1000;
@@ -691,7 +759,7 @@ function drawCards(p){
  const hint=!p?'仅示意点形和颜色，选列后再比较。':legendOnly?
   '仅示点线风格 · 共 '+observations+' 个观测点，请在主图检查曲线与峰谷。':
   '内置基准 · 全部 '+observations+' 个观测点。实际微调和预设以主图为准。';
- set('miniHint',hint);
+ set('miniHint',p?.job&&p.corrected_rows?'两图共用同组外观，小卡展示'+(jobSide==='corrected'?'校正 ΔA。':'原始 A。')+hint:hint);
  let x0=Infinity,x1=-Infinity,y0=Infinity,y1=-Infinity;
  for(const [,x,...v] of legendOnly?[]:rows){
   x0=Math.min(x0,x);x1=Math.max(x1,x);
@@ -960,6 +1028,7 @@ function setCount(count,preset){
  }
  if(preset)$('yQuantity').value=preset.quantity;
  if(count===1)$('yQuantity').value='';
+ if(jobMode())$('swap').hidden=true;
  set('unitHelp',count>1?'仅合并同量同单位的列。图例按所选顺序排列。':'请核对识别的单位，无量纲填写 1。');
  set('kindHint',kinds[chartKind]+' · 原序');
  resetSegments();updateCommon();buildCards();marking()
@@ -1097,7 +1166,8 @@ let initialChoice='',explicitUnits={};
 function prefillProposal(seed){
  if(seed.draft){applyDraft(seed);return}
  $('dataKind').value=seed.data_kind;
- seedAxes(seed.arrhenius?{...seed,x:seed.temperature,y:seed.rate}:seed);
+ if(seed.job)fillJob(seed.job,seed.legend.map(item=>item.label));
+ else seedAxes(seed.arrhenius?{...seed,x:seed.temperature,y:seed.rate}:seed);
  explicitUnits=seed.explicit_units;
  restoreErrors(seed.errors);
  $('x_unit').value=explicitUnits.x_unit||(seed.temperature||seed.x).unit;
@@ -1145,9 +1215,10 @@ function verifyProposal(p,choice){
   set('proposalNote','预填计划有变化');
   throw Error('页面重新生成的计划与 Agent 方案不一致，已暂停。请核实原表与选项。')
  }
- set('proposalNote',matches?(st.proposal.resumed_from?'已复核上一版 · 本次需重新确认':st.sample_review?'随包模拟示例 · 可查看配对、改图型和换风格':'Agent 预填一致 · 请核实单位和实验依据'):'方案已调整 · 请复核设置')
+ set('proposalNote',matches?(st.proposal.resumed_from?'已复核上一版 · 本次需重新确认':st.sample_review?(p.job?'随包模拟示例 · 可核对配方、切换方向与风格':'随包模拟示例 · 可查看配对、改图型和换风格'):'Agent 预填一致 · 请核实单位和实验依据'):'方案已调整 · 请复核设置')
 }
 function choose(){
+ if(jobMode())return jobChoices();
  const y=ys().map(e=>e.value);
  const c={x:$('x').value,y:seriesCount===1?y[0]:y,data_kind:$('dataKind').value,preset:style,formats:formats==='both'?['png','pdf']:[formats]};
  if(seriesCount>1){
@@ -1183,7 +1254,7 @@ function choose(){
  return c
 }
 function unavailable(msg,bad=false){
- sketch=null;syncTools();
+ sketch=null;syncTools();samplePreview(null);$('jobReview').hidden=true;
  if(st?.proposal)set('proposalNote',st.proposal.draft?'Agent 草稿 · 请补全选择':'Agent 方案 · 当前选项待核对');
  drawCards(null);updateLabState();set('presetBadge',refStyle?refName+' v'+refStyle.version:label[style]);
  $('legend').replaceChildren();
@@ -1195,6 +1266,7 @@ function unavailable(msg,bad=false){
 function update(delay=130){
  if(busy||!st?.source)return;
  clearTimeout(timer);const seq=++sequence;plan=null;problem();syncFit();showUnits();
+ $('jobReview').hidden=true;$('jobOpenAll').hidden=true;
  const context=lookContext();if(context!==styleScope){
   resetLook();styleScope=context;
   if(inherited)applyGallery()
@@ -1210,6 +1282,9 @@ function update(delay=130){
  const c=choose();set('kindTag',c.data_kind==='MEASURED'?'实验测量':c.data_kind==='PROCESSED'?'已处理实验数据':c.data_kind==='SIMULATED'?'模拟数据':'类别待确认');
  beginRefresh(c);
  if(sized&&formats==='png')return unavailable('85 mm 需要输出 PDF。请选择包含 PDF 的格式，或切回默认页宽。');
+ if(c.job){
+  const pending=missingJob(c);if(pending)return unavailable(pending)
+ }else{
  if(grouped()&&(!c.group_by||c.group_values.length<2||c.group_values.some(v=>!v)))return unavailable('请选择样品列，再逐组指定原文与图例。');
  if(!c.data_kind||[...xs(),...ys()].some(sel=>!sel.value))return unavailable('请先核对数据类别，并为每个系列选择坐标列');
  if(paired()&&!c.x_quantity)return unavailable('请输入各组共用的 X 量名，如时间或电位。');
@@ -1224,6 +1299,7 @@ function update(delay=130){
  if(!kinetic()&&hasScreen()&&!$('fitScope').value)return unavailable('请确认标准范围，含未知样的混合表应按角色筛选。');
  if(!kinetic()&&hasScreen()&&!c.all_standards&&(!c.role_column||!c.standard_value))return unavailable('请选择角色列，并填写代表标准的原文。');
  if(c.fit&&!c.fit_reason)return unavailable('请提供选择线性拟合的实验依据。');
+ }
  timer=setTimeout(async()=>{
  try{
    const p=await queuePicture(c,seq);if(seq!==sequence||!p)return;
@@ -1231,18 +1307,19 @@ function update(delay=130){
    if(p.delivery.page!==$('pageWidth').value)throw Error('页宽与当前选择不符，请重试。');
    verifyProposal(p,c);verifyLook(p);plan=p;pens(p);drawCards(p);updateLabState();
    if(refStyle)set('labStatus','正在使用 '+refName+' · v'+refStyle.version+'。');
-   fitDisplay(p);widthDisplay(p);traceDisplay(p);$('chart').removeAttribute('hidden');$('empty').hidden=true;
+   fitDisplay(p);widthDisplay(p);if(!p.job)traceDisplay(p);jobDisplay(p);$('chart').removeAttribute('hidden');$('empty').hidden=true;
    set('chartTitle',chartHeading(p,$('presetBadge').textContent));
    set('size',penEntries(p).length>1?penEntries(p).length+' 组外观 · 可按系列细调':penText(p.style,chartKind));
    set('facts',chartFacts(p));
-   const outputs=['OPJU',...p.delivery.formats.map(v=>v.toUpperCase())].join(' + ');
-   set('summary',(st.native?outputs:'拟导出 '+p.delivery.formats.map(v=>v.toUpperCase()).join(' + ')+' · 本次仅保存计划')+(sized?'　·　85 mm':wide?'　·　16∶9 宽屏':''));
+   const outputs=(p.corrected_rows?'双图 · ':'')+['OPJU',...p.delivery.formats.map(v=>v.toUpperCase())].join(' + ');
+   set('summary',(st.native?outputs:(p.corrected_rows?'双图 · ':'')+'拟导出 '+p.delivery.formats.map(v=>v.toUpperCase()).join(' + ')+' · 本次仅保存计划')+(sized?'　·　85 mm':wide?'　·　16∶9 宽屏':''));
    set('detail',p.native_issue||(!st.native?'本次仅生成离线计划':'原生绘制后重开并检查可编辑性'));
    if(anchor){
     set('summary','比较中 · 采用一版后再确认');
     set('detail','两份草图都没有执行许可。图页、点线和字号以实际导出为准。')
    }
    $('save').disabled=!!anchor;$('draw').disabled=!!anchor||!!p.native_issue||!st.native;
+   if(p.job)set('kindHint',p.corrected_rows?'同组端点校正 · 散点':'仅原始吸光度 · 散点');
    recordPicture(p);preview();
  }catch(e){
   if(seq!==sequence)return;
@@ -1251,7 +1328,14 @@ function update(delay=130){
    showRoleReview(near,c);
    return unavailable('请核对上方相似的角色原文。只有逐字匹配的行才会纳入。',true)
   }
-  unavailable(e.message
+  let message=e.message;
+  if(c.job&&e.diagnostics?.length)message=e.diagnostics.map(d=>d.location+' · '+d.reason).join('　');
+  unavailable(message
+    .replace(/job\.recipe\./g,'配方表 ').replace(/job\.reading\./g,'读数表 ').replace(/job\.reason/g,'校正依据')
+    .replace(/job\.recipe_range/g,'配方选区').replace(/job\.groups/g,'组别').replace(/job\.fraction/g,'分数方向')
+    .replace(/metal_volume/g,'金属体积').replace(/ligand_volume/g,'配体体积').replace(/final_volume/g,'定容体积')
+    .replace(/metal_concentration/g,'金属储液浓度').replace(/ligand_concentration/g,'配体储液浓度')
+    .replace(/total_mol/g,'金属与配体总物质的量').replace(/job\.baseline/g,'校正方法').replace(/job\.confirm_baseline/g,'端点校正确认')
     .replace(/\bx_unit\b/g,'X 轴单位').replace(/\by_unit\b/g,'Y 轴单位')
     .replace(/\bgroup_values\b/g,'各组原文').replace(/\bgroup_by\b/g,'样品列')
     .replace(/\bx_quantity\b/g,'共同 X 量名').replace(/\bx\[(\d+)\]/g,(_,n)=>'X'+(Number(n)+1))
@@ -1284,6 +1368,8 @@ function updateArea(){
 function openBook(){
  plan=null;++sequence;clearTimeout(timer);$('work').hidden=true;$('bookStep').hidden=false;
  const s=st.source;set('bookName',s.name);
+ $('bookJobHint').hidden=s.sheets.filter(v=>!v.hidden&&v.range).length<2;
+ $('bookJob').checked=!$('bookJobHint').hidden&&!!(st.proposal?.choice?.job||st.proposal?.job||s.sheet&&jobMode());
  const picker=$('bookSheet');picker.replaceChildren(new Option('选择工作表',''));
  for(const sh of s.sheets){
   const note=sh.hidden?'（隐藏）':sh.range?'　'+sh.range:'（空表）';
@@ -1350,6 +1436,9 @@ async function load(kind,file,supplied=null){
   initialChoice='';explicitUnits={};$('proposalNote').hidden=true;
   acceptedSource(s,kind,file);
   if(st.proposal){prefillProposal(st.proposal);return}
+  if(kind==='range'&&$('bookJob').checked){
+   fillJob({},[]);return
+  }
   if(st.draft_issue)announce('当前选区与草稿选项不兼容，未套用草稿。'+st.draft_issue,true);
   const sample=st.workbook_demo&&s.cell_range===st.table_ranges?.[s.sheet]?s.sheet:'';
   const widths=st.widths_demo===true||sample==='升降温';
@@ -1489,6 +1578,7 @@ $('draw').onclick=()=>{
   const e=p.error;
   show.push(['半宽',columnName(e)+' '+e.header+' · '+e.unit+' · 逐行 Y ± h'],['来源',e.source],['定义',e.definition])
  }
+ if(p.job)reviewJob(show,p);
  if(p.arrhenius)reviewKinetics(show,p);
  if(p.calibration||p.standards){
   const f=p.calibration||p.standards;
@@ -1499,7 +1589,7 @@ $('draw').onclick=()=>{
   if(p.standards)show.push(['分析','仅显示标准样观测，未拟合']);
   else show.push(['线性依据',f.reason],['分析','无权、自由截距 · 仅标准范围 · 不反算未知样'],['计划复算',fitSummary(f)])
  }
- if(p.legend)for(const [i,item] of p.legend.entries()){
+ if(!p.job&&p.legend)for(const [i,item] of p.legend.entries()){
   const marker=p.style.series[i];
   if(p.traces){
    const t=p.traces[i],src=p.group_by?p.group_by+' = 「'+groupText(t.group_value)+'」':t.x.header+' → '+t.y.header;
@@ -1584,5 +1674,6 @@ $('close').onclick=async()=>{
 /*__PICKER_JS__*/
 /*__SAMPLES_JS__*/
 /*__KINETICS_JS__*/
+/*__CONTINUOUS_JS__*/
 window.addEventListener('resize',()=>preview());load('state');
 </script></body></html>

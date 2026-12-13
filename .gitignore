@@ -43,6 +43,8 @@ wheelhouse/
 !examples/SIMULATED_independent_grids.csv
 !examples/SIMULATED_arrhenius.csv
 !examples/SIMULATED_arrhenius_si.csv
+!examples/SIMULATED_job_readings.csv
+!examples/SIMULATED_job_recipes.csv
 /本机*.cmd
 /本机*.md
 /runs/

@@ -3,7 +3,7 @@
 const paired=()=>$('dataShape').value==='paired';
 const grouped=()=>$('dataShape').value==='grouped';
 const groupFields=()=>[...$('groupRows').querySelectorAll('select')];
-const sampleCount=()=>grouped()?groupFields().length:seriesCount;
+const sampleCount=()=>jobMode()?2:grouped()?groupFields().length:seriesCount;
 const samplesIn=p=>p.traces?.length||p.segments?.length||p.ys?.length||1;
 const observedCount=p=>p.rows.length*(p.ys?.length||1);
 const xs=()=>paired()?Array.from({length:seriesCount},(_,i)=>$('x'+(i||''))):[$('x')];
@@ -18,6 +18,7 @@ function pairedUnit(){
 function showShape(shape){
  ++groupEpoch;
  $('dataShape').value=shape;
+ jobControls(shape==='job');
  $('groupControls').hidden=!grouped();$('groupRows').replaceChildren();$('groupHeader').value='';
  set('groupHint','选择包含全部样品标识的列，按原文列出各组。');
  $('seriesCount').hidden=$('seriesHeading').hidden=grouped();
@@ -62,6 +63,7 @@ $('dataShape').onchange=()=>{
  const shape=$('dataShape').value;
  const x=$('x').value,y=$('y').value;
  showShape(shape);guideVisible(false);resetWidths();resetFit();resetLook();
+ if(jobMode()){chooseKind('scatter');$('reason').value='';$('connect').checked=false}
  explicitUnits={};$('connect').checked=false;$('reason').value='';
  const count=paired()?2:1;
  setCount(count,{headers:[y],labels:[],quantity:'',xs:[x]});

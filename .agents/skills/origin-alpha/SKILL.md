@@ -1,6 +1,6 @@
 ---
 name: origin-alpha
-description: Plot experimental CSV or XLSX data with Origin Studio. 在浏览器核对实验变量、选图型和风格，按需用本机 Origin 绘制可编辑 OPJU、标准曲线、分段图和对称 Y 误差棒，交付 PNG 或 PDF。
+description: Plot experimental CSV or XLSX data with Origin Studio. 核对实验变量、选择风格与格式，按需用本机 Origin 绘制可编辑 OPJU 和 PNG/PDF。支持双表连续变化法、Arrhenius、标准曲线、分段、多样品与对称 Y 误差棒。
 ---
 
 # Origin scientific plotting
@@ -40,6 +40,12 @@ Check the preview, original rows, worksheet ranges and actual graph references b
 For a [16∶9 presentation](../../../docs/presentation.md), explicitly select `page="16:9"`. The presentation preset alone changes only pens. Check `layout_16_9` before a native job and `layout.json` afterward. Inspect the original vector PDF and 2400 × 1350 PNG including at presentation size. Do not request 85 mm at the same time.
 
 Use [individual styles and saved editions](../../../docs/appearance.md) for a series-specific change. Confirm the target series by its label and column or phase. Compare data and chart digests before and after a style change. The lab library uses order and plot characteristics. Recheck new labels and units when reusing a version. The operator can select a [measured 85 mm PDF](../../../docs/pdf-width.md) under 图件格式. Review the unscaled Origin PDF and final PDF, and verify the measured page and text size in `layout.json`. Keep default sizing unless a width was requested.
+
+## Two-table continuous variation
+
+Read the [method and file contract](../../../docs/continuous.md). Treat the first XLSX area as readings and the second as recipes. If supplied separate CSV files, use `tools/pair_tables.py` to create a new local workbook, retain both raw files and verify the conversion. Select two groups. Bind by the exact group and sample text, preserving leading zeros. Compare the full sets of keys and confirm which stock and volume each column describes. Never use sample IDs or unverified volume fractions as composition.
+
+Confirm the fraction direction with the operator. Start from raw absorbance if correction is not requested. For two graphs, require a stated experimental basis, a common positive wavelength and reference and one measured pure endpoint at each end in each group. Only use the group's own baseline. Verify both selected areas, formula columns, all four input endpoints, at least one internal point per group, all pages and every requested file on reopening. Report ties and overlaps. Do not infer a unique stoichiometry, a spectral peak, or a stability constant from these points.
 
 ## First-order kinetics
 

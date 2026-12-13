@@ -43,7 +43,7 @@ def publish(app,q,*,native=False):
         if "layout.json" in names:
             persist(folder/"layout.json",dict(profile=plan["delivery"]["layout"],
                     original=dict(sha256=file_hash(folder/"origin-original.pdf")),
-                    final=dict(sha256=file_hash(folder/"graph.pdf"),width_mm=85)))
+                    final=dict(sha256=file_hash(folder/"graph.pdf"),width_mm=85,min_font_pt=7.0)))
         generated={name:file_hash(folder/name) for name in names}
         for name in selected:
             shutil.copyfile(folder/name,folder/"delivery"/name)

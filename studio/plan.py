@@ -3,7 +3,7 @@ import hashlib
 import json
 import re
 import unicodedata
-from . import arrhenius
+from . import arrhenius, continuous
 
 from .calibration import FIELDS, MIN_STANDARDS, calibrate, filter_standards, validate_calibration
 from .half_width import FIELDS as ERROR_FIELDS, bind_error, validate_error, bind_dual, dual_options
@@ -42,6 +42,7 @@ UNSUPPORTED = {
     "exclude": "不得从已选标准中删点",
 }
 ALLOWED = {
+    "job",
     *arrhenius.FIELDS,
     *FIELDS,
     *ERROR_FIELDS,
@@ -87,6 +88,7 @@ def unsupported(key, location):
 
 
 def validate_options(request):
+    yield from continuous.options(request,check_label)
     yield from arrhenius.options(request)
     yield from dual_options(request)
     yield from trace_options(request)
@@ -437,6 +439,8 @@ def compile_plan(snapshot, request, *, runs=None):
         diagnostics.append(issue("DATA_KIND_REQUIRED", "data_kind", "请确认模拟、实验测量或已处理实验数据。"))
     elif problem := validate_kind(source, request):
         diagnostics.append(problem)
+    if "job" in request:
+        return compile_job(snapshot,request,diagnostics,runs)
     if grouped(request):
         x,y = grouped_axes(source,request,diagnostics,select_axis,check_label)
         ys = [y]
@@ -559,14 +563,7 @@ def compile_plan(snapshot, request, *, runs=None):
             dict(id=part["id"], label=part["label"], column=y["column"], header=y["header"])
             for part in segments
         ]
-    saved = None
-    preset = request.get("preset", "clean")
-    if "style_ref" in request:
-        saved = StyleLibrary(runs).read(request["style_ref"])
-        check_style("preset" not in request or preset == saved["preset"],
-                    "preset", "内置风格与指定的本机预设版本不一致。")
-        preset = saved["preset"]
-    style = appearance(preset, chart["series"], kind, bool(segments))
+    style,saved = base_appearance(chart,request,runs)
     if error:
         bind_error(snapshot, request, error, data, chart)
     if dual:
@@ -600,25 +597,7 @@ def compile_plan(snapshot, request, *, runs=None):
                 row["cell_refs"] = [f"{col}{row['source_row']}" for col in source["column_letters"]]
     apply_style(style, chart, request, saved)
     style["preset_sha256"] = digest(style)
-    formats = [f for f in ("png", "pdf") if f in request.get("formats", ["png", "pdf"])]
-    delivery = dict(
-        page="origin_default",
-        opju_required=True,
-        formats=formats,
-        files=["project.opju", *[f"graph.{f}" for f in formats]],
-        attachments=["rows.csv", "plan.json", "evidence.json"],
-    )
-    if request.get("page") == "85mm":
-        delivery.update(
-            page="85mm",
-            layout=dict(width_mm=85, tolerance_mm=0.1, min_font_pt=7.0, purpose="tested single-column request"),
-        )
-    elif request.get("page") == "16:9":
-        delivery.update(
-            page="16:9",
-            layout=dict(width_px=2400, height_px=1350, pdf_ratio_tolerance=0.005,
-                        min_font_pt=12.0, purpose="presentation"),
-        )
+    delivery = delivery_for(request)
     scope = calibration or standards
     if scope and scope.get("acknowledge_similar_roles") is False:
         # The picker may display the choices, but this partial state has no fit,
@@ -667,9 +646,86 @@ def compile_plan(snapshot, request, *, runs=None):
     if fitted and fitted["r_squared"] is None:
         execution["native_status"] = "OFFLINE_ONLY"
         diagnostics.append(issue("R_SQUARED_UNDEFINED", "fit", fitted["r_squared_reason"]))
+    return seal_plan(version,groups,execution,diagnostics)
+
+
+def seal_plan(version,groups,execution,diagnostics):
     schema = "studio.plan/" + version[1:]
     plan = dict(schema_version=schema, compiler_version=version, **groups, execution=execution)
     identity = digest(plan)
     plan["digests"] = {name: digest(group) for name, group in groups.items()}
     plan["plan_id"] = identity
     return "PLAN_READY" if not diagnostics else "OFFLINE_ONLY", plan, diagnostics
+
+
+def base_appearance(chart,request,runs):
+    saved = None
+    preset = request.get("preset", "clean")
+    if "style_ref" in request:
+        saved = StyleLibrary(runs).read(request["style_ref"])
+        check_style("preset" not in request or preset == saved["preset"],
+                    "preset", "内置风格与指定的本机预设版本不一致。")
+        preset = saved["preset"]
+    style = appearance(preset, chart["series"], chart["kind"], bool(chart.get("segments")))
+    return style,saved
+
+
+def delivery_for(request):
+    formats = [f for f in ("png", "pdf") if f in request.get("formats", ["png", "pdf"])]
+    delivery = dict(
+        page="origin_default",
+        opju_required=True,
+        formats=formats,
+        files=["project.opju", *[f"graph.{f}" for f in formats]],
+        attachments=["rows.csv", "plan.json", "evidence.json"],
+    )
+    if request.get("page") == "85mm":
+        delivery.update(
+            page="85mm",
+            layout=dict(width_mm=85, tolerance_mm=0.1, min_font_pt=7.0, purpose="tested single-column request"),
+        )
+    elif request.get("page") == "16:9":
+        delivery.update(
+            page="16:9",
+            layout=dict(width_px=2400, height_px=1350, pdf_ratio_tolerance=0.005,
+                        min_font_pt=12.0, purpose="presentation"),
+        )
+    return delivery
+
+
+def compile_job(snapshot,request,diagnostics,runs):
+    source=snapshot.source
+    if source.get("format")!="xlsx":
+        diagnostics.append(issue("JOB_WORKBOOK","source","连续变化法须选择同一 XLSX 内两张可见表。"))
+    if diagnostics:
+        pending=all(d["code"] in {"DATA_KIND_REQUIRED","JOB_REQUIRED"} for d in diagnostics)
+        return "NEEDS_CONFIRMATION" if pending else "REJECTED",None,diagnostics
+    result,traces,problems=continuous.build(snapshot,request)
+    if problems:
+        return "REJECTED",None,problems
+    job,rows=result
+    corrected=job["baseline"]=="endpoints"
+    name="配体物质的量分数" if job["fraction"]=="ligand" else "金属物质的量分数"
+    x=dict(quantity=name,unit="1",unit_source="derived",role_source="transform")
+    y=dict(quantity="A",unit="1",unit_source="header",role_source="request")
+    data={k:source[k] for k in ("name","source_ref","sha256","encoding","headers","row_count",
+                                "format","sheet","cell_range","range_sha256","header_row","column_letters")}
+    data.update(x=x,y=y,data_kind=request["data_kind"],model="none",rows=rows,job=job,
+                source_rows=job["reading_source"]["source_rows"],error_bindings=[],
+                transformations=["mole_fraction"]+(["endpoint_baseline"] if corrected else []))
+    chart=dict(layers=1,series=2,kind="scatter",connect=False,x_scale="linear",y_scale="linear",
+               trace_mode="job",order="source_within_trace",row_range=source["row_range"],traces=traces,
+               legend=[dict(id=t["id"],label=t["label"]) for t in traces],
+               fraction=job["fraction"],baseline=job["baseline"],graphs=["graph"]+(["corrected"] if corrected else []))
+    style,saved=base_appearance(chart,request,runs)
+    apply_style(style,chart,request,saved)
+    style["preset_sha256"]=digest(style)
+    delivery=delivery_for(request)
+    delivery["attachments"].extend(["job.json","job.txt"])
+    if corrected:
+        delivery["files"].extend("corrected."+f for f in delivery["formats"])
+    groups=dict(data_analysis=data,chart_semantics=chart,appearance=style,delivery=delivery)
+    execution=dict(target_engine="origin",capability_version="P11",min_rows=6,row_requirement_met=True,
+                   pending=[],native_authorized=False,native_status="REQUIRES_OPT_IN_AND_CONFIRMATION",
+                   native_execution="NOT_EXECUTED")
+    return seal_plan("P11",groups,execution,[])

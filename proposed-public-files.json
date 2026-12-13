@@ -1,5 +1,5 @@
 {
-  "candidate": "v0.10.0-alpha.1",
+  "candidate": "v0.11.0-alpha.1",
   "authorization": "MAINTAINER_REQUESTED_STAGED_RELEASE",
   "scope": "Origin Studio and the offline two-series workflow. Only listed project files and simulated examples. Third-party software, workstations, experiments and private outcomes excluded.",
   "groups": [
@@ -296,6 +296,32 @@
         "tests/native_kinetics_contract.py",
         "tests/test_kinetics_ui.py",
         "tests/test_p10_offline.py"
+      ]
+    },
+    {
+      "purpose": "Local paired table review",
+      "rights_review": "Project-authored controls for two linked worksheets and figures.",
+      "files": [
+        "studio/continuous.js"
+      ]
+    },
+    {
+      "purpose": "v0.11.0-alpha.1 new files",
+      "rights_review": "Project-authored resources, simulated data or tests only.",
+      "files": [
+        "docs/continuous.md",
+        "docs/gallery/SIMULATED-job-corrected.png",
+        "docs/gallery/SIMULATED-job-raw.png",
+        "examples/SIMULATED_job.json",
+        "examples/SIMULATED_job_readings.csv",
+        "examples/SIMULATED_job_recipes.csv",
+        "studio/continuous.py",
+        "studio/native_job.py",
+        "tests/native_job_contract.py",
+        "tests/test_composition_ui.py",
+        "tests/test_p11_history.py",
+        "tests/test_p11_offline.py",
+        "tools/pair_tables.py"
       ]
     }
   ]

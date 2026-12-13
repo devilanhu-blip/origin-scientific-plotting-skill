@@ -21,6 +21,7 @@
 | [Standard curve](calibration.md) with explicit inclusion | Linear plan and residuals | FitLinear report and linked line | No |
 | [First-order Arrhenius](arrhenius.md), one reaction | Explicit scope, raw and converted values, residuals and physical parameters | Editable columns, FitLinear, TXT and JSON reports | No |
 | [XLSX, one visible sheet and a literal rectangular range](workbooks.md) | Preview, header cells and source rows | Rechecks workbook bytes and selected cells | No |
+| [Continuous variation, two visible worksheets](continuous.md) | Join exact group/sample keys, inspect amounts, raw and corrected values | One project, one or two native scatter pages and separate measurement checks | No |
 | [Edit individual slots and save lab editions](appearance.md) | Yes | Reopened styles checked | Separate style system |
 | [85 mm PDF page](pdf-width.md) | Plan only | Optional pinned pypdf and measured vector output | No |
 | [16∶9 presentation page](presentation.md) | Preview and compare | Editable widescreen page, 2400 × 1350 PNG, native PDF and measurements | No |

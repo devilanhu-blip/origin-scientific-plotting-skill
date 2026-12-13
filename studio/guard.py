@@ -199,6 +199,7 @@ class GuardedSession:
         self.sheets = []
         self.graph = False
         self.series_count = 0
+        self.corrected_count = None
         self.files = set()
 
     def revoke(self, stage, exc):
@@ -290,6 +291,8 @@ class GuardedSession:
         expected = [("StudioData", op.po.OPT_WORKSHEET)]
         if self.graph:
             expected.append(("StudioGraph", op.po.OPT_GRAPH))
+        if self.corrected_count is not None:
+            expected.append(("Corrected", op.po.OPT_GRAPH))
         _check(sorted(actual) == sorted(expected), "工程出现未登记的页面或缺少已登记的页面")
         book = op.find_book("w", "StudioData")
         _check(
@@ -305,6 +308,11 @@ class GuardedSession:
                 and len(g[0].plot_list()) == self.series_count,
                 "本次图页的身份或图层发生变化",
             )
+        if self.corrected_count is not None:
+            g = op.find_graph("Corrected")
+            _check(self.graph and g is not None and g.lname == self.tag + "_corrected"
+                   and len(g) == 1 and len(g[0].plot_list()) == self.corrected_count,
+                   "校正图页的身份或对象数量发生变化")
 
     def check(self, stage):
         try:
@@ -336,18 +344,29 @@ class GuardedSession:
         self.check("bind-provenance")
         return sheet
 
-    def plot_xy(self, sheet, kind, bindings, *, half_width=False):
+    def plot_xy(self, sheet, kind, bindings, *, half_width=False, corrected=False):
         count=len(bindings)
         _check(kind in {"scatter","line","linesymbol"} and 1<=count<=3,"Unsupported XY graph")
+        if corrected:
+            _check(self.graph and self.series_count == 2 and not half_width and kind == "scatter"
+                   and self.corrected_count is None and count == 2 and all(v[0]==3 for v in bindings),
+                   "Unexpected secondary plot request")
+        else:
+            _check(not self.graph and self.corrected_count is None, "Duplicate primary plot request")
+        name = "Corrected" if corrected else "StudioGraph"
+        label = self.tag + ("_corrected" if corrected else "_plot")
         self.check("add-plot")
-        graph=self.op.new_graph(template="scatter" if kind=="scatter" else "line",lname=self.tag+"_plot")
+        graph=self.op.new_graph(template="scatter" if kind=="scatter" else "line",lname=label)
         _check(graph is not None,"Missing graph")
-        graph.name="StudioGraph"
-        graph.lname=self.tag+"_plot"
+        graph.name=name
+        graph.lname=label
         graph.activate()
         layer=graph[0]
         stride = 2 if half_width else 1
-        self.graph = True
+        if corrected:
+            self.corrected_count = 0
+        else:
+            self.graph = True
         for sequence,(col,start,end) in enumerate(bindings):
             self._identity()
             i = sequence * stride + 1
@@ -356,10 +375,13 @@ class GuardedSession:
                 _check(col in (1,3) and col+1<sheet.cols-1,"Expected an adjacent reviewed Y-error column")
             options = {"colyerr": col+1} if half_width else {}
             plot = layer.add_plot(sheet, colx=0, coly=col, type=kind, **options)
-            self.series_count += stride
+            if corrected:
+                self.corrected_count += 1
+            else:
+                self.series_count += stride
             self.check("register-plots")
             _check(plot is not None and plot.index()+1 == i, f"Unexpected main plot {i}")
-            ref=f"[StudioGraph]1!{i}"
+            ref=f"[{name}]1!{i}"
             _check(self.op.lt_exec(f"range stP={ref};set stP -b {start};set stP -e {end};"),"Plot row range failed")
             if kind!="scatter":
                 _check(self.op.lt_exec(f"range stP={ref}; set stP -l 1; StudioGraph!layer1.plot{i}.line.sortx=0;"),
@@ -373,7 +395,7 @@ class GuardedSession:
                     "Cannot set the error range or symmetry")
         layer.group(False)
         layer.rescale()
-        _check(self.series_count == count * stride, "Graph slot count changed")
+        _check((self.corrected_count if corrected else self.series_count) == count * stride, "Graph slot count changed")
         self.check("bind-plot")
         return graph
 

@@ -2,6 +2,8 @@
 const copyValue=value=>JSON.parse(JSON.stringify(value));
 const actionNames={x:'X 列',y:'Y 列',labels:'系列名称',y_quantity:'共同量名',x_unit:'X 单位',y_unit:'Y 单位',sheet:'工作表',cell_range:'选区',role_column:'角色列',standard_value:'标准原文',fit_reason:'拟合依据',connect:'确认连线',connect_reason:'连线依据',error_column:'半宽列',error_source:'半宽来源',error_definition:'半宽定义',data_kind:'数据类别',acknowledge_similar_roles:'核对角色'};
 const galleries={
+ jobraw:{preset:'clean',desc:'连续变化 · 原始吸光度 A，配体分数横轴'},
+ jobdelta:{preset:'clean',desc:'连续变化 · ΔA，校正依据须另核'},
  dual:{preset:'clean',desc:'两个样品各有一列半宽 · 原坐标重合处保留两组端点'},
  widths:{preset:'clean',desc:'两段点线和给定半宽 · 清晰'},
  calibration:{preset:'clean',desc:'标准点和线性拟合 · 清晰'},
@@ -61,7 +63,7 @@ function clearWorkspace(){
  displayCache=null;sketch=null;sourceKey='';cachedStats=null;boundSlots='';lastRun='';inherited='';
  savedMap=null;$('labMap').replaceChildren();$('labSwatches').replaceChildren();
  resetCompare();clearHistory();clearRoleReview();guideVisible(false);announce();
- $('publishedView').hidden=true;$('actual').removeAttribute('src');$('work').classList.remove('finished');
+ $('publishedView').hidden=true;$('actual').removeAttribute('src');$('actualCorrected').removeAttribute('src');$('otherImage').hidden=true;$('work').classList.remove('finished');
  set('binding','');set('workspaceTitle','核对与选图');$('compare').disabled=true;
  $('quickFiles').value=formats='both';$('quickPage').value='origin_default';++historyEpoch
 }
@@ -69,7 +71,8 @@ function applyDraft(seed){
  Object.assign(actionNames,{reaction_order:'一级动力学依据',temperature_range_k:'指定温区',same_reaction:'同一反应',transform:'对数与倒数变换',all_temperatures:'温区范围'});
  const c=copyValue(seed.choice);
  if(c.data_kind)$('dataKind').value=c.data_kind;
- selectAxes(c);
+ if(c.job)fillJob(c.job,c.labels||[],true);
+ else selectAxes(c);
  explicitUnits={};for(const key of ['x_unit','y_unit','error_unit'])if(c[key])explicitUnits[key]=c[key];
  restoreErrors(c.error_columns,true);
  if(c.x_unit)$('x_unit').value=c.x_unit;
@@ -133,6 +136,9 @@ function bindSuggestion(c){
  update(0)
 }
 function suggestTable(auto){
+ if(jobMode()){
+  guideVisible(false);showPanel('data');$('jobInputs').scrollIntoView({block:'nearest'});return
+ }
  const src=st.source,s=st.suggestions||st.proposal?.suggestions;
  if(!src||!s)return;
  const buttons=$('suggestButtons');buttons.replaceChildren();
@@ -206,7 +212,7 @@ function suggestTable(auto){
  }
  if(auto)guideVisible(true)
 }
-$('suggest').onclick=()=>{if($('guide').hidden){suggestTable(true);$('guide').scrollIntoView({block:'nearest'})}else guideVisible(false)};
+$('suggest').onclick=()=>{if(jobMode()){suggestTable(false);return}if($('guide').hidden){suggestTable(true);$('guide').scrollIntoView({block:'nearest'})}else guideVisible(false)};
 $('hideGuide').onclick=()=>{guideVisible(false);showPanel('data')};
 $('detailsButton').onclick=()=>viewSourcePage(1);
 function applyGallery(){
@@ -348,8 +354,9 @@ $('pinB').onclick=()=>{
 $('adoptA').onclick=()=>adopt('A');
 $('adoptB').onclick=()=>adopt('B');
 function preview(){
- const current=plan||sketch;
- if(!current)return;
+ const original=plan||sketch;
+ if(!original)return;
+ const current=samplePreview(original);
  if(anchor&&$('refChart').clientWidth>0)renderPlot({...current,style:anchor.style},$('refChart'),$('refLegend'));
  if($('chart').clientWidth>0)renderPlot(current,$('chart'),$('legend'))
 }
@@ -372,7 +379,7 @@ function localFrame(c){
 }
 function beginRefresh(c){
  const key=pictureKey(c);
- const slots=JSON.stringify([c.x,c.y,c.labels,c.segments,c.group_by,c.group_values,c.error_columns?.map(e=>e.header)]);
+ const slots=JSON.stringify([c.x,c.y,c.labels,c.segments,c.group_by,c.group_values,c.error_columns?.map(e=>e.header),c.job?.groups,c.job?.recipe_sheet,c.job?.recipe_range]);
  if(!inherited&&boundSlots&&boundSlots!==slots&&(refStyle||Object.keys(overrides).length)&&
      !st.proposal?.draft&&displayCache){
   resetLook();delete c.style_ref;delete c.style_overrides;
@@ -412,13 +419,19 @@ async function checkedPicture(c){
  const p=await api(action,payload);
  if(p.reuse_rows){
   if(!displayCache||sourceKey!==pictureKey(c)||core(p).join()!==core(displayCache).join())throw Error('数据核对已过期，请重新选择。');
-  for(const k of ['rows','cell_refs','calibration','standards','error_bindings','error_rows','traces','source_rows','arrhenius'])if(k in displayCache)p[k]=displayCache[k]
+  for(const k of ['rows','cell_refs','calibration','standards','error_bindings','error_rows','traces','source_rows','arrhenius','job','job_rows','corrected_rows'])if(k in displayCache)p[k]=displayCache[k]
  }
  if(anchor&&(p.token||anchor.key.join()!==core(p).join()))throw Error('两份图的来源或分析不一致，已停止比较。');
  return p
 }
 function chartFacts(p){
  if(cachedStats&&cachedStats.rows===p.rows)return cachedStats.text;
+ if(p.job){
+  const overlaps=rows=>rows.length-new Set(rows.map(r=>JSON.stringify([r[1],r[2]]))).size;
+  const info='两组 · '+p.rows.length+' 个样品　／　原始图 '+overlaps(p.rows)+' 个重合点'+
+    (p.corrected_rows?'，校正图 '+overlaps(p.corrected_rows)+' 个重合点':'')+'，均保留';
+  cachedStats={rows:p.rows,text:info};return info
+ }
  const unique=new Set(),pos=new Set();
  for(const row of p.rows){
   unique.add(row[1]);
@@ -434,6 +447,7 @@ function recordPicture(p){
  displayCache=readonly;sketch=null;
  let evidence=p.arrhenius?columnName(p.temperature)+' → K　／　'+columnName(p.rate)+' → s⁻¹ · 原行 '+rowList(p.arrhenius.included_rows):
   p.traces?p.traces.map(t=>t.label+' · '+evidenceFor(t)).join('　／　'):columnName(p.x)+' → '+(p.ys||[p.y]).map(columnName).join('、');
+ if(p.job)evidence=p.job.reading_source.sheet+' '+p.job.reading_source.cell_range+' ↔ '+p.job.recipe_sheet+' '+p.job.recipe_range+'　·　'+p.x.quantity;
  if(p.errors)evidence=p.errors.map((e,i)=>p.legend[i].label+'　'+columnName(p.ys[i])+' ± '+columnName(e)).join('　／　');
  if(p.segments?.length)evidence=p.segments.map(s=>s.label+' '+s.start+'–'+s.end).join(' · ')+' · '+(p.connect?(p.rows.length-p.segments.length)+' 对段内连线':'未连线');
  if(p.standards||p.calibration)evidence='标准原行 '+rowList((p.standards||p.calibration).standard_rows);
@@ -505,8 +519,9 @@ function presentResult(r){
  $('publishedImage').hidden=!native;
  $('revise').hidden=once;
  set('selectedFiles',native?'本次交付　'+entries.map(v=>v.name).join(' · '):'仅保存选图记录，未生成图件或工程。');
+ showCorrectedResult(r);
  if(native&&r.files.some(f=>f.path==='arrhenius.txt'))$('selectedFiles').append(element('span','另有 arrhenius.txt 分析报告与 JSON 明细，可在本次目录查看。'));
- if(r.parent)$('selectedFiles').append(element('span','。基于 '+r.parent.run+'，'+
+ if(r.parent)$('selectedFiles').append(element('span','基于 '+r.parent.run+'，'+
   (r.parent.changed.length?'已调整 '+r.parent.changed.map(k=>changeKey[k]||k).join('、'):'条件未变')+'。'));
  set('reviseHelp','任务编号 '+lastRun+'。'+(once?'在新会话用相同方式打开原件，从“本表历史版本”取回设置。':'可重核原件后另存，保留当前版本。')+(native?' 图件仍需目检。':' 原生交付需用本机 Origin 模式重新确认。'));
  if(native){
@@ -527,6 +542,7 @@ function acceptedSource(s,kind,file){
  if(inherited)applyGallery();
 }
 function syncLoaded(){
+ if(jobMode()){guideVisible(false);return}
  if(!st?.source||$('work').hidden)return;
  const prompt=st.proposal?.draft;
  if(prompt)suggestTable(true);

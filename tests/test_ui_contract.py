@@ -386,6 +386,14 @@ class UIContract(unittest.TestCase):
             originals += ("layout.json",)
         for name in originals:
             (folder / name).write_bytes(f"SIMULATED placeholder for {name}".encode())
+        if plan["delivery"]["page"] == "85mm":
+            fake = dict(profile=plan["delivery"]["layout"],
+                        original=dict(sha256=sha(folder/"origin-original.pdf")),
+                        final=dict(sha256=sha(folder/"graph.pdf"),width_mm=85.0,
+                                   min_font_pt=6.99 if self.scenario=="small_type" else 7.0))
+            if self.scenario=="missing_type":
+                del fake["final"]["min_font_pt"]
+            (folder/"layout.json").write_text(json.dumps(fake),encoding="utf8")
         if plan["delivery"]["page"] == "16:9":
             import struct
             pixels = (2400,1350 if self.scenario!="wrong_pixels" else 1250)
@@ -1016,7 +1024,7 @@ class UIContract(unittest.TestCase):
             self.worker.assert_not_called()
             self.app.dispatch("submit", submission(offer, "plan"))
             self.assertEqual(self.finish()["status"], "done")
-        for case in ("wrong_generated:origin-original.pdf","changed_measurements","normal"):
+        for case in ("wrong_generated:origin-original.pdf","changed_measurements","small_type","missing_type","normal"):
             self.worker.reset_mock()
             self.scenario = case
             with patch.object(web, "dependency_issue", return_value=""):

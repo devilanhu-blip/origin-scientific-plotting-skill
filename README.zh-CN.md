@@ -1,14 +1,21 @@
 # Origin 科研绘图 Skill
 
-[English](README.md) · **v0.10.0-alpha.1** · [下载](https://github.com/devilanhu-blip/origin-scientific-plotting-skill/releases/tag/v0.10.0-alpha.1) · [MIT 许可证](LICENSE) · [验收范围](docs/validation.md)
+[English](README.md) · **v0.11.0-alpha.1** · [下载](https://github.com/devilanhu-blip/origin-scientific-plotting-skill/releases/tag/v0.11.0-alpha.1) · [MIT 许可证](LICENSE) · [验收范围](docs/validation.md)
 
-新增[一级反应的 Arrhenius 分析](docs/arrhenius.md)。在页面核对原始温度、速率常数、温区和换算结果。原生工程保留可编辑列公式与 FitLinear，另附中文报告、逐行残差和 JSON 明细。
+新增 [Fe³⁺–钛铁试剂连续变化法](docs/continuous.md)。读数表与配方表按组别和样号对应。可以核对配方、切换金属或配体分数，在同一工程生成原始与校正两张可编辑图，也可明确只画原始图。
 
-选一份 UTF-8 CSV 或一块 XLSX 工作表区域，核对坐标和单位，在浏览器比较三种风格。装有受支持版本 Origin 的 Windows 用户，还可以让 Studio 创建原生工作簿和图页，导出图件，并在副本上验证保存后仍能编辑。
+选入 UTF-8 CSV 或 XLSX，核对坐标和单位，在浏览器比较三种风格。装有受支持版本 Origin 的 Windows 用户，可以让 Studio 创建原生工作簿和图页、导出图件，并在副本上验证保存后仍能编辑。所有公开样例均为模拟数据。
+
+| 原始吸光度 | 同组端点校正后的吸光度 |
+|---|---|
+| ![两组原始吸光度与配体物质的量分数](docs/gallery/SIMULATED-job-raw.png) | ![两组校正值与配体物质的量分数](docs/gallery/SIMULATED-job-corrected.png) |
+
+两图由同一个 Origin 工程导出。打开首页的 **连续变化法** 示例，查看两张原表如何匹配。乙组的两个最高校正读数并列，页面逐个列出样号和对应分数。原始图、校正图及三种内置风格均可在确认前比较。
 
 | 想做什么 | 入口 | 成果 |
 |---|---|---|
 | 预览一列 X 和一至三列 Y | Studio 默认模式，Python 3.12 标准库 | 浏览器草图、数据行与计划 |
+| [配对读数表和配方表](docs/continuous.md) | 连续变化法，或选择 XLSX 的两个选区 | 一份工程、一或两张图、逐行计算与来源记录 |
 | [分析一级反应的温度和速率](docs/arrhenius.md) | 图型分析 → Arrhenius | 逐行换算、活化能、残差与可编辑拟合 |
 | [比较多个样品](docs/samples.md) | 原表结构 → 共用 X、按样品列分组或独立 X / Y | 每组原行、单独配对的误差棒或独立坐标 |
 | [制作 16∶9 演示页](docs/presentation.md) | 可配任意内置风格 | 可编辑宽屏工程、2400 × 1350 PNG 或矢量 PDF |
@@ -19,7 +26,7 @@
 | [单 Y 逐行绝对半宽](docs/half-width.md) | Studio，可加 `--native` | 上下端点、原生误差棒和分段图 |
 | 使用旧版双系列预览 | [原离线 CLI](docs/offline.md)，需 Pillow | 静态 PNG，可保存和回放本机风格 |
 
-## 先看一份双样品示例
+## 双样品误差棒示例
 
 ![同一横轴下两组模拟数据各有自己的绝对半宽，来自 Origin 导出](docs/gallery/SIMULATED-dual-width.png)
 

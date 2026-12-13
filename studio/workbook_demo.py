@@ -1,4 +1,4 @@
-"""Build a portable SIMULATED single-area example in memory, using only the standard library."""
+"""Portable, deterministic XLSX examples and literal tables using the standard library."""
 import csv
 import io
 from pathlib import Path
@@ -28,7 +28,31 @@ STYLES = f"""<styleSheet xmlns="{SML}">
 <cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>"""
 
 
+def _from_examples(tables):
+    for sheet,file,words in tables:
+        with (EXAMPLES/file).open(encoding="utf-8-sig", newline="") as f:
+            yield sheet, list(csv.reader(f, strict=True)), words, "SIMULATED  ·  "+sheet+"  /  模拟数据"
+
+
 def example_workbook():
+    return _workbook(_from_examples(TABLES))
+
+
+def job_workbook():
+    tables = (("读数","SIMULATED_job_readings.csv",{0,1,4,5}),
+              ("配方","SIMULATED_job_recipes.csv",{0,1}))
+    return _workbook(_from_examples(tables))
+
+
+def _letter(index):
+    result = ""
+    while index:
+        index, digit = divmod(index-1,26)
+        result = chr(65+digit)+result
+    return result
+
+
+def _workbook(tables):
     ranges, texts, bodies, names, targets, types = {}, {}, {}, [], [], []
     total = 0
 
@@ -38,12 +62,10 @@ def example_workbook():
         index = texts.setdefault(value, len(texts))
         return f'<c r="{address}" t="s" s="{style}"><v>{index}</v></c>'
 
-    for i, (sheet, file, words) in enumerate(TABLES, 1):
-        with (EXAMPLES/file).open(encoding="utf-8-sig", newline="") as f:
-            rows = list(csv.reader(f, strict=True))
-        end = chr(ord("C")+len(rows[0])-1) + str(3+len(rows))
+    for i, (sheet, rows, words, caption) in enumerate(tables, 1):
+        end = _letter(len(rows[0])+2) + str(3+len(rows))
         selection = ranges[sheet] = "C4:" + end
-        header = string_cell("C1", f"SIMULATED  ·  {sheet}  /  模拟数据")
+        header = string_cell("C1", caption)
         note = string_cell("C2", f"在选图台指定 {selection}，表头在第 4 行。")
         records = [f'<row r="1">{header}</row>', f'<row r="2">{note}</row>']
         for n, row in enumerate(rows, 4):
@@ -51,7 +73,7 @@ def example_workbook():
             for j, value in enumerate(row):
                 if not value:
                     continue
-                address = chr(ord("C")+j)+str(n)
+                address = _letter(3+j)+str(n)
                 if n == 4 or j in words:
                     cell = string_cell(address, value, int(n == 4))
                 else:
@@ -67,7 +89,7 @@ def example_workbook():
             '<sheetViews><sheetView workbookViewId="0"><pane ySplit="4" topLeftCell="A5" '
             'activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>'
             '<cols><col min="1" max="2" width="3" customWidth="1"/>'
-            '<col min="3" max="7" width="21" customWidth="1"/></cols>'
+            f'<col min="3" max="{max(7,len(rows[0])+2)}" width="21" customWidth="1"/></cols>'
             f'<sheetData>{"".join(records)}</sheetData></worksheet>'
         )
     for part in ("sharedStrings", "styles"):
@@ -88,7 +110,8 @@ def example_workbook():
     bodies["xl/styles.xml"] = STYLES
     bodies["xl/sharedStrings.xml"] = (
         f'<sst xmlns="{SML}" count="{total}" uniqueCount="{len(texts)}">'
-        + "".join(f'<si><t>{escape(t)}</t></si>' for t in texts) + "</sst>"
+        + "".join(('<si><t xml:space="preserve">' if t.strip()!=t else '<si><t>')
+                  + escape(t).replace("\r","&#13;")+'</t></si>' for t in texts) + "</sst>"
     )
     output = io.BytesIO()
     with zipfile.ZipFile(output, "w") as book:

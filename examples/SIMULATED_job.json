@@ -1,0 +1,42 @@
+{
+  "data_kind": "SIMULATED",
+  "sheet": "读数",
+  "cell_range": "C4:H26",
+  "labels": [
+    "甲组",
+    "乙组"
+  ],
+  "job": {
+    "recipe_sheet": "配方",
+    "recipe_range": "C4:I26",
+    "reading": {
+      "group": "组别",
+      "sample": "样号",
+      "absorbance": "A [1]",
+      "wavelength": "波长 [nm]",
+      "reference": "参比"
+    },
+    "recipe": {
+      "group": "组别",
+      "sample": "样号",
+      "metal_volume": "Fe体积 [mL]",
+      "ligand_volume": "配体体积 [mL]",
+      "metal_concentration": "Fe浓度 [mmol/L]",
+      "ligand_concentration": "配体浓度 [mM]",
+      "final_volume": "定容体积 [mL]"
+    },
+    "groups": [
+      "甲",
+      "乙"
+    ],
+    "fraction": "ligand",
+    "baseline": "endpoints",
+    "confirm_baseline": true,
+    "reason": "模拟方法确认同一波长和参比，按各组两个实测纯端点构造线性基线。"
+  },
+  "preset": "clean",
+  "formats": [
+    "png",
+    "pdf"
+  ]
+}

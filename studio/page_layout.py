@@ -166,11 +166,12 @@ def verify_dimensions(source, final):
     return factor
 
 
-def finish(folder, source_digest):
+def finish(folder, source_digest, *, corrected=False):
     """Retain the untouched native file, transform its page, then reopen and measure."""
     from pypdf import PdfReader, PdfWriter
 
-    original=folder/ORIGIN_PDF
+    original=folder/("corrected-"+ORIGIN_PDF if corrected else ORIGIN_PDF)
+    measurement="corrected-"+MEASUREMENTS if corrected else MEASUREMENTS
     raw=original.read_bytes()
     source=measure(raw)
     require(source["sha256"] == source_digest, "Original Origin PDF has changed")
@@ -178,7 +179,7 @@ def finish(folder, source_digest):
     writer=PdfWriter()
     page=writer.add_page(reader.pages[0])
     page.scale_by(PROFILE["width_mm"]/source["width_mm"])
-    dest=folder/"graph.pdf"
+    dest=folder/("corrected.pdf" if corrected else "graph.pdf")
     buffer=BytesIO()
     writer.write(buffer)
     body=buffer.getvalue()
@@ -188,9 +189,9 @@ def finish(folder, source_digest):
     final=measure(dest.read_bytes())
     require(final["sha256"] == digest and file_hash(original) == source_digest, "PDF changed while measuring")
     factor=verify_dimensions(source,final)
-    persist(folder/MEASUREMENTS, dict(profile=PROFILE, scale=factor, engine="Origin export + pypdf uniform scaling",
+    persist(folder/measurement, dict(profile=PROFILE, scale=factor, engine="Origin export + pypdf uniform scaling",
                                      original=source, final=final, visual_review="pending"))
-    return {"graph.pdf": digest, MEASUREMENTS: file_hash(folder/MEASUREMENTS)}
+    return {dest.name:digest, measurement:file_hash(folder/measurement)}
 
 
 def position(op, layer, title, legend, left, top, width, height, *, wide=False):
@@ -262,16 +263,18 @@ def check_wide_export(png, pdf):
             "宽屏图页字号不足或文字可能越界，建议缩短轴题和图例")
 
 
-def finish_wide(folder, generated, page):
-    raw = (folder/"graph.png").read_bytes()
+def finish_wide(folder, generated, page, *, corrected=False):
+    png_name,pdf_name,layout=("corrected.png","corrected.pdf","corrected-"+MEASUREMENTS) if corrected else (
+        "graph.png","graph.pdf",MEASUREMENTS)
+    raw = (folder/png_name).read_bytes()
     require(raw[:8] == bytes.fromhex("89504e470d0a1a0a") and raw[12:16] == b"IHDR" and len(raw) > 32,
             "PNG header is invalid")
     width, height = struct.unpack(">II",raw[16:24])
     png = dict(width=width,height=height,sha256=hashlib.sha256(raw).hexdigest())
-    pdf = measure((folder/"graph.pdf").read_bytes())
-    require(png["sha256"] == generated["graph.png"] and pdf["sha256"] == generated["graph.pdf"],
+    pdf = measure((folder/pdf_name).read_bytes())
+    require(png["sha256"] == generated[png_name] and pdf["sha256"] == generated[pdf_name],
             "导出图件已变化，未交付")
     check_wide_export(png,pdf)
-    persist(folder/MEASUREMENTS,dict(profile=WIDE,engine="Origin native presentation page",
+    persist(folder/layout,dict(profile=WIDE,engine="Origin native presentation page",
                                      page=page, png=png, final=pdf, visual_review="pending"))
-    return {MEASUREMENTS:file_hash(folder/MEASUREMENTS)}
+    return {layout:file_hash(folder/layout)}

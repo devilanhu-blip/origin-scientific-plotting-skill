@@ -1,5 +1,9 @@
 # Changes
 
+## v0.11.0-alpha.1 · Match two worksheets and make linked continuous-variation plots in Origin
+
+[Compare raw and corrected absorbance](docs/continuous.md) in one editable Origin project. Pair readings with recipes by group and sample ID, check amount fractions, choose the horizontal direction and inspect each group's measured endpoints before applying a baseline. The local picker also offers an uncorrected view, a two-sheet example and side-by-side style comparison.
+
 ## v0.10.0-alpha.1 · Trace first-order Arrhenius fits back to temperature and rate inputs
 
 [Review an Arrhenius fit](docs/arrhenius.md) for one first-order reaction. Check the temperature interval, units and every inclusion decision. Origin keeps source columns, linked conversions and the editable FitLinear operation. Read the activation energy, pre-exponential factor and residuals in the verified text and JSON reports.

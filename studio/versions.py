@@ -13,20 +13,11 @@ from .calibration import ROLE_ACK
 from .plan import digest
 from .review import _seed
 from .selection import (ChoiceError, compile_checked, native_issue, require,
-                        snapshot_name, write_rows)
+                        snapshot_name, rows_digest)
 from .style_presets import redirected
 
 RUN = re.compile(r"(SIMULATED|MEASURED|PROCESSED)_[0-9]{8}_[0-9]{6}_[0-9a-f]{8}")
 INVALID = (KeyError,TypeError,IndexError,ValueError,OSError,OverflowError,RecursionError)
-
-
-class _RowDigest:
-    def __init__(self):
-        self.sha = hashlib.sha256()
-
-    def write(self,text):
-        self.sha.update(text.encode("utf8"))
-        return len(text)
 
 
 def _hash(path):
@@ -47,21 +38,23 @@ def _read(file, expected=None):
 
 def _positive(value):
     require(type(value) in (int,float) and math.isfinite(value) and value>0,
-            "宽屏尺寸、分辨率及字号必须是有限正数")
+            "页面尺寸、分辨率及字号必须是有限正数")
     return value
 
 
-def _verify_wide(folder,profile,generated):
+def _verify_wide(folder,profile,generated,*,corrected=False):
     """Check the native export's own measurements, without loading a PDF engine."""
-    layout = _read(folder/"layout.json",generated["layout.json"])
-    original = folder/"origin-original.pdf"
+    prefix = "corrected-" if corrected else ""
+    stem = "corrected" if corrected else "graph"
+    layout = _read(folder/(prefix+"layout.json"),generated[prefix+"layout.json"])
+    original = folder/(prefix+"origin-original.pdf")
     require(layout["profile"]==profile and "original" not in layout and "scale" not in layout
             and layout.get("engine","Origin native presentation page")=="Origin native presentation page"
             and not original.exists() and not redirected(original),"宽屏须使用原生图页与同一份直接导出的 PDF")
     final,png,page = layout["final"],layout["png"],layout["page"]
-    require(final["sha256"]==generated["graph.pdf"] and png["sha256"]==generated["graph.png"],
+    require(final["sha256"]==generated[stem+".pdf"] and png["sha256"]==generated[stem+".png"],
             "宽屏量测与导出文件摘要不符")
-    with (folder/"graph.png").open("rb") as stream:
+    with (folder/(stem+".png")).open("rb") as stream:
         header = stream.read(33)
     size = profile["width_px"],profile["height_px"]
     require(len(header)==33 and header[:16]==b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR"
@@ -87,6 +80,37 @@ def _verify_wide(folder,profile,generated):
                 and left+w<=98 and top+h<=87,"原生宽屏图层超出可用版心")
 
 
+def _verify_narrow(folder,profile,generated,*,corrected=False):
+    """Bind the current 85 mm measurements to their own original and final PDF."""
+    prefix = "corrected-" if corrected else ""
+    name = prefix+"layout.json"
+    initial = prefix+"origin-original.pdf"
+    output = "corrected.pdf" if corrected else "graph.pdf"
+    try:
+        require(not redirected(folder) and not redirected(folder.parent)
+                and folder.resolve(strict=True).parent==folder.parent.resolve(strict=True),
+                "单栏交付目录发生变化")
+        require(profile==dict(width_mm=85,tolerance_mm=0.1,min_font_pt=7.0,purpose="tested single-column request"),
+                "单栏计划规格无效")
+        layout = _read(folder/name,generated[name])
+        final = layout["final"]
+        require(layout["profile"]==profile and isinstance(final,dict)
+                and layout["original"]["sha256"]==generated[initial]==_hash(folder/initial)
+                and final["sha256"]==generated[output]==_hash(folder/output),
+                f"{name} 与单栏原件或导出文件摘要不符")
+        require(abs(_positive(final["width_mm"])-profile["width_mm"])<=profile["tolerance_mm"],
+                f"{name} 实测宽度不符合 85 mm 规格")
+        require("min_font_pt" in final and _positive(final["min_font_pt"])>=profile["min_font_pt"],
+                f"{name} 缺少有效的最小字号量测或实测低于 7 pt")
+        if "text_margins_pt" in final:
+            require(all(_positive(final["text_margins_pt"][k])>=1 for k in ("left","bottom","right","top")),
+                    f"{name} 单栏文字边距不符合要求")
+    except ChoiceError:
+        raise
+    except INVALID as exc:
+        raise ChoiceError(f"{name} 单栏版式记录不完整或数值无效") from exc
+
+
 def _verify_native(folder,plan,evidence,hashes,expected):
     delivery = plan["delivery"]
     files = delivery["files"]
@@ -105,15 +129,12 @@ def _verify_native(folder,plan,evidence,hashes,expected):
     for name in generated.keys()-set(files):
         require(hashes[name]==generated[name],"附属验收文件与发布记录不一致")
         expected.add(name)
-    if delivery["page"]=="16:9":
-        _verify_wide(folder,delivery["layout"],generated)
-    elif delivery["page"]=="85mm":
-        layout = _read(folder/"layout.json",generated["layout.json"])
-        require(layout["profile"]==delivery["layout"]
-                and layout["original"]["sha256"]==generated["origin-original.pdf"]
-                and layout["final"]["sha256"]==generated["graph.pdf"]
-                and abs(layout["final"]["width_mm"]-delivery["layout"]["width_mm"])
-                    <= delivery["layout"]["tolerance_mm"],"历史 PDF 版式记录与计划不符")
+    second = plan["data_analysis"].get("job",{}).get("baseline")=="endpoints"
+    for corrected in ((False,True) if second else (False,)):
+        if delivery["page"]=="16:9":
+            _verify_wide(folder,delivery["layout"],generated,corrected=corrected)
+        elif delivery["page"]=="85mm":
+            _verify_narrow(folder,delivery["layout"],generated,corrected=corrected)
 
 
 def _verified(studio,run_id):
@@ -146,6 +167,10 @@ def _verified(studio,run_id):
         require(all(source[k]==data[k] for k in ("sheet","cell_range","range_sha256")),
                 "当前工作表或区域与历史版本不同，请重新选择原区")
     request = receipt["request"]
+    if "job" in data:
+        require(isinstance(request,dict) and isinstance(request.get("job"),dict)
+                and request["job"].get("expected_recipe_sha256")==data["job"]["recipe_range_sha256"],
+                "确认缺少配方选区绑定")
     require(type(request) is dict and request.get("expected_sha256")==source["sha256"]
             and request.get("expected_range_sha256")==data.get("range_sha256"),"确认缺少来源绑定")
     # Only the current selected source is ever opened. Serialized paths are comparisons.
@@ -154,9 +179,7 @@ def _verified(studio,run_id):
             and receipt["selected"]==plan["delivery"]["files"],"历史计划、外观预设版本或版式已变化")
     snap = snapshot_name(data)
     require(_hash(folder/snap)==hashes[snap]==source["sha256"],"原件快照不一致")
-    rows = _RowDigest()
-    write_rows(fresh,rows)
-    require(rows.sha.hexdigest()==receipt["rows_sha256"]==hashes["rows.csv"]==_hash(folder/"rows.csv"),
+    require(rows_digest(fresh)==receipt["rows_sha256"]==hashes["rows.csv"]==_hash(folder/"rows.csv"),
             "原始行与历史选择不一致")
     evidence = _read(folder/"evidence.json",hashes["evidence.json"])
     require(marker["plan_id"]==plan["plan_id"]==receipt["plan_id"]==evidence["plan_id"]
@@ -196,6 +219,9 @@ def _recheck(studio,session,run_id,request,files):
     if request.get("page")=="16:9":
         original = folder/"origin-original.pdf"
         require(not original.exists() and not redirected(original),"恢复期间出现额外的 PDF 原件")
+        if "corrected.pdf" in files:
+            extra = folder/"corrected-origin-original.pdf"
+            require(not extra.exists() and not redirected(extra),"恢复期间校正图出现额外的 PDF 原件")
     delivered = [name.split("/",1)[1] for name in files if name.startswith("delivery/")]
     if delivered:
         directory = folder/"delivery"

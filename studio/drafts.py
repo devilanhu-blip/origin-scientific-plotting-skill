@@ -95,7 +95,9 @@ def _style(studio, choice):
         count = len(choice["group_values"])
     if isinstance(choice.get("x"),list):
         count = len(choice["x"])
-    if saved and not segments and ys is None:
+    if "job" in choice:
+        count = 2
+    if saved and not segments and ys is None and "job" not in choice:
         count = saved["count"]
     kind = choice.get("kind","scatter")
     style = appearance(preset,count,kind,bool(segments))
@@ -122,7 +124,7 @@ def _draft(studio, request):
     if problem := validate_kind(source,choice):
         problems.append(problem)
     check_connection(choice,problems)
-    problems = [p for p in problems if p["code"] not in {"CONNECT_REQUIRED","REASON_REQUIRED","ARRHENIUS_REQUIRED"}]
+    problems = [p for p in problems if p["code"] not in {"CONNECT_REQUIRED","REASON_REQUIRED","ARRHENIUS_REQUIRED","JOB_REQUIRED"}]
     if problems:
         raise ChoiceError(problems[0]["reason"],diagnostics=problems)
     saved = _style(studio,choice)
@@ -176,7 +178,9 @@ def _draft(studio, request):
         elif code=="UNIT_REQUIRED":
             # A worksheet cell address may precede the request field.
             field = re.search(r"(x_unit|y_unit|error_unit) column\[",loc)[1]
-        if code in {"RANGE_REQUIRED","NATIVE_MIN_ROWS","R_SQUARED_UNDEFINED"}:
+        if code=="JOB_REQUIRED":
+            seed["missing"].append(loc)
+        elif code in {"RANGE_REQUIRED","NATIVE_MIN_ROWS","R_SQUARED_UNDEFINED"}:
             pass
         elif code=="SIMILAR_ROLES":
             seed["missing"].append("acknowledge_similar_roles")

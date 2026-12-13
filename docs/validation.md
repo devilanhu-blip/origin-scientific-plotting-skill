@@ -1,5 +1,9 @@
 # Validation record
 
+## v0.11.0-alpha.1 · Match two worksheets and make linked continuous-variation plots in Origin
+
+Synthetic two-group workbooks on one supported Windows host covered 22 exact identities, shuffled rows, unequal stock concentrations, zero absorbance and tied observations. Switching the fraction direction preserved each sample and its corrected absorbance. Disposable-copy checks covered a single reading, a baseline endpoint and a pair of volume inputs. Both graph pages, worksheet formulas, the two reports and selected file types were checked separately. This profile does not estimate a unique stoichiometry or stability constant. New instruments and other hosts require independent validation.
+
 ## v0.10.0-alpha.1 · Trace first-order Arrhenius fits back to temperature and rate inputs
 
 Equivalent simulated °C/min⁻¹ and K/s⁻¹ inputs yielded the same energy on one supported Windows host. A separate nine-point interval gave 43.49698 kJ/mol. The corresponding eleven-point full table gave 46.48431 kJ/mol. Original rates and temperatures were edited on separate disposable copies, the columns and FitLinear were recalculated and the project was reopened. Every checked response used its accepted range. The simulated examples do not establish the kinetic model or range of a real reaction.

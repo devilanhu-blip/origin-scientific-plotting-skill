@@ -33,6 +33,8 @@ EXPERIMENTS = {
     "paired": "SIMULATED_independent_grids",
 }
 GALLERY = {
+    "gallery/jobraw":"SIMULATED-job-raw.png",
+    "gallery/jobdelta":"SIMULATED-job-corrected.png",
     "gallery/dual": "SIMULATED-dual-width.png",
     "gallery/energy": "SIMULATED-arrhenius.png",
     "gallery/widths": "SIMULATED-cycle-widths.png",
@@ -160,6 +162,13 @@ def launch(folder, approved=None):
     if plan["delivery"]["page"] == "16:9":
         from .versions import _verify_wide
         _verify_wide(folder,plan["delivery"]["layout"],receipt["generated_sha256"])
+        if "corrected.png" in receipt["generated_sha256"]:
+            _verify_wide(folder,plan["delivery"]["layout"],receipt["generated_sha256"],corrected=True)
+    if plan["delivery"]["page"] == "85mm":
+        from .versions import _verify_narrow
+        _verify_narrow(folder,plan["delivery"]["layout"],receipt["generated_sha256"])
+        if "corrected.png" in receipt["generated_sha256"]:
+            _verify_narrow(folder,plan["delivery"]["layout"],receipt["generated_sha256"],corrected=True)
     for name in expected:
         require(
             file_hash(folder / "delivery" / name)
@@ -173,7 +182,7 @@ def launch(folder, approved=None):
 def picker_page(token):
     """Only load the shipped interface resources, never a requested filename."""
     page = HTML.read_text("utf8")
-    for name in ("picker.css", "picker.js", "samples.js", "kinetics.js"):
+    for name in ("picker.css", "picker.js", "samples.js", "kinetics.js", "continuous.js"):
         text = HTML.with_name(name).read_text("utf8")
         flag = "/*__" + name.upper().replace(".", "_") + "__*/"
         require(page.count(flag) == 1 and text.strip(), "选图台组件不完整")
@@ -219,6 +228,7 @@ class App:
         self.prefix = "/" + secrets.token_urlsafe(18) + "/"
         self.page = picker_page(self.token)
         self.actual_image = None
+        self.corrected_image = None
 
     def publish(self, folder, action):
         approved_id, written = self.studio.verify_publication(folder, action)
@@ -229,6 +239,15 @@ class App:
                 names.append(("calibration.json", "拟合参数与残差"))
             if "arrhenius.json" in receipt["generated_sha256"]:
                 names.extend([("arrhenius.txt", "Arrhenius 分析报告"),("arrhenius.json", "换算与拟合明细")])
+            if "job.json" in receipt["generated_sha256"]:
+                names.extend([("job.txt","连续变化法分析报告"),("job.json","配方与读数对应明细")])
+                if "corrected-layout.json" in receipt["generated_sha256"]:
+                    names.append(("corrected-layout.json","校正图页面尺寸与字号"))
+                if "corrected-origin-original.pdf" in receipt["generated_sha256"]:
+                    names.append(("corrected-origin-original.pdf","校正图原始 PDF"))
+                for extra in ("corrected.png","corrected.pdf"):
+                    if extra in receipt["generated_sha256"] and extra not in receipt["files"]:
+                        names.append((extra,"核验校正图 "+extra[-3:].upper()))
             if "layout.json" in receipt["generated_sha256"]:
                 names.append(("layout.json", "页面尺寸与字号"))
                 if "origin-original.pdf" in receipt["generated_sha256"]:
@@ -272,6 +291,8 @@ class App:
             self.actual_image = ((folder / "graph.png", receipt["sha256"]["graph.png"])
                                  if action == "native" else None)
             self.files.update(pending)
+            self.corrected_image = ((folder/"corrected.png",receipt["sha256"]["corrected.png"])
+                                    if action=="native" and "corrected.png" in receipt["sha256"] else None)
             msg = "工程编辑和数据读回通过。请检查图件的裁切、单位、文字与图例。" if action == "native" else "计划已保存。本次未启动 Origin。"
             self.job = dict(status="done", message=msg, action=action, folder=str(folder), files=docs,
                             plan_id=receipt["plan_id"], native_execution=receipt["native_execution"],
@@ -320,9 +341,10 @@ class App:
 
     def preview_image(self, digest):
         with self.lock:
+            item=next((v for v in (self.actual_image,self.corrected_image) if v and v[1]==digest),None)
             require(self.job["status"] == "done" and self.job.get("action") == "native"
-                    and self.actual_image and digest == self.actual_image[1], "没有对应的本次原生图")
-            image = self.actual_image[0]
+                    and item, "没有对应的本次原生图")
+            image = item[0]
             require(not redirected(image) and not redirected(image.parent), "图件位置已变化")
             raw = image.read_bytes()
             require(hashlib.sha256(raw).hexdigest() == digest, "图件已变化，未显示")
@@ -391,6 +413,8 @@ class App:
             "calibration": set(),
             "widths": set(),
             "workbook": set(),
+            "job-demo": set(),
+            "recipe-area": {"session","sheet","cell_range"},
             "cancel": set(),
             "close": set(),
             "reload": set(),
@@ -410,7 +434,7 @@ class App:
             "folder": set(),
         }
         with self.lock:
-            if key in ("submit", "range", "source-page", "group-options", "resume", "versions") and self.studio.browser_import:
+            if key in ("submit", "range", "source-page", "group-options", "recipe-area", "resume", "versions") and self.studio.browser_import:
                 keys[key].add("browser_sha256")
             require(key in keys and set(data) == keys[key], "不支持的请求")
             require(not self.closing and not self.complete, "当前选择会话已结束")
@@ -431,6 +455,28 @@ class App:
                 return self.source_page(**data)
             if key == "group-options":
                 return self.group_options(**data)
+            if key == "recipe-area":
+                from .xlsx_loader import inspect_xlsx
+                self.source_snapshot(data["session"],data.get("browser_sha256"))
+                require(s.source.get("format")=="xlsx" and type(data["sheet"]) is str and
+                        data["sheet"] != s.source["sheet"] and type(data["cell_range"]) is str,
+                        "先选读数区域，再指定同一工作簿内另一张工作表的配方区域。")
+                other=inspect_xlsx(s.path,data["sheet"],data["cell_range"]).source
+                require(other["sha256"]==s.source["sha256"],"工作簿已改变，请重选原始文件")
+                return {k:other[k] for k in ("sheet","cell_range","header_row","range_sha256","column_letters",
+                                            "headers","columns","row_count","preview","preview_rows")}
+            if key == "job-demo":
+                from .workbook_demo import job_workbook
+                from .review import prefill
+                raw,_=job_workbook()
+                path=local_source(s.runs,"SIMULATED_continuous.xlsx",raw,workbook=True)
+                s.cancel()
+                s.load(path)
+                req=json.loads((ROOT/"examples/SIMULATED_job.json").read_text("utf8"),object_pairs_hook=_unique_fields)
+                require(req.get("data_kind")=="SIMULATED","模拟示例标记有误")
+                seed=prefill(s,req)
+                self.job={"status":"idle"}
+                return dict(s.state(),proposal=seed,sample_review=True)
             if key in EXPERIMENTS:
                 from .review import prefill
                 sample = ROOT / "examples" / EXPERIMENTS[key]
@@ -516,7 +562,7 @@ class App:
                 if known and known == [offer["digests"][k] for k in ("data_analysis", "chart_semantics")]:
                     # The page may already hold the plotted rows. Never accept values from a page cache.
                     for field in ("rows", "cell_refs", "calibration", "standards", "error_bindings", "error_rows",
-                                  "traces","arrhenius","source_rows"):
+                                  "traces","arrhenius","source_rows","job","job_rows","corrected_rows"):
                         offer.pop(field, None)
                     offer["reuse_rows"] = True
                 return offer
@@ -526,6 +572,7 @@ class App:
             folder = s.confirm(**data)
             self.folder = folder
             self.actual_image = None
+            self.corrected_image = None
             self.job = dict(status="running", folder=str(folder), action=data["action"])
             self.worker = threading.Thread(
                 target=self.work, args=(folder, data["action"]), daemon=False
@@ -613,6 +660,9 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(200, app.with_suggestions(result))
         if not key:
             return self.send(200, app.page, "text/html; charset=utf-8")
+        if key=="job-example.xlsx":
+            from .workbook_demo import job_workbook
+            return self.send(200,job_workbook()[0],XLSX_MIME,"SIMULATED_continuous.xlsx")
         if key in GALLERY:
             directory = ROOT / "docs" / "gallery"
             sample = directory / GALLERY[key]

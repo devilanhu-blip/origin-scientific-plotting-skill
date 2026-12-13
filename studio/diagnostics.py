@@ -24,10 +24,10 @@ OFFLINE_FILES = (
     "drafts.py", "versions.py", "picker.js", "picker.css",
     "artifacts.py", "page_layout.py", "xlsx_loader.py", "style_presets.py", "half_width.py",
     "calibration.py", "workbook_demo.py", "review.py", "traces.py", "samples.js",
-    "arrhenius.py", "kinetics.js",
+    "arrhenius.py", "kinetics.js", "continuous.py", "continuous.js",
 )
 NATIVE_FILES = ("native.py", "native_fit.py", "native_errors.py", "guard.py", "guard_windows.py",
-                "native_kinetics.py")
+                "native_kinetics.py", "native_job.py")
 VERSION = re.compile(r"[0-9]{1,5}(?:\.[0-9]{1,5}){1,3}(?:(?:a|b|rc|\.post|\.dev)[0-9]{1,4})?")
 
 
