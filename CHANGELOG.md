@@ -1,5 +1,9 @@
 # Changes
 
+## v0.7.1-alpha.1 · Verify concentration scales, flagged standards and dense previews
+
+Check [column units](docs/shared-x.md) before combining traces. The planner detects mismatches between mM and μM, and asks you to inspect [similar standard labels](docs/calibration.md) before fitting. [Style cards](docs/appearance.md) no longer subsample a trace by row number.
+
 ## v0.7.0-alpha.1 · Agent review and local diagnostics
 
 An agent can [prefill the picker](docs/agent.md) with the agreed axes, units, range, styles and formats. Review and adjust them before launching Origin. The [read-only diagnostic](docs/diagnostics.md) distinguishes offline use, the native environment and the optional 85 mm profile. One-shot results include local file paths and checksums.

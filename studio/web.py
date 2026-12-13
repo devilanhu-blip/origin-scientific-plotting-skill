@@ -481,6 +481,13 @@ class Handler(BaseHTTPRequestHandler):
             self.process(post)
         except (BrokenPipeError, ConnectionResetError):
             pass
+        except ChoiceError as exc:
+            detail = {"error": str(exc) or "请核对选择"}
+            if getattr(exc, "diagnostics", None):
+                detail["diagnostics"] = [
+                    {k: v for k, v in item.items() if k != "pending_seed"} for item in exc.diagnostics
+                ]
+            self.send(400, detail)
         except Exception as exc:
             self.send(400, {"error": str(exc) or "无法处理本次请求"})
 

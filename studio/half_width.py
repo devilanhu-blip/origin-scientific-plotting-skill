@@ -3,7 +3,7 @@ import math
 import re
 import unicodedata
 
-from .source import SourceError, UNIT_ALIASES, UNKNOWN_UNITS, issue, read_number
+from .source import SourceError, UNKNOWN_UNITS, issue, read_number, unit_key
 
 
 FIELDS = ("error_column", "error_unit", "error_source", "error_definition")
@@ -104,7 +104,7 @@ def validate_error(request, column, y):
         yield issue("ERROR_MEANING", location, f"表头「{header}」与对称绝对半宽冲突。")
     if y:
         unit, target = column["unit"], y["unit"]
-        if UNIT_ALIASES.get(unit, unit) != UNIT_ALIASES.get(target, target):
+        if unit_key(unit) != unit_key(target):
             yield issue("ERROR_UNIT", location, f"半宽单位 {unit} 与 Y 单位 {target} 不一致，不自动换算。")
 
 

@@ -110,6 +110,8 @@ def revise_plan(plan, choice, *, runs=None):
                 request["all_standards"] = True
             else:
                 request.update(role_column=fit["role_column"], standard_value=fit["standard_value"])
+                if fit.get("acknowledge_similar_roles") is True:
+                    request.update(acknowledge_similar_roles=True, similar_roles_sha256=fit["similar_roles_sha256"])
         if chart["connect"]:
             request.update(kind=chart["kind"], connect=True, connect_reason=chart["connect_reason"])
         if "segments" in chart:
@@ -165,6 +167,8 @@ def parse_args(argv):
     parser.add_argument("--all-standards", action="store_true", help="明确全表均为标准样")
     parser.add_argument("--role-column", help="混表中样品角色列的完整表头")
     parser.add_argument("--standard-value", help="与角色列精确匹配的标准样值")
+    parser.add_argument("--acknowledge-similar-roles", action="store_true", help="核对近似角色后明确保留排除")
+    parser.add_argument("--similar-roles-sha256", help="与本次原表、选区、标准角色及近似名单绑定的确认摘要")
     parser.add_argument("--error-column", help="逐行对称绝对 Y 半宽列的完整表头")
     parser.add_argument("--error-unit", help="半宽列的单位，须与 Y 一致")
     parser.add_argument("--error-source", help="原始半宽数值的材料出处")

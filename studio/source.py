@@ -16,6 +16,19 @@ MAX_ROWS = 100_000
 NUMBER = re.compile(r"[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?")
 MISSING_VALUE = -1.23456789e-300
 UNIT_ALIASES = {"无量纲": "1", "dimensionless": "1", "℃": "°C", "degC": "°C"}
+# M alone is ambiguous. Only explicit prefixed concentration notation is
+# recognized here. These are spelling comparisons, never conversion factors.
+MOLAR = {"mM": "mmol/L", "μM": "μmol/L", "µM": "μmol/L", "uM": "μmol/L",
+         "nM": "nmol/L", "pM": "pmol/L"}
+# One-to-one width folding keeps offsets, superscripts and original tokens intact.
+WIDTH = {code: code - 0xFEE0 for code in range(0xFF01, 0xFF5F)}
+WIDTH[0x3000] = ord(" ")
+MOLAR_TOKEN = r"[mμµunp](?:M|mol\s*/\s*[Ll])"
+MOLAR_END = re.compile(rf"(?<=\s)({MOLAR_TOKEN})$")
+MOLAR_HINT = re.compile(
+    rf"(?<![A-Za-z0-9])(?:{MOLAR_TOKEN}|[mμµunp]Μ|[毫微纳皮]?摩尔\s*/\s*升|[毫微纳皮]摩尔(?=\s|$))(?![A-Za-z0-9])"
+)
+UNIT_LABEL = re.compile(r"(?:单位|units?)\s*:\s*", re.IGNORECASE)
 UNKNOWN_UNITS = {
     "",
     "?",
@@ -95,7 +108,8 @@ class Snapshot:
 
 
 def recognized_unit(text):
-    if text in UNIT_ALIASES or text in {"a.u.", "a. u.", "AU"}:
+    text = text.translate(WIDTH)
+    if text in UNIT_ALIASES or text in MOLAR or text in {"a.u.", "a. u.", "AU"}:
         return True
     # Parentheses here delimit a denominator inside the unit, e.g. W/(m·K).
     expression = re.sub(r"/\s*\(([^()]+)\)$", r"/\1", text)
@@ -103,8 +117,32 @@ def recognized_unit(text):
     return all(factor == "1" or UNIT_FACTOR.fullmatch(factor) for factor in factors)
 
 
-def unit_suffixes(text):
+def unit_key(text):
+    if not text:
+        return None
+    text = text.translate(WIDTH)
+    unit = UNIT_ALIASES.get(text, MOLAR.get(text, text))
+    if recognized_unit(unit):
+        unit = re.sub(r"(?<![A-Za-z])[µu](?=mol|Hz|Pa|Wb|eV|ohm|[sgmAVKJWLlNCFTSHΩ])", "μ", unit)
+        if unit in ("mmol/l", "μmol/l", "nmol/l", "pmol/l"):
+            unit = unit[:-1] + "L"
+    return unit
+
+
+def possible_unit(text):
+    """Keep short unresolved unit-like terms separate from ordinary sample annotations."""
+    text = text.translate(WIDTH)
+    if MOLAR_HINT.search(text):
+        return True
+    return (
+        bool(re.fullmatch(r"(?:M|[A-Za-zµμΩ°%]{2,10})(?:/[A-Za-zµμΩ]{1,8})?", text))
+        and text.casefold() not in UNKNOWN_UNITS | {"sample", "batch", "lot", "run", "dry", "wet"}
+    )
+
+
+def unit_suffixes(original):
     """Collect outer annotations without splitting a bracketed compound unit."""
+    text = original.translate(WIDTH)
     groups = []
     stack = []
     slash = None
@@ -117,36 +155,84 @@ def unit_suffixes(text):
             if not stack or stack.pop() != char:
                 return []
             if not stack:
-                groups.append((start, index + 1, text[start + 1 : index].strip()))
+                raw = original[start + 1 : index].strip()
+                label = UNIT_LABEL.match(raw.translate(WIDTH))
+                groups.append((start, index + 1, raw[label.end():] if label else raw))
         elif not stack and char == "/" and slash is None:
             slash = index
     if stack:
         return []
-    if slash is not None:
+    # Only a bounded concentration vocabulary is unambiguous as a bare
+    # whitespace suffix. Never split a sample identifier such as "LotM12".
+    suffixes = []
+    cursor = 0
+    for start, end, _ in [*groups, (len(text), len(text), "")]:
+        chunk = text[cursor:start].rstrip()
+        label = UNIT_LABEL.search(chunk)
+        if label:
+            pos = cursor + label.end()
+            suffixes.append((cursor + label.start(), start, original[pos:start].strip()))
+        elif match := MOLAR_END.search(chunk):
+            prefix = chunk[:match.start(1)].rstrip()
+            if not prefix.endswith(("/", "批号", "编号", "样品编号")):
+                pos = cursor + match.start(1)
+                stop = cursor + match.end(1)
+                suffixes.append((pos, stop, original[pos:stop]))
+        cursor = end
+    if slash is not None and not any(start <= slash < end for start, end, _ in suffixes):
         # In "k / W/(m·K) [dry]" the parenthesized denominator belongs to
         # the unit. Only a subsequent independent annotation ends that unit.
         stop = len(text)
-        for start, _, _ in groups:
+        for start, _, _ in sorted(groups + suffixes):
             if start > slash and not text[slash + 1 : start].rstrip().endswith("/"):
                 stop = start
                 break
-        candidate = text[slash + 1 : stop].strip()
-        if recognized_unit(candidate):
+        candidate = original[slash + 1 : stop].strip()
+        if recognized_unit(candidate) or possible_unit(candidate):
             before = [group for group in groups if group[0] < slash]
             after = [group for group in groups if group[0] >= stop]
             groups = before + [(slash, stop, candidate)] + after
-    return groups
+    return sorted(groups + suffixes)
+
+
+def annotation_hints(text, groups, spans):
+    """A named sample beside a known unit is not a second unit declaration."""
+    molar = any(unit_key(unit) in MOLAR.values() for _, _, unit in spans)
+    hints = []
+    for start, end, value in groups:
+        if recognized_unit(value):
+            continue
+        annotation = text[start:end].translate(WIDTH).lstrip("([/ ")
+        token = value.translate(WIDTH)
+        if (UNIT_LABEL.match(annotation) or MOLAR_HINT.search(token)
+                or re.fullmatch(r"[fpnuμµmcdhkMGT](?:M|Μ)|[A-Za-zμµ]*mol\s*/\s*[Ll]", token)
+                or (token == "M" and molar)
+                or (not spans and possible_unit(value))):
+            hints.append(value)
+    return hints
 
 
 def describe(header, number):
     text = header.strip()
-    column = dict(column=number, header=header, quantity=text, unit=None)
-    spans = [(start, end, value) for start, end, value in unit_suffixes(text) if recognized_unit(value)]
+    groups = unit_suffixes(text)
+    # Unrecognized qualifiers remain in the original quantity. A bracketed
+    # unit-like token is a reason to ask, not a license to relabel its values.
+    spans = [(start, end, value) for start, end, value in groups if recognized_unit(value)]
+    hints = annotation_hints(text, groups, spans)
+    # Keep unparsed concentration markers visible, even next to a known unit.
+    # A Greek capital Mu or a Chinese amount name is not a conversion rule.
+    cursor = 0
+    for start, end, _ in [*groups, (len(text), len(text), "")]:
+        outside = text[cursor:start]
+        for match in MOLAR_HINT.finditer(outside.translate(WIDTH)):
+            hints.append(outside[match.start():match.end()])
+        cursor = end
+    column = dict(column=number, header=header, quantity=text, unit=None, unit_hints=hints, unit_key=None)
     if not spans:
         return column
     units = [value for _, _, value in spans]
     column["header_units"] = units
-    if len({UNIT_ALIASES.get(value, value) for value in units}) > 1:
+    if len({unit_key(value) for value in units}) > 1:
         column["unit_conflict"] = units
         return column
     # All recognized units agree. Remove only their spans and preserve
@@ -159,7 +245,7 @@ def describe(header, number):
     parts.append(text[cursor:].strip())
     quantity = " ".join(part for part in parts if part)
     if quantity:
-        column.update(quantity=quantity, unit=units[0])
+        column.update(quantity=quantity, unit=units[0], unit_key=unit_key(units[0]))
     return column
 
 

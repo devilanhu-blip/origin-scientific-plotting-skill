@@ -1,5 +1,9 @@
 # Validation record
 
+## v0.7.1-alpha.1 · Verify concentration scales, flagged standards and dense previews
+
+Simulated checks cover conflicting mM and μM headers, equivalent micro spellings, exact standard inclusion with a trailing space, and a one-point spike among 241 observations. The main preview retains every plotted row. The browser shows style keys for more than 1,000 plotted rows. Unit spellings are compared without converting numbers. Scientific suitability, other workstations and arbitrary notation require separate checks.
+
 ## v0.7.0-alpha.1 · Agent review and local diagnostics
 
 The simulated end-to-end run used two phases from one workbook region with separate absolute half-widths, local edits to the second series and a measured 85 mm PDF. The picker reproduced the proposed plan, detected a format change and matched the restored selection. The worker reopened the project and tested a copy. Native PNG, original PDF and scaled PDF were inspected. Standard-library control cases refused native startup when the bindings were missing. Doctor checks metadata only. Separate native workstations, third-party end users and cross-session ChatGPT behavior remain unverified. The [Windows workflow](../.github/workflows/offline.yml) exercises a standard-library-only workbook and verifies that a missing native binding cannot lead to a native result. Its status log records the observed registration state, without claiming a licensed native test.

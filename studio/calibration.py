@@ -1,12 +1,15 @@
 """Explicit standard selection and unweighted straight-line calibration."""
 from decimal import Decimal, DecimalException, localcontext
+from hashlib import sha256
+import json
 import math
 import re
 import unicodedata
 
 from .source import SourceError, UNKNOWN_UNITS, issue, read_number
 
-FIELDS = ("fit_reason", "all_standards", "role_column", "standard_value")
+ROLE_ACK = ("acknowledge_similar_roles", "similar_roles_sha256")
+FIELDS = ("fit_reason", "all_standards", "role_column", "standard_value", *ROLE_ACK)
 MIN_STANDARDS = 3
 UNRESOLVED_ROLES = {
     "待补充", "待填写", "待确认", "待定", "待核实", "待核对", "待分类", "待确定", "待明确",
@@ -119,6 +122,8 @@ def validate_calibration(request, source):
     if problem:
         yield issue("FIT_REASON", "fit_reason", problem)
     if "all_standards" in request:
+        if any(name in request for name in ROLE_ACK):
+            yield issue("ROLE_ACK_UNUSED", ROLE_ACK[0], "全表标准没有近似角色可确认。")
         if request["all_standards"] is not True:
             yield issue("ALL_STANDARDS", "all_standards", "全表标准须明确指定 true，混表请使用角色列和值。")
         if "role_column" in request or "standard_value" in request:
@@ -132,6 +137,45 @@ def validate_calibration(request, source):
     value = request.get("standard_value")
     if not isinstance(value, str) or unresolved_role(value) or len(value) > 500:
         yield issue("STANDARD_VALUE", "standard_value", "请明确给出角色列中表示标准的原始文本。")
+
+
+def role_key(value):
+    """Only for warnings. Exact matching remains the sole inclusion rule."""
+    normalized = unicodedata.normalize("NFKC", value).casefold()
+    return "".join(c for c in normalized if not c.isspace() and unicodedata.category(c) != "Cf")
+
+
+def review_roles(snapshot, request, x, y, rows, excluded):
+    target = request.get("standard_value")
+    if target is None:
+        return {}
+    near = {}
+    expected = role_key(target)
+    for row in excluded:
+        role = row["role"]
+        if role_key(role) == expected:
+            near.setdefault(role, []).append(row["source_row"])
+    supplied = any(field in request for field in ROLE_ACK)
+    if not near:
+        if supplied:
+            raise SourceError("ROLE_ACK_UNUSED", ROLE_ACK[0], "当前没有近似角色，请移除旧确认。")
+        return {}
+    similar = [dict(role=role, count=len(lines), source_rows=lines) for role, lines in near.items()]
+    binding = {
+        key: snapshot.source.get(key)
+        for key in ("source_ref", "sha256", "sheet", "cell_range", "range_sha256")
+    }
+    binding.update(x=x, y=y, data_kind=request["data_kind"], reason=request["fit_reason"].strip(),
+                   role_column=request["role_column"], standard_value=target,
+                   standard_rows=[row["source_row"] for row in rows], similar_roles=similar)
+    raw = json.dumps(binding, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf8")
+    fingerprint = sha256(raw).hexdigest()
+    if supplied:
+        if request.get("acknowledge_similar_roles") is not True:
+            raise SourceError("ROLE_ACK_REQUIRED", ROLE_ACK[0], "需要明确确认按角色原文保留排除。")
+        if request.get("similar_roles_sha256") != fingerprint:
+            raise SourceError("ROLE_ACK_STALE", ROLE_ACK[1], "确认摘要缺失或已失效，请重新核对当前原行及名单。")
+    return dict(similar_roles=similar, similar_roles_sha256=fingerprint, acknowledge_similar_roles=supplied)
 
 
 def select_standards(snapshot, request, x, y):
@@ -154,14 +198,17 @@ def select_standards(snapshot, request, x, y):
         x_text, y_text = cells[x["column"] - 1], cells[y["column"] - 1]
         standards.append(dict(source_row=line, x_text=x_text, y_text=y_text,
                               x=read_number(x_text, line, x), y=read_number(y_text, line, y)))
+    return standards, all_rows, excluded
+
+
+def check_standard_set(standards, request, x):
     if len(standards) < MIN_STANDARDS:
-        location = "standard_value" if index is not None else "all_standards"
+        location = "standard_value" if "role_column" in request else "all_standards"
         raise SourceError("INSUFFICIENT_STANDARDS", location,
                           f"仅选中 {len(standards)} 条标准，至少需要 {MIN_STANDARDS} 条。")
     if len({row["x"] for row in standards}) < 2:
         raise SourceError("RANK_DEFICIENT", f"x column[{x['column']}] {x['header']}",
                           "全部标准的 X 相同，不能确定斜率。")
-    return standards, all_rows, excluded
 
 
 def slope_unit(x, y):
@@ -228,6 +275,15 @@ def recheck(xs, ys, slope, intercept, r_squared, residuals):
 
 def calibrate(snapshot, request, x, y):
     rows, source_rows, excluded = select_standards(snapshot, request, x, y)
+    review = review_roles(snapshot, request, x, y, rows, excluded)
+    scope = dict(
+        reason=request["fit_reason"].strip(), all_standards=request.get("all_standards", False),
+        role_column=request.get("role_column"), standard_value=request.get("standard_value"),
+        standard_rows=[row["source_row"] for row in rows], excluded_rows=excluded, **review,
+    )
+    if review and not review["acknowledge_similar_roles"]:
+        return rows, source_rows, scope
+    check_standard_set(rows, request, x)
     # The source reader already checked decimal-to-double round trips.
     xs = [Decimal(str(row["x"])) for row in rows]
     ys = [Decimal(str(row["y"])) for row in rows]
@@ -238,9 +294,7 @@ def calibrate(snapshot, request, x, y):
             check = recheck(xs, ys, slope, intercept, score, residuals)
             fitted = [represent(v - e) for v, e in zip(ys, residuals, strict=True)]
             result = dict(
-                reason=request["fit_reason"].strip(), all_standards=request.get("all_standards", False),
-                role_column=request.get("role_column"), standard_value=request.get("standard_value"),
-                standard_rows=[row["source_row"] for row in rows], excluded_rows=excluded,
+                **scope,
                 n=len(rows), degrees_of_freedom=len(rows)-2, weights="none", fixed_intercept=False,
                 method="ordinary_least_squares", slope=represent(slope), intercept=represent(intercept),
                 slope_unit=slope_unit(x["unit"], y["unit"]), intercept_unit=y["unit"],

@@ -4,6 +4,12 @@
 
 ## 试用方法
 
+先核对各列原始表头与量级。共同单位框只用于标注，不改变数字。`mM` 与 `mmol/L` 表示同一量级，`μM`、`µM`、`uM` 和 `μmol/L` 表示另一量级。不能把数值 1 mM 和 1000 μM 直接放在标为 mM 的同一轴上。有冲突时保留原表，按明确的换算规则准备一致的数值副本或分开绘制。无法识别的单位应查实验方法。
+
+The picker checks the supplied unit against each recognized header, including any half-width column. It recognizes common full-width spellings and checks prefixed molar labels such as `nM` and `pM`. A shared label never converts the values. Confirm the quantity and the original scale, especially for notation outside this vocabulary.
+
+完整保留原表头。全角括号和部分全角单位按等效写法比对，角色原文仍然逐字匹配。多个冲突单位、疑似单位或单独的 `M` 有歧义时，请从原始方法核实后准备带明确量名与单位的副本。此检查只覆盖受测写法。
+
 在含 `launch.py` 的目录运行。默认仅用本机浏览器预览。也可从选图台首页选择“体验三系列”。
 
 ```powershell

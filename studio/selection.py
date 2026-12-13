@@ -29,7 +29,9 @@ KEYS = {"x", "y", "x_unit", "y_unit", "y_quantity", "labels", "data_kind", "form
 
 
 class ChoiceError(ValueError):
-    pass
+    def __init__(self, message, *, diagnostics=None):
+        super().__init__(message)
+        self.diagnostics = diagnostics or []
 
 
 def require(ok, message):
@@ -67,7 +69,7 @@ def request_for(source, choice):
     for k, v in choice.items():
         if k in ("style_ref", "style_overrides"):
             require(type(v) is dict, f"{k} 需要明确的字段对象")
-        elif k in ("connect", "all_standards"):
+        elif k in ("connect", "all_standards", "acknowledge_similar_roles"):
             require(type(v) is bool, f"{k} 必须为布尔值")
         elif k == "segments":
             require(isinstance(v, list) and 2 <= len(v) <= 3, "请指定两个或三个分段")
@@ -106,7 +108,8 @@ def compile_checked(path, request, *, runs=None):
     r = prepare(path, request, runs=runs)
     if not r["plan"] or r["status"] not in ("PLAN_READY", "OFFLINE_ONLY"):
         raise ChoiceError(
-            "；".join(f"{e['location']}　{e['reason']}" for e in r["diagnostics"][:5]) or "请检查列、单位与数据来源"
+            "；".join(f"{e['location']}　{e['reason']}" for e in r["diagnostics"][:5]) or "请检查列、单位与数据来源",
+            diagnostics=r["diagnostics"],
         )
     return r["plan"]
 

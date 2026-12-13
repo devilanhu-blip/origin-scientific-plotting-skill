@@ -126,6 +126,15 @@ class Calibration(unittest.TestCase):
         save(self.folder / f"{tag}.json", dict(argv=cmd[1:], status=result.returncode, receipt=api))
         return api
 
+    def keep_similar_excluded(self, path, request):
+        pending = prepare(path, request)
+        self.assertEqual(pending["status"], "NEEDS_CONFIRMATION")
+        self.assertIsNone(pending["plan"])
+        warning = pending["diagnostics"][0]
+        self.assertEqual(warning["code"], "SIMILAR_ROLES")
+        return dict(request, acknowledge_similar_roles=True,
+                    similar_roles_sha256=warning["similar_roles_sha256"])
+
     def check_arithmetic(self, fit, standards):
         reference = oracle(standards)
         for key, value in reference.items():
@@ -140,9 +149,11 @@ class Calibration(unittest.TestCase):
         return reference
 
     def test_mixed_table(self):
-        api = self.compare_cli(self.path, MIXED, "mixed", [
+        reviewed = self.keep_similar_excluded(self.path, MIXED)
+        api = self.compare_cli(self.path, reviewed, "mixed", [
             "--x", X, "--y", Y, "--data-kind", "SIMULATED", "--fit", "calibration",
-            "--fit-reason", WHY, "--role-column", "角色", "--standard-value", "标准"])
+            "--fit-reason", WHY, "--role-column", "角色", "--standard-value", "标准",
+            "--acknowledge-similar-roles", "--similar-roles-sha256", reviewed["similar_roles_sha256"]])
         self.assertEqual(api["status"], "PLAN_READY")
         plan = api["plan"]
         data = plan["data_analysis"]
@@ -170,7 +181,7 @@ class Calibration(unittest.TestCase):
         self.assertFalse(plan["chart_semantics"]["connect"])
         self.assertFalse(plan["execution"]["native_authorized"])
         studio = Studio(self.path, runs=self.runs)
-        offer = studio.offer(studio.session_id, MIXED)
+        offer = studio.offer(studio.session_id, reviewed)
         self.assertEqual(offer["calibration"], fit)
         self.assertEqual(offer["rows"], [[line,float(x),float(y)] for line,x,y in STANDARDS])
         self.assertEqual(offer["style"]["fit_line"], plan["appearance"]["fit_line"])
@@ -283,7 +294,8 @@ class Calibration(unittest.TestCase):
 
     def test_revisions_and_confirmation(self):
         studio = Studio(self.path, runs=self.runs)
-        base = prepare(self.path, MIXED)["plan"]
+        reviewed = self.keep_similar_excluded(self.path, MIXED)
+        base = prepare(self.path, reviewed)["plan"]
         for field, change in (("appearance", dict(preset="mono")), ("delivery", dict(formats=["pdf"]))):
             plan = revise_plan(base, change)["plan"]
             self.assertEqual(plan["data_analysis"], base["data_analysis"])
@@ -291,10 +303,11 @@ class Calibration(unittest.TestCase):
             self.assertEqual(plan["digests"], {k:digest(plan[k]) for k in base["digests"]})
             self.assertEqual(plan["plan_id"], digest({k:v for k,v in plan.items() if k not in ("plan_id","digests")}))
             save(self.folder / f"{field}.json", plan)
-        prior = studio.offer(studio.session_id, MIXED)
+        prior = studio.offer(studio.session_id, reviewed)
         for change in (dict(fit_reason="方法明确指定线性响应"), dict(standard_value="质控"), dict(role_column="编号")):
             self.assertEqual(revise_plan(base, change)["status"], "REJECTED")
-        other = studio.offer(studio.session_id, {**MIXED, "fit_reason":"方法明确指定线性响应"})
+        other = studio.offer(studio.session_id, self.keep_similar_excluded(
+            self.path, {**MIXED, "fit_reason":"方法明确指定线性响应"}))
         self.assertNotEqual(prior["plan_id"], other["plan_id"])
         with self.assertRaises(ChoiceError):
             studio.confirm(prior["token"], prior["plan_id"], "plan")
@@ -302,7 +315,7 @@ class Calibration(unittest.TestCase):
         with self.assertRaises(ChoiceError):
             studio.confirm(other["token"], other["plan_id"], "plan")
         studio.load(self.path)
-        fresh = studio.offer(studio.session_id, MIXED)
+        fresh = studio.offer(studio.session_id, self.keep_similar_excluded(self.path, MIXED))
         self.assertNotEqual(fresh["plan_id"], prior["plan_id"])
         self.assertEqual(fresh["calibration"]["standard_rows"], [4,6,7,8,10])
         with self.assertRaises(ChoiceError):
@@ -366,7 +379,10 @@ class Calibration(unittest.TestCase):
                 path = self.folder / f"SIMULATED_role_{i:02}.csv"
                 path.write_text("角色,质量 [mg],电压 [mV]\nSTD,0,0.02\nSTD,1,2.4\n"
                                 f"{role},2,40\nSTD,3,6\nSTD,4,8\n", "utf8")
-                result = self.compare_cli(path, options, f"role-{i:02}")
+                request = options
+                if role in ("STD ", "std", "ＳＴＤ"):
+                    request = self.keep_similar_excluded(path, options)
+                result = self.compare_cli(path, request, f"role-{i:02}")
                 studio = Studio(path, runs=self.runs)
                 if role in pending:
                     self.assertEqual(result["status"], "REJECTED")
@@ -379,7 +395,7 @@ class Calibration(unittest.TestCase):
                     self.assertIsNone(studio.current)
                 else:
                     self.assertEqual(result["status"], "PLAN_READY")
-                    offer = studio.offer(studio.session_id, options)
+                    offer = studio.offer(studio.session_id, request)
                     self.assertEqual(offer["calibration"]["standard_rows"], [2, 3, 5, 6])
                     folder = studio.confirm(offer["token"], offer["plan_id"], "plan")
                     row = read(folder / "plan.json")["data_analysis"]["source_rows"][2]

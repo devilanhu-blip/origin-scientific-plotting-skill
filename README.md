@@ -1,8 +1,8 @@
 # Origin scientific plotting skill
 
-[简体中文](README.zh-CN.md) · **v0.7.0-alpha.1** · [Download](https://github.com/devilanhu-blip/origin-scientific-plotting-skill/releases/tag/v0.7.0-alpha.1) · [MIT](LICENSE) · [Validation](docs/validation.md)
+[简体中文](README.zh-CN.md) · **v0.7.1-alpha.1** · [Download](https://github.com/devilanhu-blip/origin-scientific-plotting-skill/releases/tag/v0.7.1-alpha.1) · [MIT](LICENSE) · [Validation](docs/validation.md)
 
-An agent can [prefill the picker](docs/agent.md) with the agreed axes, units, range, styles and formats. Review and adjust them before launching Origin. The [read-only diagnostic](docs/diagnostics.md) distinguishes offline use, the native environment and the optional 85 mm profile. One-shot results include local file paths and checksums.
+Check [column units](docs/shared-x.md) before combining traces. The planner detects mismatches between mM and μM, and asks you to inspect [similar standard labels](docs/calibration.md) before fitting. [Style cards](docs/appearance.md) no longer subsample a trace by row number.
 
 Open a local CSV or select an XLSX area, check the axes and compare three styles in a browser. With the optional Windows connector, Studio creates an editable Origin project, exports PNG and PDF, then reopens a copy to test a cell edit and an axis-title edit. All examples are simulated.
 

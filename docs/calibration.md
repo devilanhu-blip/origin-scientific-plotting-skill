@@ -4,6 +4,10 @@
 
 ## 先核对哪几行是标准
 
+**相近角色要先核对。** 例如 `标准` 与带尾空格的 `标准␠`，或 `STD` 与 `std`。界面列出逐字纳入的行和可能误排的原文。请先核对原表。只有确认这些行应保持排除时才勾选。需要更正时重新选择规则或选入经核对的新副本。更换来源、选区、轴、角色值或拟合依据须重新核对。绝不按拟合优度自动增删点。
+
+The planner reports `SIMILAR_ROLES` and withholds the plan when exact matching would exclude a near match. In the picker, `--review` can prefill the proposal but cannot pre-authorize this decision. For direct offline use only, inspect the listed rows, then pass `acknowledge_similar_roles=true` and the matching `similar_roles_sha256` from the diagnostic if the operator explicitly keeps those rows excluded. The equivalent CLI options are `--acknowledge-similar-roles` and `--similar-roles-sha256`. Do not include either field in a picker request. No values are silently rewritten.
+
 已明确标准范围、响应变量、单位及线性依据时，用一个 X 和一个 Y。以浓度为 X、无量纲吸光度为 Y 的模拟表示范。实际实验必须自行确认方法适用范围。没有依据时，只画散点。
 
 ```powershell

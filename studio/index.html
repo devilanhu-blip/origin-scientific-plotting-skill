@@ -204,6 +204,12 @@ dialog{width:min(580px,96vw);max-height:90vh;border:1px solid var(--line);paddin
 #fileChecks dl{margin:10px 0 0}
 #fileChecks dt{font-weight:600;margin-top:7px}
 #fileChecks dd{overflow-wrap:anywhere;margin:2px 0;font:12px/1.6 Consolas,monospace}
+.unitProof{font-size:12px;line-height:1.6;overflow-wrap:anywhere;color:var(--muted);border-left:2px solid #ace0d4;margin-top:8px;padding-left:9px}
+.unitProof strong{color:#853d13}
+.miniHint{font-size:12px;color:#466266;margin:7px 0 0}
+.roleCheck{margin:12px 18px;background:#fff7e8;color:#774315;padding:12px 14px;border:1px solid #edd6ad;border-radius:10px;font-size:13px;line-height:1.6;overflow-wrap:anywhere}
+.roleCheck label{color:inherit;margin:7px 0 0}
+.roleCheck ul{margin:5px 0;padding:0 0 0 16px;max-height:155px;overflow-y:auto}
 </style></head><body>
 <header><div><div class="logo"><svg viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" rx="10" fill="#075e57"/><path d="M8 8v20h21" stroke="#fff" stroke-width="1.6" fill="none"/><g fill="#a4efc9"><circle cx="13" cy="21" r="2.4"/><circle cx="19" cy="15" r="2.4"/><circle cx="25" cy="10" r="2.4"/><circle cx="26" cy="19" r="1.6"/></g></svg>Origin Studio<small>科研选图台</small></div><div class="flow"><span class="badge green" id="mode">本机运行</span><button id="close" class="quiet">结束会话</button></div></div></header>
 <main>
@@ -277,7 +283,8 @@ dialog{width:min(580px,96vw);max-height:90vh;border:1px solid var(--line);paddin
 <label id="quantityLabel">共同 Y 量名<input id="yQuantity" placeholder="如 电压" maxlength="32"></label>
 <label id="yUnitLabel">Y 轴单位<input id="y_unit" placeholder="如 mV" maxlength="32"></label>
 </div>
-<div class="order" id="unitHelp">请核对识别的单位，无量纲填写 1。</div></section>
+<div class="order" id="unitHelp">请核对识别的单位，无量纲填写 1。</div>
+<div class="unitProof" id="unitProof" hidden></div></section>
 <section hidden data-step="analysis"><h2><span>03</span>图型与顺序</h2><div id="plotMode" class="toggle"><button data-kind="scatter">散点</button><button data-kind="line">折线</button><button data-kind="linesymbol">点线</button></div>
 <div id="segControls"><label>单列分段<select id="segmentMode"></select></label><div class="subform" id="ranges" hidden></div></div>
 <div id="connection" class="subform" hidden><label>连接依据<input id="reason" placeholder="例如，按仪器采集顺序连线" maxlength="160"></label>
@@ -311,6 +318,12 @@ dialog{width:min(580px,96vw);max-height:90vh;border:1px solid var(--line);paddin
 </aside>
 <div>
 <article><div class="row panelhead"><h2 id="chartTitle">数据预览</h2><span class="badge">浏览器离线草图</span></div>
+<div class="roleCheck" id="roleCheck" hidden>
+<b>发现相似角色 · 请逐行核对</b><div id="roleExact"></div>
+<ul id="roleNear" tabindex="0" aria-label="近似角色与原行"></ul>
+<div>␠ 表示空格。仅逐字匹配的记录纳入。若需更正，请修改数据副本后重新选入。</div>
+<label class="checks"><input type="checkbox" id="roleAck">我已核对，保留上面列出的近似角色为排除行</label>
+</div>
 <div class="stage"><svg id="chart" role="img" aria-label="所选数据的浏览器预览"></svg><div id="empty" class="message" hidden></div></div>
 <div id="legend" aria-label="系列图例"></div>
 <div class="meta dim"><span id="facts">根据表格核对坐标</span><span id="kindHint">原生默认页</span></div>
@@ -324,6 +337,7 @@ dialog{width:min(580px,96vw);max-height:90vh;border:1px solid var(--line);paddin
   </div>
  </div>
  <div class="cards" id="cards"></div>
+ <div class="miniHint" id="miniHint"></div>
  <div id="editPen" hidden>
   <p class="small" id="penEmpty">请先完成选列和单位核对。</p>
   <div id="penControls" hidden>
@@ -431,7 +445,9 @@ const set=(id,msg)=>$(id).textContent=msg;
 function problem(msg=''){$('problem').hidden=!msg;set('problem',msg);if(msg)$('problem').scrollIntoView({block:'nearest'})}
 async function api(action,data){
  const options=data?{method:'POST',headers:{'Content-Type':'application/json','X-Studio':token},body:JSON.stringify(data)}:{};
- const res=await fetch(action,options); const body=await res.json();if(!res.ok)throw Error(body.error||'请求失败');return body
+ const res=await fetch(action,options); const body=await res.json();
+ if(!res.ok)throw Object.assign(Error(body.error||'请求失败'),{diagnostics:body.diagnostics||[]});
+ return body
 }
 function lock(flag){busy=flag;document.body.classList.toggle('wait',flag);$('work').inert=flag;$('welcome').inert=flag;$('bookStep').inert=flag;$('close').disabled=flag}
 function element(tag,txt){const el=document.createElement(tag);el.textContent=txt;return el}
@@ -550,6 +566,7 @@ function showPanel(name){
 for(const b of $('formNav').children)b.onclick=()=>showPanel(b.dataset.panel);
 $('panelNext').onclick=()=>showPanel($('panelNext').dataset.to);
 function styleTab(tab){
+ $('miniHint').hidden=tab!=='cards';
  for(const b of $('designNav').children){
   const on=b.dataset.tab===tab;
   b.setAttribute('aria-pressed',String(on));$(b.dataset.tab).hidden=!on
@@ -569,10 +586,15 @@ function buildCards(){
  drawCards(null)
 }
 function drawCards(p){
- // A miniature is only a visual comparison. The main preview retains every data row.
+ // Never thin the curve by index. Dense series get a key, not a surrogate shape.
  const rows=p?.rows||[],fit=p?.calibration,kind=p?.kind||'scatter';
+ const legendOnly=rows.length>1000;
+ const hint=!p?'仅示意点形和颜色，选列后再比较。':legendOnly?
+  '仅示点线风格 · 本表超过 1,000 行，请在主图检查曲线与峰谷。':
+  '内置基准 · 全部 '+rows.length+' 行。实际微调和预设以主图为准。';
+ set('miniHint',hint);
  let x0=Infinity,x1=-Infinity,y0=Infinity,y1=-Infinity;
- for(const [,x,...v] of rows){
+ for(const [,x,...v] of legendOnly?[]:rows){
   x0=Math.min(x0,x);x1=Math.max(x1,x);
   if(p.error){y0=Math.min(y0,v[2]);y1=Math.max(y1,v[3])}
   else{y0=Math.min(y0,...v);y1=Math.max(y1,...v)}
@@ -591,11 +613,22 @@ function drawCards(p){
    card.title='示意点。选列完成后展示当前数据';continue
   }
   const slots=base.series||[base];
-  card.title=rows.length>120?'当前数据缩略图，每系列最多展示 120 个观测':'当前数据缩略图';
+  card.title=hint;
+  if(legendOnly){
+   g.replaceChildren();
+   const keys=fit?[...slots,base.fit_line]:slots;
+   keys.forEach((s,i)=>{
+    const cy=(i+1)*60/(keys.length+1),isFit=fit&&i===keys.length-1;
+    if(kind!=='scatter'||isFit)svg(g,'line',{x1:10,x2:92,y1:cy,y2:cy,stroke:s.color,
+     'stroke-dasharray':({dash:'5 3',dot:'1 3'})[s.line]||'none','stroke-width':s.line_width});
+    if(kind!=='line'&&!isFit)marker(g,s,51,cy,s.symbol_size*.68)
+   });
+   continue
+  }
   if(fit)svg(g,'line',{x1:u(0),y1:v(sy.at(fit.slope*x0+fit.intercept)),x2:u(1),y2:v(sy.at(fit.slope*x1+fit.intercept)),stroke:base.fit_line.color,'stroke-width':base.fit_line.line_width*.85});
   slots.forEach((s,i)=>{
    const part=p.segments?.[i],all=part?rows.slice(part.first-1,part.last):rows,index=part?2:2+i;
-   const sample=all.length<=120?all:Array.from({length:120},(_,j)=>all[Math.round(j*(all.length-1)/119)]);
+   const sample=all;
    const pairs=sample.map(r=>[u(sx.at(r[1])),v(sy.at(r[index]))]);
    if(p.error)for(const r of sample){
     const x=u(sx.at(r[1])),l=v(sy.at(r[4])),h=v(sy.at(r[5]));
@@ -771,6 +804,21 @@ function updateCommon(){
  const units=entries.map(c=>c?.unit).filter(Boolean);
  $('y_unit').value=units.length===entries.length?units[0]:'';
 }
+function showUnits(){
+ const box=$('unitProof');box.replaceChildren();
+ const hints=[['X',$('x').value,'x_unit'],...ys().map((s,i)=>[seriesCount===1?'Y':'Y'+(i+1),s.value,'y_unit'])];
+ if($('useWidth').checked)hints.push(['半宽',$('widthColumn').value,'widthUnit']);
+ for(const [axis,name,field] of hints){
+  const col=lookup(name);if(!col)continue;
+  const raw=(col.header_units||[]).join('、')||col.unit;
+  const unknown=col.unit_hints?.length?'请核对「'+col.unit_hints.join('、')+'」':'';
+  const asked=$(field).value.trim();
+  const row=element('div',axis+' · '+columnName(col)+'　'+([raw,unknown].filter(Boolean).join(' · ')||'未识别'));
+  if(asked&&asked!==raw)row.append(element('strong',' → '+asked+'（仅标注，不换算）'));
+  box.append(row)
+ }
+ box.hidden=!box.childElementCount
+}
 function setCount(count,preset){
  const retained=ys().map((node,i)=>({value:node?.value||'',label:$('tag'+i)?.value||''}));
  if(preset)retained.length=0;
@@ -845,6 +893,7 @@ function drawErrors(el,rows,xx,yy,sx,sy,pen){
 }
 function fitEnabled(){return $('analysis').value==='calibration'}
 function resetFit(){
+ clearRoleReview();
  $('analysis').value='';$('fitReason').value='';$('fitScope').value='';
  $('standardValue').value='';$('roleColumn').value='';syncFit()
 }
@@ -873,6 +922,26 @@ function rowList(rows){
  if(!rows.length)return '无';
  return rows.length>20?rows.slice(0,20).join('、')+' …（共 '+rows.length+' 行）':rows.join('、')
 }
+let roleReview=null;
+const visibleRole=value=>String(value).replace(/ /g,'␠').replace(/\u3000/g,'〔全角空格〕')
+ .replace(/\t/g,'⇥').replace(/\n/g,'↵').replace(/\r/g,'␍').replace(/[\p{Cf}\p{Z}]/gu,c=>'〔U+'+c.codePointAt(0).toString(16).toUpperCase().padStart(4,'0')+'〕');
+function clearRoleReview(){
+ roleReview=null;$('roleAck').checked=false;$('roleCheck').hidden=true;
+ $('roleNear').replaceChildren();set('roleExact','')
+}
+function roleIdentity(c){
+ return JSON.stringify([st.session,c.data_kind,c.x,c.y,c.x_unit,c.y_unit,c.fit,c.fit_reason,c.role_column,c.standard_value,c.all_standards])
+}
+function showRoleReview(d,c){
+ clearRoleReview();roleReview={key:roleIdentity(c),hash:d.similar_roles_sha256};
+ $('roleCheck').hidden=false;
+ set('roleExact','纳入「'+visibleRole(d.standard_value)+'」 '+d.standard_rows.length+' 条 · 原行 '+rowList(d.standard_rows)+
+   '。共排除 '+d.excluded_rows.length+' 条 · 原行 '+rowList(d.excluded_rows.map(r=>r.source_row))+'。其中相似角色如下。');
+ for(const item of d.similar_roles){
+  $('roleNear').append(element('li','排除「'+visibleRole(item.role)+'」 '+item.count+' 条 · 原行 '+item.source_rows.join('、')))
+ }
+}
+$('roleAck').onchange=()=>update(0);
 function fitDisplay(p){
  const f=p.calibration;if(!f)return;
  $('fitReview').hidden=false;
@@ -882,7 +951,7 @@ function fitDisplay(p){
  const table=$('fitTable');
  const add=(row,tag='td')=>{const tr=element('tr','');for(const text of row)tr.append(element(tag,text));table.append(tr)};
  const records=p.rows.map(([n,x,y],i)=>[n,x,y,numberLabel(f.fitted[i]),numberLabel(f.residuals[i])]);
- for(const r of f.excluded_rows)records.push([r.source_row,'排除',r.role,'—','—']);
+ for(const r of f.excluded_rows)records.push([r.source_row,'排除',visibleRole(r.role),'—','—']);
  records.sort((a,b)=>a[0]-b[0]);
  const size=40,pages=Math.ceil(records.length/size);
  function page(index){
@@ -934,12 +1003,15 @@ function prefillProposal(seed){
 }
 function verifyProposal(p,choice){
  if(!st.proposal)return;
+ if(st.proposal.pending_roles){
+  set('proposalNote','预填方案已补充 · 请核对名单与设置');return
+ }
  const matches=st.proposal.plan_id===p.plan_id;
  if(!matches&&JSON.stringify(choice)===initialChoice){
   set('proposalNote','预填计划有变化');
   throw Error('页面重新生成的计划与 Agent 方案不一致，已暂停。请核实原表与选项。')
  }
- set('proposalNote',matches?'Agent 方案 · 已核对，等你确认':'已调整 Agent 方案 · 请复核设置')
+ set('proposalNote',matches?'Agent 预填一致 · 请核实单位和实验依据':'已调整 Agent 方案 · 请复核设置')
 }
 function choose(){
  const y=ys().map(e=>e.value);
@@ -966,6 +1038,10 @@ function choose(){
   if($('fitScope').value==='all')c.all_standards=true;
   if($('fitScope').value==='role'){c.role_column=$('roleColumn').value;c.standard_value=$('standardValue').value}
  }
+ if(roleReview&&roleReview.key!==roleIdentity(c))clearRoleReview();
+ if(roleReview&&$('roleAck').checked){
+  c.acknowledge_similar_roles=true;c.similar_roles_sha256=roleReview.hash
+ }
  return c
 }
 function unavailable(msg,bad=false){
@@ -978,7 +1054,7 @@ function unavailable(msg,bad=false){
 }
 function update(delay=130){
  if(busy||!st?.source)return;
- clearTimeout(timer);const seq=++sequence;plan=null;problem();syncFit();
+ clearTimeout(timer);const seq=++sequence;plan=null;problem();syncFit();showUnits();
  const context=lookContext();if(context!==styleScope){resetLook();styleScope=context}
  marking();updateLabState();
  const sized=$('pageWidth').value==='85mm';$('layoutHelp').hidden=!sized;
@@ -1019,13 +1095,21 @@ function update(delay=130){
    set('summary',(st.native?outputs:'拟导出 '+p.delivery.formats.map(v=>v.toUpperCase()).join(' + ')+' · 本次仅保存计划')+(sized?'　·　85 mm':''));
    set('detail',p.native_issue||(!st.native?'本次仅生成离线计划':'原生绘制后重开并检查可编辑性'));
    $('save').disabled=false;$('draw').disabled=!!p.native_issue||!st.native;preview();
- }catch(e){if(seq===sequence)unavailable(e.message
+ }catch(e){
+  if(seq!==sequence)return;
+  const near=e.diagnostics?.find(d=>d.code==='SIMILAR_ROLES');
+  if(near&&near.similar_roles&&near.excluded_rows){
+   showRoleReview(near,c);
+   return unavailable('请核对上方相似的角色原文。只有逐字匹配的行才会纳入。',true)
+  }
+  unavailable(e.message
+    .replace(/\bx_unit\b/g,'X 轴单位').replace(/\by_unit\b/g,'Y 轴单位')
     .replace(/labels\[(\d+)\]/g,(_,n)=>'图例 '+(Number(n)+1))
     .replace(/y\[(\d+)\]/g,(_,n)=>'Y'+(Number(n)+1))
     .replace(/style_overrides\.(y|s)(\d+)\.?/g,'系列 $2 · ').replace(/style_overrides.fit_line/g,'拟合线').replace(/style_ref/g,'预设')
     .replace(/column\[(\d+)\]/g,'第 $1 列').replace(/error_column/g,'半宽列').replace(/error_definition/g,'半宽定义').replace(/error_source/g,'半宽来源').replace(/error_unit/g,'半宽单位')
     .replace(/standard_value/g,'标准的原文').replace(/role_column/g,'角色列').replace(/fit_reason/g,'拟合依据')
-    .replace(/y_quantity/g,'共同 Y 量名'),true)}
+    .replace(/y_quantity/g,'共同 Y 量名').replace(/。；/g,'。 '),true)}
  },delay)
 }
 const isWorkbook=()=>st?.source?.format==='xlsx';
@@ -1235,6 +1319,7 @@ $('draw').onclick=()=>{
  }
  if(p.calibration){
   const f=p.calibration;
+  if(roleReview&&$('roleAck').checked)show.push(['相似角色','已核对，保留排除。'+Array.from($('roleNear').children,li=>li.textContent).join('；')]);
   show.find(pair=>pair[0]==='数据')[1]=f.n+' 个标准 · 原行 '+rowList(f.standard_rows);
   show.push(['纳入规则',f.all_standards?'全表均为标准':f.role_column+' = 「'+f.standard_value+'」'],
     ['排除原行',rowList(f.excluded_rows.map(v=>v.source_row))],['线性依据',f.reason],
@@ -1298,6 +1383,14 @@ async function submit(action){
 }
 $('go').onclick=()=>submit('native');$('save').onclick=()=>submit('plan');
 $('folder').onclick=async()=>{try{await api('folder',{})}catch(e){problem(e.message)}};
-$('close').onclick=async()=>{if(busy)return;try{await api('close',{})}finally{document.querySelector('main').replaceChildren(element('p','本次选图已结束。已保存的文件仍在本机，可关闭此页面。'));$('close').disabled=true;set('mode','会话已结束')}};
+$('close').onclick=async()=>{
+ if(busy)return;
+ lock(true);clearTimeout(timer);++sequence;++librarySeq;plan=null;
+ try{await api('close',{})}
+ finally{
+  document.querySelector('main').replaceChildren(element('p','本次选图已结束。已保存的文件仍在本机，可关闭此页面。'));
+  document.body.classList.remove('wait');set('mode','会话已结束')
+ }
+};
 window.addEventListener('resize',()=>preview());load('state');
 </script></body></html>

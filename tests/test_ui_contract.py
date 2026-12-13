@@ -630,6 +630,54 @@ class UIContract(unittest.TestCase):
                 server.shutdown()
                 thread.join(5)
 
+    def test_role_warning_and_confirmation_round_trip(self):
+        source = "身份,含量 [mg/L],吸光度 [1]\nSTD,0,0.10\nstd ,1,0.25\nSTD,2,0.30\nSTD,3,0.42\n"
+        self.path.write_text(source, "utf-8")
+        self.studio.load(self.path)
+        q = dict(x="含量 [mg/L]", y="吸光度 [1]", data_kind="SIMULATED",
+                 fit="calibration", fit_reason="模拟方法规定标准范围内吸光度与浓度呈线性",
+                 role_column="身份", standard_value="STD")
+        with self.local_http() as call:
+            def attempt(**change):
+                status, raw = call("offer", dict(session=self.studio.session_id, choice={**q, **change}))
+                return status, json.loads(raw)
+
+            status, body = attempt()
+            self.assertEqual(status, 400)
+            self.assertNotIn("token", body)
+            alert = next(x for x in body["diagnostics"] if x["code"] == "SIMILAR_ROLES")
+            self.assertNotIn("pending_seed", alert)
+            self.assertEqual(alert["standard_rows"], [2, 4, 5])
+            self.assertEqual(alert["similar_roles"][0]["source_rows"], [3])
+            self.assertEqual(alert["similar_roles"][0]["role"], "std ")
+            self.assertEqual(attempt(acknowledge_similar_roles=True)[0], 400)
+            self.assertEqual(attempt(acknowledge_similar_roles=True, similar_roles_sha256="a"*64)[0], 400)
+            status, offer = attempt(acknowledge_similar_roles=True,
+                                    similar_roles_sha256=alert["similar_roles_sha256"])
+            self.assertEqual(status, 200)
+            self.assertEqual([row[0] for row in offer["rows"]], [2, 4, 5])
+            self.assertEqual(call("submit", submission(offer))[0], 200)
+            self.assertEqual(self.finish()["status"], "done")
+            folder = self.app.folder
+            request = read(folder/"confirmation.json")["request"]
+            self.assertEqual(request["similar_roles_sha256"], alert["similar_roles_sha256"])
+            self.assertTrue(request["acknowledge_similar_roles"])
+            self.worker.assert_not_called()
+
+    def test_report_conflicting_concentration_scale_without_token(self):
+        self.path.write_text("时间 [s],甲 [mM],乙 [μM]\n0,1,1000\n1,2,2000\n", "utf8")
+        self.studio.load(self.path)
+        with self.local_http() as call:
+            q = dict(x="时间 [s]", y=["甲 [mM]", "乙 [μM]"], y_quantity="浓度",
+                     labels=["甲", "乙"], data_kind="SIMULATED", y_unit="mM")
+            status, raw = call("offer", dict(session=self.studio.session_id, choice=q))
+            self.assertEqual(status, 400)
+            detail = json.loads(raw)
+            self.assertNotIn("token", detail)
+            self.assertIn("UNIT_CONFLICT", [d["code"] for d in detail["diagnostics"]])
+            self.assertIsNone(self.studio.current)
+            self.worker.assert_not_called()
+
     def test_local_http(self):
         with self.local_http() as call:
             status, html = call("")

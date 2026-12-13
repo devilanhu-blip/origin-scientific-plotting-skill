@@ -27,6 +27,8 @@ Use [individual styles and saved editions](../../../docs/appearance.md) for a se
 
 ## Linear standard curves
 
+When `SIMILAR_ROLES` is reported, show the exact membership and possible spelling or whitespace variants with physical row numbers. Never acknowledge a near match on someone else's behalf. Let the operator resolve it in the picker. Check the original scale of each selected column before combining concentrations. Typing a common unit cannot rescale any observations.
+
 Use the [calibration guide](../../../docs/calibration.md). Require one X and one Y, units, an explicit linear rationale and either an all-standard declaration or a role column with the exact standard value. Confirm each excluded row. Use unweighted least squares with a free intercept within the standard range. Inspect the saved FitLinear operation, coefficients, curve and residuals in `calibration.json`. Never infer unknown concentrations, weights or validity from R².
 
 ## Native Y errors for one response

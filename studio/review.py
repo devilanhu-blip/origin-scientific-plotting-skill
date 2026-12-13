@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 
 from .agent_entry import _unique_fields
+from .calibration import ROLE_ACK
 from .selection import ChoiceError, require, KEYS
 
 MAX_REQUEST = 32768
@@ -23,6 +24,7 @@ def read_request(path):
             raise ValueError()
         request = json.loads(content.decode("utf-8-sig"), object_pairs_hook=_unique_fields, parse_constant=_reject)
         require(type(request) is dict, "请提供绘图请求对象")
+        require(not set(request).intersection(ROLE_ACK), "预填文件不能代为确认近似角色。")
         names = {"expected_sha256", "expected_range_sha256", "sheet", "cell_range"}
         require(not set(request) - KEYS - names, "仅接受绘图选项，不接受路径、执行命令或已保存的回执")
         json.dumps(request, ensure_ascii=False, allow_nan=False).encode("utf8")
@@ -36,6 +38,9 @@ def read_request(path):
 def prefill(studio, request):
     """Bind to the selected path and sheet. Expose only display fields to the current page."""
     request = deepcopy(request)
+    studio.cancel()
+    studio.proposal = None
+    require(not set(request).intersection(ROLE_ACK), "预填方案不能代为确认近似角色。")
     source = studio.source
     require(source and not studio.browser_import, "请选择本机数据文件")
     require(request.pop("expected_sha256", source["sha256"]) == source["sha256"], "原表与预填方案的摘要不符")
@@ -48,7 +53,12 @@ def prefill(studio, request):
     if "expected_range_sha256" in request:
         require(source.get("range_sha256") and request.pop("expected_range_sha256") == source["range_sha256"],
                 "选区与预填方案的摘要不符")
-    offer = studio.offer(studio.session_id, request)
+    try:
+        offer = studio.offer(studio.session_id, request)
+    except ChoiceError as exc:
+        if len(exc.diagnostics) != 1 or exc.diagnostics[0]["code"] != "SIMILAR_ROLES":
+            raise
+        offer = exc.diagnostics[0]["pending_seed"]
     try:
         ref = offer["style"].get("style_ref")
         preset_name = studio.read_style(ref)["name"] if ref else ""
@@ -62,6 +72,8 @@ def prefill(studio, request):
         if "calibration" in offer:
             fit = offer["calibration"]
             prepared["fit"] = {k: fit[k] for k in ("reason", "all_standards", "role_column", "standard_value")}
+        if offer.get("pending_roles"):
+            prepared.update(pending_roles=True, fit=deepcopy(offer["fit"]))
         prepared["explicit_units"] = {k: request[k].strip() for k in ("x_unit", "y_unit", "error_unit")
                                       if k in request}
         studio.proposal = (studio.session_id, prepared)

@@ -6,7 +6,7 @@ import unicodedata
 
 from .calibration import FIELDS, MIN_STANDARDS, calibrate, validate_calibration
 from .half_width import FIELDS as ERROR_FIELDS, bind_error, validate_error
-from .source import UNIT_ALIASES, UNKNOWN_UNITS, describe, issue, selected_rows
+from .source import UNKNOWN_UNITS, describe, issue, selected_rows, unit_key
 from .style_presets import StyleLibrary, apply_style, check as check_style
 
 VERSION = "P3"
@@ -117,6 +117,26 @@ def validate_kind(source, request):
         return issue("SIMULATED_SOURCE", "data_kind", "已标注的模拟材料或随附示例必须保留 SIMULATED 类别。")
 
 
+def unit_evidence(source, request, diagnostics):
+    """Expose all selected headers with their original spellings and physical coordinates."""
+    for diagnostic in diagnostics:
+        if diagnostic["code"] not in {"UNIT_REQUIRED", "UNIT_INVALID", "UNIT_CONFLICT",
+                                      "UNIT_MISMATCH", "UNIT_UNCONFIRMED", "ERROR_UNIT"}:
+            continue
+        role = diagnostic["location"].split("_", 1)[0]
+        field = "error_column" if role == "error" else role
+        selected = request.get(field)
+        headers = list(selected) if isinstance(selected, list) else [selected]
+        if role == "error":
+            headers.insert(0, request.get("y"))
+        diagnostic["requested_unit"] = request.get(role + "_unit")
+        diagnostic["columns"] = [
+            {k: v for k, v in source["columns"][source["headers"].index(header)].items()
+             if k != "segment_candidates"}
+            for header in headers if header in source["headers"]
+        ]
+
+
 def select_axis(source, request, role, diagnostics):
     field = "error_column" if role == "error" else role
     header = request.get(field)
@@ -135,6 +155,8 @@ def select_axis(source, request, role, diagnostics):
     column = source["columns"][source["headers"].index(header)].copy()
     # Suggestions are inspected separately. Only an explicit selection enters the plan.
     column.pop("segment_candidates", None)
+    hints = column.pop("unit_hints", [])
+    column.pop("unit_key", None)
     location = f"{role}_unit column[{column['column']}] {header}"
     if column.get("unit_conflict"):
         units = "、".join(column["unit_conflict"])
@@ -152,11 +174,17 @@ def select_axis(source, request, role, diagnostics):
         return
     if explicit is not None:
         for observed in column.get("header_units", []):
-            if UNIT_ALIASES.get(observed, observed) != UNIT_ALIASES.get(explicit, explicit):
+            if unit_key(observed) != unit_key(explicit):
                 diagnostics.append(
-                    issue("UNIT_CONFLICT", location, f"表头单位 {observed} 与指定单位 {explicit} 冲突。")
+                    issue("UNIT_CONFLICT", location,
+                          f"表头单位 {observed} 与指定单位 {explicit} 冲突。请逐列核对或先按依据换算后另存。")
                 )
                 return
+    if any(unit_key(v) != unit_key(unit) for v in hints):
+        diagnostics.append(issue("UNIT_UNCONFIRMED", location,
+                                 f"标注「{'、'.join(hints)}」含义待核对，不能直接指定为 {unit}。"
+                                 "若为样品或批号，请在列标题中写明后再选。"))
+        return
     return {
         **column,
         "unit": unit,
@@ -208,7 +236,7 @@ def shared_axis(request, axes, diagnostics):
     first = axes[0]
     for axis in axes[1:]:
         unit, reference = axis["unit"], first["unit"]
-        if UNIT_ALIASES.get(unit, unit) != UNIT_ALIASES.get(reference, reference):
+        if unit_key(unit) != unit_key(reference):
             diagnostics.append(
                 issue(
                     "UNIT_MISMATCH",
@@ -406,10 +434,12 @@ def compile_plan(snapshot, request, *, runs=None):
         error = select_axis(source, request, "error", diagnostics)
         diagnostics.extend(validate_error(request, error, y))
     if diagnostics:
+        unit_evidence(source, request, diagnostics)
         pending = {
             "DATA_KIND_REQUIRED",
             "AXIS_REQUIRED",
             "UNIT_REQUIRED",
+            "UNIT_UNCONFIRMED",
             "Y_QUANTITY_REQUIRED",
             "LABELS_REQUIRED",
         }
@@ -424,7 +454,7 @@ def compile_plan(snapshot, request, *, runs=None):
     else:
         rows = list(selected_rows(snapshot, x, ys))
     enough = len(rows) >= minimum
-    if not enough:
+    if not enough and not calibration:
         diagnostics.append(issue("NATIVE_MIN_ROWS", "source.row_count", "仅供离线核对，原生写表至少需要两条观测。"))
     data = {
         key: source[key] for key in ("name", "source_ref", "sha256", "encoding", "headers", "row_count")
@@ -489,7 +519,7 @@ def compile_plan(snapshot, request, *, runs=None):
     if calibration:
         data.update(model="linear", source_rows=source_rows, calibration=calibration)
         chart.update(standard_rows=calibration["standard_rows"],
-                     row_range=[rows[0]["source_row"], rows[-1]["source_row"]])
+                     row_range=[rows[0]["source_row"], rows[-1]["source_row"]] if rows else [])
         style["fit_line"] = dict(color=EXTRA_COLORS[style["preset"]][0], line="solid",
                                  line_width=2.5 if style["preset"] == "talk" else 1.5)
     if is_excel:
@@ -513,6 +543,20 @@ def compile_plan(snapshot, request, *, runs=None):
             page="85mm",
             layout=dict(width_mm=85, tolerance_mm=0.1, min_font_pt=7.0, purpose="tested single-column request"),
         )
+    if calibration and calibration.get("acknowledge_similar_roles") is False:
+        # The picker may display the choices, but this partial state has no fit,
+        # plan identity, submission token, or permission to execute.
+        warning = issue("SIMILAR_ROLES", "standard_value",
+                        "有近似角色未按原文匹配。请核对原行，确认保持排除或更正角色后再拟合。")
+        for key in ("standard_value", "role_column", "standard_rows", "excluded_rows",
+                    "similar_roles", "similar_roles_sha256"):
+            warning[key] = calibration[key]
+        warning["pending_seed"] = dict(
+            data_kind=data["data_kind"], x=x, y=y, ys=None, kind=kind, connect=False,
+            connect_reason="", segments=[], legend=[], error=None, style=style, delivery=delivery,
+            plan_id=None, pending_roles=True, fit=calibration,
+        )
+        return "NEEDS_CONFIRMATION", None, [warning]
     groups = dict(data_analysis=data, chart_semantics=chart, appearance=style, delivery=delivery)
     version = "P2" if len(ys) > 1 else "P1"
     if segments or chart["connect"]:
