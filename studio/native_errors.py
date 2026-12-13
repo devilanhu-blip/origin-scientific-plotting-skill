@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import math
 from .selection import require
-from .source import UNIT_ALIASES
+from .source import unit_key
 
 XY = "[StudioData]XYData"
 GRAPH = "StudioGraph"
@@ -11,10 +11,13 @@ ERROR_PID = 231
 
 
 def validate(data, chart, bindings):
+    if "errors" in data:
+        _validate_dual(data,chart,bindings)
+        return
     spec = data["error"]
     y_unit, h_unit = data["y"]["unit"], spec["unit"]
     require(not data.get("ys") and data["model"] == "none"
-            and UNIT_ALIASES.get(y_unit, y_unit) == UNIT_ALIASES.get(h_unit, h_unit)
+            and unit_key(y_unit) == unit_key(h_unit)
             and spec["kind"] == "symmetric_absolute_y_half_width" and spec["definition"].strip()
             and spec["source"].strip() and spec["column"] == chart["error_column"],
             "Expected documented, same-unit absolute Y half-widths")
@@ -40,16 +43,54 @@ def validate(data, chart, bindings):
                 "The error column or phase binding changed")
 
 
-def designate(op, sheet):
+def series_rows(data,index):
+    if "errors" not in data:
+        return data["rows"]
+    return [
+        dict(source_row=r["source_row"],x=r["x"],y=r["ys"][index],h=r["hs"][index],
+             lower=r["lowers"][index],upper=r["uppers"][index])
+        for r in data["rows"]
+    ]
+
+
+def _validate_dual(data,chart,bindings):
+    require(len(data["ys"])==len(data["errors"])==len(bindings)==chart["series"]==2
+            and len(data["error_bindings"])==2 and not chart.get("segments") and not chart.get("traces")
+            and "error" not in data and data["model"]=="none", "Invalid paired half-width request")
+    used = [data["x"]["column"],*[y["column"] for y in data["ys"]]]
+    require(chart["error_columns"] == [e["column"] for e in data["errors"]]
+            and len(set(used+chart["error_columns"])) == 5, "Reused data or error column")
+    for j,(axis,spec,binding) in enumerate(zip(data["ys"],data["errors"],data["error_bindings"],strict=True)):
+        rows=series_rows(data,j)
+        require(axis["unit"] and unit_key(axis["unit"])==unit_key(data["y"]["unit"])==unit_key(spec["unit"])
+                and spec["kind"]=="symmetric_absolute_y_half_width"
+                and spec["source"].strip() and spec["definition"].strip(), "Missing half-width meaning or unit")
+        require(bindings[j]==(2*j+1,1,len(rows)) and binding["id"]==f"e{j+1}"
+                and binding["parent_id"]==f"y{j+1}" and binding["parent_plot"]==2*j+1
+                and binding["error_plot"]==2*j+2 and binding["y_column"]==axis["column"]
+                and binding["error_column"]==spec["column"]
+                and [binding["first"],binding["last"]]==[1,len(rows)]
+                and [binding["start"],binding["end"]]==[rows[0]["source_row"],rows[-1]["source_row"]]
+                and binding["source_rows"]==[r["source_row"] for r in rows], "Paired error association changed")
+        for r in rows:
+            y,h=r["y"],r["h"]
+            require(type(h) in (float,int) and h>=0 and all(math.isfinite(v) for v in (h,y,y-h,y+h))
+                    and (not h or y-h<y<y+h) and r["lower"]==y-h and r["upper"]==y+h,
+                    "Incorrect paired half-width or endpoint")
+
+
+def designate(op, sheet, dual=False):
     """Set X, Y and metadata before assigning the error designation."""
-    for i, role in ((0, "X"), (1, "Y"), (3, "N"), (2, "E")):
+    columns = ((0,"X"),(1,"Y"),(3,"Y"),(5,"N"),(2,"E"),(4,"E")) if dual else (
+        (0,"X"),(1,"Y"),(3,"N"),(2,"E"))
+    for i, role in columns:
         require(sheet.obj.SetColDesignations(role, 0, i, i) is True, "Origin rejected a column designation")
-    check_columns(op, sheet)
+    check_columns(op, sheet, dual)
 
 
-def check_columns(op, sheet):
-    expected = [op.po.COLTYPE_X, op.po.COLTYPE_Y, op.po.COLTYPE_ERROR, op.po.COLTYPE_NONE]
-    require(sheet.cols == 4 and [sheet.obj[i].GetType() for i in range(4)] == expected,
+def check_columns(op, sheet, dual=False):
+    expected = [op.po.COLTYPE_X]+[op.po.COLTYPE_Y,op.po.COLTYPE_ERROR]*(2 if dual else 1)+[op.po.COLTYPE_NONE]
+    require(sheet.cols == len(expected) and [sheet.obj[i].GetType() for i in range(sheet.cols)] == expected,
             "X, Y, error or source row column has the wrong Origin designation")
 
 
@@ -86,9 +127,9 @@ def child(node, name):
     raise ValueError("Missing ErrorBar2D setting " + name)
 
 
-def read(op, layer, sheet):
+def read(op, layer, sheet, dual=False):
     """Match each error object by its dataset ID, role and row range."""
-    check_columns(op, sheet)
+    check_columns(op, sheet, dual)
     names = [sheet.obj[i].GetDatasetName() for i in range(sheet.cols)]
     require(all(names) and len(set(names)) == len(names), "Ambiguous worksheet datasets")
     plots = slots(layer)
@@ -97,7 +138,8 @@ def read(op, layer, sheet):
     for i in range(0, len(plots), 2):
         main, error = plots[i:i+2]
         slot = i+2
-        require(main.obj.GetDatasetName() == names[1] and error.obj.GetDatasetName() == names[2]
+        col = i+1 if dual else 1
+        require(main.obj.GetDatasetName() == names[col] and error.obj.GetDatasetName() == names[col+1]
                 and layer.get_float(f"plot{slot}.pid") == ERROR_PID, "Wrong Y-error dataset or plot type")
         first, last = query(op, slot, "-b"), query(op, slot, "-e")
         require(1 <= first <= last <= sheet.rows and first == int(first) and last == int(last),
@@ -109,36 +151,43 @@ def read(op, layer, sheet):
         require(query(op, slot, "-erdy") == 0, "Origin did not confirm a symmetric error plot")
         require(settings == dict(DirectionPlus=1, DirectionMinus=1, EndVal=0)
                 and skip == offset == 0, f"Unsupported error settings {settings}, skip={skip}, offset={offset}")
-        ys = sheet.to_list(1)[first-1:last]
-        hs = sheet.to_list(2)[first-1:last]
+        ys = sheet.to_list(col)[first-1:last]
+        hs = sheet.to_list(col+1)[first-1:last]
         endpoints = [[y-h, y+h] for y, h in zip(ys, hs, strict=True)]
         results.append(dict(parent_plot=slot-1, error_plot=slot, plot_type=ERROR_PID,
-                            source=XY+"!"+sheet.obj[2].GetName(), dataset=names[2],
-                            unit=sheet.get_label(2, "U"), settings=settings, visible=True,
+                            source=XY+"!"+sheet.obj[col+1].GetName(), dataset=names[col+1],
+                            unit=sheet.get_label(col+1, "U"), settings=settings, visible=True,
                             color="#%02X%02X%02X" % tuple(error.color),
                             skip=skip, offset=offset, range=[first,last],
-                            h=hs, endpoints=endpoints, source_rows=sheet.to_list(3)[first-1:last]))
+                            h=hs, endpoints=endpoints, source_rows=sheet.to_list(sheet.cols-1)[first-1:last]))
     return results
 
 
 def verify_rows(data, edit=None, edited_h=None):
-    rows = data["rows"]
+    rows = (series_rows(data,0)+series_rows(data,1)) if "errors" in data else data["rows"]
     if edit is None and edited_h is None:
         return rows
+    if edit is None and edited_h is not None and "errors" in data:
+        edit=rows[0]["y"]
     require(edit is not None and edited_h is not None, "Incomplete error edit")
     return [dict(rows[0], y=edit, h=edited_h, lower=edit-edited_h, upper=edit+edited_h), *rows[1:]]
 
 
 def compare(observed, data, styles, edit=None, edited_h=None):
     rows = verify_rows(data, edit, edited_h)
-    for current, expected, style in zip(observed, data["error_bindings"], styles, strict=True):
+    for i,(current, expected, style) in enumerate(zip(observed, data["error_bindings"], styles, strict=True)):
+        dual = "errors" in data
+        spec = data["errors"][i] if dual else data["error"]
         a, b = expected["first"], expected["last"]
+        if dual:
+            a+=i*len(data["rows"])
+            b+=i*len(data["rows"])
         expected_h = [r["h"] for r in rows[a-1:b]]
         endpoints = [[r["lower"], r["upper"]] for r in rows[a-1:b]]
         require(current["parent_plot"] == expected["parent_plot"] and current["error_plot"] == expected["error_plot"]
-                and current["plot_type"] == ERROR_PID and current["source"] == XY+"!C"
-                and current["range"] == [a,b] and current["source_rows"] == expected["source_rows"]
-                and current["unit"] == data["error"]["unit"] and current["visible"] is True
+                and current["plot_type"] == ERROR_PID and current["source"] == XY+("!E" if dual and i else "!C")
+                and current["range"] == [expected["first"],expected["last"]] and current["source_rows"] == expected["source_rows"]
+                and current["unit"] == spec["unit"] and current["visible"] is True
                 and current["h"] == expected_h and current["endpoints"] == endpoints
                 and current["color"] == style["color"] and current["skip"] == current["offset"] == 0
                 and current["settings"] == dict(DirectionPlus=1, DirectionMinus=1, EndVal=0),

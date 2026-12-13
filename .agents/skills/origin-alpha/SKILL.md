@@ -25,6 +25,16 @@ Keep scatter as the default. For connected data, confirm acquisition order and t
 
 For two or three Y columns, confirm they represent the same quantity and unit. Confirm their individual labels and order. Never normalize or merge unresolved units. The selection order controls native plot and legend order. Check each plot's actual data references and ensure the copy-edit probe changes only the target series. [Shared-X guide](../../../docs/shared-x.md)
 
+## Multiple samples
+
+Review the [sample layouts](../../../docs/samples.md). Decide from the material which columns identify a measurement. Use exactly one layout at a time. Keep the axis quantities and units consistent within every shared frame.
+
+- With one X and two Y columns, pair each Y with its own `error_columns` entry in selection order. Confirm each header, source, definition, unit and the parent label. Check both pairs and the separate width-only edit after reopening.
+- With interleaved observations, use `group_by`, exact `group_values` and `labels`. Cover every source row once. Never draw across samples.
+- With separate acquisition grids, pass matching X and Y lists and both quantity names. Retain each grid's original rows. List blank pairs and reject partial readings. A line must never bridge an internal gap.
+
+Check the preview, original rows, worksheet ranges and actual graph references before delivery. A group is distinct from a consecutive phase. Do not combine these three layouts with fits or manual phases.
+
 ## Styles and page width
 
 For a [16∶9 presentation](../../../docs/presentation.md), explicitly select `page="16:9"`. The presentation preset alone changes only pens. Check `layout_16_9` before a native job and `layout.json` afterward. Inspect the original vector PDF and 2400 × 1350 PNG including at presentation size. Do not request 85 mm at the same time.

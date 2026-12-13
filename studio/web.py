@@ -25,7 +25,13 @@ CHANNELS = ROOT / "examples/SIMULATED_sensor_channels.csv"
 CYCLE = ROOT / "examples/SIMULATED_cycle.csv"
 CALIBRATION = ROOT / "examples/SIMULATED_calibration.csv"
 WIDTHS = ROOT / "examples/SIMULATED_half_width.csv"
+EXPERIMENTS = {
+    "dual": "SIMULATED_dual_width",
+    "grouped": "SIMULATED_interleaved",
+    "paired": "SIMULATED_independent_grids",
+}
 GALLERY = {
+    "gallery/dual": "SIMULATED-dual-width.png",
     "gallery/widths": "SIMULATED-cycle-widths.png",
     "gallery/calibration": "SIMULATED-linear-standards.png",
     "gallery/scatter": "SIMULATED-native-scatter.png",
@@ -162,11 +168,11 @@ def launch(folder, approved=None):
 
 
 def picker_page(token):
-    """Only load the two shipped interface resources, never a requested filename."""
+    """Only load the shipped interface resources, never a requested filename."""
     page = HTML.read_text("utf8")
-    for suffix in ("css", "js"):
-        text = HTML.with_name("picker." + suffix).read_text("utf8")
-        flag = "/*__PICKER_" + suffix.upper() + "__*/"
+    for name in ("picker.css", "picker.js", "samples.js"):
+        text = HTML.with_name(name).read_text("utf8")
+        flag = "/*__" + name.upper().replace(".", "_") + "__*/"
         require(page.count(flag) == 1 and text.strip(), "选图台组件不完整")
         page = page.replace(flag, text)
     return page.replace("__STUDIO_TOKEN__", token).encode("utf8")
@@ -320,10 +326,9 @@ class App:
     def import_csv(self, name, content):
         return self.import_source(name, content, workbook=False)
 
-    def source_page(self, session, page, browser_sha256=None):
+    def source_snapshot(self, session, browser_sha256=None):
         s = self.studio
         require(s.source and session == s.session_id, "当前表格已更换，无法查看旧行")
-        require(type(page) is int and page >= 1, "页码无效")
         if s.browser_import:
             require(browser_sha256 == s.source["sha256"], "请重新选择原始表格")
         if s.source.get("format") == "xlsx":
@@ -334,6 +339,25 @@ class App:
         else:
             snapshot = inspect_csv(s.path)
         require(snapshot.source["sha256"] == s.source["sha256"], "文件已改变，请重新读取原表")
+        return snapshot
+
+    def group_options(self, session, header, browser_sha256=None):
+        snapshot = self.source_snapshot(session, browser_sha256)
+        require(isinstance(header, str) and header in snapshot.source["headers"], "请选择样品列")
+        idx = snapshot.source["headers"].index(header)
+        counts = {}
+        for line, row in snapshot.records:
+            value = row[idx]
+            require(value.strip() and len(value) <= 500, f"第 {line} 行样品值为空或过长，请核对原表。")
+            counts[value] = counts.get(value, 0) + 1
+            require(len(counts) <= 3, "发现超过三个组值。请核实样品列及空格，当前支持两个或三个组。")
+        require(len(counts) >= 2, "这列只有一个组值，可选择共用 X。")
+        return dict(groups=[dict(value=v, count=n) for v,n in counts.items()])
+
+    def source_page(self, session, page, browser_sha256=None):
+        require(type(page) is int and page >= 1, "页码无效")
+        s = self.studio
+        snapshot = self.source_snapshot(session, browser_sha256)
         count = len(snapshot.records)
         pages = max(1, (count+39)//40)
         require(page <= pages, "页码超出记录范围")
@@ -367,6 +391,8 @@ class App:
             "reload": set(),
             "range": {"session", "sheet", "cell_range"},
             "source-page": {"session", "page"},
+            "group-options": {"session", "header"},
+            **{name: set() for name in EXPERIMENTS},
             "offer": {"session", "choice"},
             "preview": {"session", "choice", "known"},
             "refresh-look": {"session", "choice", "known"},
@@ -379,7 +405,7 @@ class App:
             "folder": set(),
         }
         with self.lock:
-            if key in ("submit", "range", "source-page", "resume", "versions") and self.studio.browser_import:
+            if key in ("submit", "range", "source-page", "group-options", "resume", "versions") and self.studio.browser_import:
                 keys[key].add("browser_sha256")
             require(key in keys and set(data) == keys[key], "不支持的请求")
             require(not self.closing and not self.complete, "当前选择会话已结束")
@@ -398,6 +424,19 @@ class App:
                 return dict(proposal=seed, state=self.workbook_status(s.state()))
             if key == "source-page":
                 return self.source_page(**data)
+            if key == "group-options":
+                return self.group_options(**data)
+            if key in EXPERIMENTS:
+                from .review import prefill
+                sample = ROOT / "examples" / EXPERIMENTS[key]
+                request = json.loads(sample.with_suffix(".json").read_text("utf8"), object_pairs_hook=_unique_fields)
+                require(request.get("data_kind") == "SIMULATED", "示例必须标记模拟数据")
+                s.cancel()
+                state = s.load(sample.with_suffix(".csv"))
+                state["proposal"] = prefill(s, request)
+                state["sample_review"] = True
+                self.job = {"status": "idle"}
+                return state
             if key == "close":
                 s.cancel()
                 self.closing = True
@@ -471,7 +510,7 @@ class App:
                     offer["native_issue"] = dependency_issue()
                 if known and known == [offer["digests"][k] for k in ("data_analysis", "chart_semantics")]:
                     # The page may already hold the plotted rows. Never accept values from a page cache.
-                    for field in ("rows", "cell_refs", "calibration", "standards", "error_bindings"):
+                    for field in ("rows", "cell_refs", "calibration", "standards", "error_bindings", "error_rows", "traces"):
                         offer.pop(field, None)
                     offer["reuse_rows"] = True
                 return offer

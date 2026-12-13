@@ -25,7 +25,7 @@ RUNS = ROOT / "runs"
 STYLES = {"clean": "清晰", "mono": "单色", "talk": "汇报"}
 KEYS = {"x", "y", "x_unit", "y_unit", "y_quantity", "labels", "data_kind", "formats", "preset",
         "kind", "connect", "connect_reason", "segments", "fit", *FIELDS, *ERROR_FIELDS,
-        "style_ref", "style_overrides", "page"}
+        "style_ref", "style_overrides", "page", "error_columns","group_by","group_values","x_quantity"}
 
 
 class ChoiceError(ValueError):
@@ -71,9 +71,11 @@ def request_for(source, choice):
             require(type(v) is dict, f"{k} 需要明确的字段对象")
         elif k in ("connect", "all_standards", "acknowledge_similar_roles", "standards_only"):
             require(type(v) is bool, f"{k} 必须为布尔值")
+        elif k == "error_columns":
+            require(isinstance(v,list) and len(v)==2,"需要逐一指定两组半宽")
         elif k == "segments":
             require(isinstance(v, list) and 2 <= len(v) <= 3, "请指定两个或三个分段")
-        elif k in ("y", "labels") and isinstance(v, list):
+        elif k in ("x","y", "labels","group_values") and isinstance(v, list):
             require(
                 2 <= len(v) <= 3 and all(type(s) is str and len(s) <= 500 for s in v),
                 "请按选列顺序提供两至三个 Y 和对应图例",
@@ -142,11 +144,19 @@ def write_rows(plan, stream):
     keys = [entry["id"] for entry in plan["chart_semantics"]["legend"]] if multiple else ["y"]
     if "error" in data:
         keys.append("h")
+    if "errors" in data:
+        keys = ["y1","h1","y2","h2"]
+    if "traces" in plan["chart_semantics"]:
+        keys.append("trace_id")
     writer.writerow(["source_row","x",*keys])
     for row in data["rows"]:
         tokens = list(row["ys_text"]) if multiple else [row["y_text"]]
         if "error" in data:
             tokens.append(row["h_text"])
+        if "errors" in data:
+            tokens = [v for pair in zip(tokens,row["hs_text"],strict=True) for v in pair]
+        if "trace_id" in row:
+            tokens.append(row["trace_id"])
         writer.writerow([row["source_row"],row["x_text"],*tokens])
 
 
@@ -255,6 +265,10 @@ class Studio:
         )
         if "legend" in chart:
             response["legend"] = chart["legend"]
+        if "traces" in chart:
+            response.update(trace_mode=chart["trace_mode"],traces=chart["traces"])
+        if "group_by" in data:
+            response.update(group_by=data["group_by"],group_values=data["group_values"])
         if data.get("format") == "xlsx":
             response.update(sheet=data["sheet"], cell_range=data["cell_range"], format="xlsx",
                             range_sha256=data["range_sha256"], column_letters=data["column_letters"],
@@ -263,6 +277,10 @@ class Studio:
             response["calibration"] = deepcopy(data["calibration"])
         if "standards" in data:
             response["standards"] = deepcopy(data["standards"])
+        if "errors" in data:
+            response.update(errors=data["errors"],error_bindings=data["error_bindings"],
+                            error_rows=[[v for triple in zip(r["hs"],r["lowers"],r["uppers"],strict=True)
+                                         for v in triple] for r in data["rows"]])
         if "error" in data:
             response.update(
                 error=deepcopy(data["error"]),

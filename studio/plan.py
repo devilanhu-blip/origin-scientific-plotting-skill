@@ -5,9 +5,11 @@ import re
 import unicodedata
 
 from .calibration import FIELDS, MIN_STANDARDS, calibrate, filter_standards, validate_calibration
-from .half_width import FIELDS as ERROR_FIELDS, bind_error, validate_error
+from .half_width import FIELDS as ERROR_FIELDS, bind_error, validate_error, bind_dual, dual_options
 from .source import UNKNOWN_UNITS, describe, issue, selected_rows, unit_key
 from .style_presets import StyleLibrary, apply_style, check as check_style
+from .traces import (grouped, grouped_axes, trace_options, collect_grouped, map_traces,
+                     paired, paired_axes, collect_paired)
 
 VERSION = "P3"
 MIN_ROWS = 2
@@ -31,7 +33,6 @@ UNSUPPORTED = {
     "y_error": "请用 error_column、error_source 和 error_definition 指定绝对 Y 半宽",
     "error_bars": "请用 error_column、error_source 和 error_definition 指定绝对 Y 半宽",
     "branch_by": "请使用明确的原行分段范围",
-    "group_by": "暂不支持分组",
     "sort": "本版仅保留原始行序",
     "fit": "仅支持无拟合或显式标准曲线 fit=calibration",
     "model": "请使用 fit=calibration 明确选择标准曲线",
@@ -42,9 +43,13 @@ UNSUPPORTED = {
 ALLOWED = {
     *FIELDS,
     *ERROR_FIELDS,
+    "error_columns",
+    "group_by",
+    "group_values",
     "x",
     "y",
     "x_unit",
+    "x_quantity",
     "y_unit",
     "y_quantity",
     "labels",
@@ -80,6 +85,8 @@ def unsupported(key, location):
 
 
 def validate_options(request):
+    yield from dual_options(request)
+    yield from trace_options(request)
     for key, value in request.items():
         if key in ALLOWED:
             continue
@@ -120,6 +127,8 @@ def validate_kind(source, request):
 def unit_evidence(source, request, diagnostics):
     """Expose all selected headers with their original spellings and physical coordinates."""
     for diagnostic in diagnostics:
+        if "columns" in diagnostic:
+            continue
         if diagnostic["code"] not in {"UNIT_REQUIRED", "UNIT_INVALID", "UNIT_CONFLICT",
                                       "UNIT_MISMATCH", "UNIT_UNCONFIRMED", "ERROR_UNIT"}:
             continue
@@ -424,8 +433,15 @@ def compile_plan(snapshot, request, *, runs=None):
         diagnostics.append(issue("DATA_KIND_REQUIRED", "data_kind", "请确认模拟、实验测量或已处理实验数据。"))
     elif problem := validate_kind(source, request):
         diagnostics.append(problem)
-    x = select_axis(source, request, "x", diagnostics)
-    ys, y = select_y_axes(source, request, x, diagnostics)
+    if grouped(request):
+        x,y = grouped_axes(source,request,diagnostics,select_axis,check_label)
+        ys = [y]
+    elif paired(request):
+        x,y,pairs = paired_axes(source,request,diagnostics,select_axis,check_label,valid_label)
+        ys = pairs["y"]
+    else:
+        x = select_axis(source, request, "x", diagnostics)
+        ys, y = select_y_axes(source, request, x, diagnostics)
     kind = check_connection(request, diagnostics)
     segments = compile_segments(request, source["record_lines"], diagnostics)
     diagnostics.extend(validate_calibration(request, source))
@@ -433,6 +449,23 @@ def compile_plan(snapshot, request, *, runs=None):
     if any(key in request for key in ERROR_FIELDS):
         error = select_axis(source, request, "error", diagnostics)
         diagnostics.extend(validate_error(request, error, y))
+    dual = []
+    if "error_columns" in request and not list(dual_options(request)):
+        for i,item in enumerate(request["error_columns"]):
+            local = dict(x=request.get("x"),y=request["y"][i],error_column=item["header"],
+                         error_source=item["source"],error_definition=item["definition"])
+            if "unit" in item:
+                local["error_unit"]=item["unit"]
+            problems = []
+            column = select_axis(source,local,"error",problems)
+            problems.extend(validate_error(local,column,ys[i] if len(ys)==2 else None))
+            unit_evidence(source,local,problems)
+            for problem in problems:
+                field, sep, detail = problem["location"].partition(" ")
+                attribute = "header" if field=="error_column" else field.removeprefix("error_")
+                problem["location"]=f"error_columns[{i}].{attribute}{sep}{detail}"
+            diagnostics.extend(problems)
+            dual.append(column)
     if diagnostics:
         unit_evidence(source, request, diagnostics)
         pending = {
@@ -441,14 +474,21 @@ def compile_plan(snapshot, request, *, runs=None):
             "UNIT_REQUIRED",
             "UNIT_UNCONFIRMED",
             "Y_QUANTITY_REQUIRED",
+            "X_QUANTITY_REQUIRED",
             "LABELS_REQUIRED",
+            "GROUP_REQUIRED",
         }
         status = "NEEDS_CONFIRMATION" if all(d["code"] in pending for d in diagnostics) else "REJECTED"
         return status, None, diagnostics
 
     calibration = standards = None
+    traces = []
     minimum = MIN_ROWS
-    if request.get("fit") == "calibration":
+    if grouped(request):
+        rows, source_rows, traces = collect_grouped(snapshot,request,x,y)
+    elif paired(request):
+        rows, source_rows, traces = collect_paired(snapshot,request,pairs)
+    elif request.get("fit") == "calibration":
         rows, source_rows, calibration = calibrate(snapshot, request, x, y)
         minimum = MIN_STANDARDS
     elif request.get("standards_only"):
@@ -473,7 +513,7 @@ def compile_plan(snapshot, request, *, runs=None):
     chart = dict(
         layers=1,
         series=len(segments) or len(ys),
-        x_column=x["column"],
+        **({"x_column":x["column"]} if "column" in x else {}),
         row_range=source["row_range"],
         order="source",
         kind=kind,
@@ -481,7 +521,9 @@ def compile_plan(snapshot, request, *, runs=None):
         x_scale="linear",
         y_scale="linear",
     )
-    if len(ys) == 1:
+    if traces:
+        map_traces(request,data,chart,source_rows,traces)
+    elif len(ys) == 1:
         chart["y_column"] = y["column"]
     else:
         data["ys"] = ys
@@ -515,6 +557,9 @@ def compile_plan(snapshot, request, *, runs=None):
     style = appearance(preset, chart["series"], kind, bool(segments))
     if error:
         bind_error(snapshot, request, error, data, chart)
+    if dual:
+        bind_dual(snapshot,request,dual,data,chart)
+    if error or dual:
         style["error_color"] = style["color"]
         for slot in style.get("series", []):
             slot["error_color"] = slot["color"]
@@ -583,6 +628,10 @@ def compile_plan(snapshot, request, *, runs=None):
         version = "P6a"
     if standards:
         version = "P8"
+    if dual:
+        version = "P9a"
+    if traces:
+        version = "P9b" if grouped(request) else "P9c"
     execution = dict(
         target_engine="origin",
         capability_version=version,

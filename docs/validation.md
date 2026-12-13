@@ -1,5 +1,9 @@
 # Validation record
 
+## v0.9.0-alpha.1 · Sample-specific errors, interleaved measurements and independent X grids
+
+Simulated tables on one Windows host. An independent width-only edit changed the first half-width from 0.180 to 0.125 mV while retaining both responses and the second error series. In a six-row alternating table the two native plots contained four within-sample connections. Independent 5- and 8-point grids retained the origin and the longer sample's tail. These checks cover the selected mappings and supplied absolute half-widths. Sample identity, physical interpretation and statistical assumptions still require operator review.
+
 ## v0.8.1-alpha.1 · Render an editable 16∶9 Origin page and verify both native exports
 
 Simulated checks on the tested Origin workstation included three series with long labels, fixed temperature with repeated positions, a two-phase graph with absolute half-widths, and a linear standard curve. Studio measures native page geometry with the device resolutions and checks it on reopen. The original PNG and vector PDF are checked irrespective of the formats selected for delivery. A 16∶9 page does not imply compatibility with arbitrary templates or other workstations.

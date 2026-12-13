@@ -82,6 +82,11 @@ def _seed(studio, request):
             prepared["fit"] = {k: fit[k] for k in ("reason", "all_standards", "role_column", "standard_value")}
         if "standards" in offer:
             prepared["standards"] = deepcopy(offer["standards"])
+        if "errors" in offer:
+            prepared.update(errors=offer["errors"],error_bindings=offer["error_bindings"])
+        for key in ("traces","trace_mode","group_by","group_values"):
+            if key in offer:
+                prepared[key] = offer[key]
         if offer.get("pending_roles"):
             prepared["pending_roles"] = True
             if "fit" in offer:

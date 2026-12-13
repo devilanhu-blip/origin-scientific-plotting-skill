@@ -6,6 +6,7 @@ from contextlib import contextmanager
 from . import native_fit, native_errors, page_layout
 from .artifacts import generated_names
 from .selection import file_hash, persist, require, revalidate
+from .source import unit_key
 
 XY = "[StudioData]XYData"
 GRAPH = "StudioGraph"
@@ -20,6 +21,24 @@ LINES = {"solid":1, "dash":2, "dot":3}
 def bindings(plan):
     d=plan["data_analysis"]
     chart=plan["chart_semantics"]
+    if "traces" in chart:
+        items = chart["traces"]
+        require(2 <= len(items) <= 3 and chart["series"] == len(items), "Unexpected sample count")
+        start, result = 1, []
+        for i, (part, legend, pen) in enumerate(zip(items, chart["legend"], series_styles(plan), strict=True), 1):
+            end = part["last"]
+            require(part["first"] == start <= end <= len(d["rows"]) and
+                    (chart["kind"] == "scatter" or start < end), "Invalid sample range")
+            require(part["id"] == legend["id"] == pen["id"] == f"y{i}" and
+                    part["label"] == legend["label"] and part["y"]["column"] == legend["column"] and
+                    part["y"]["header"] == legend["header"], "Sample identity or source changed")
+            result.append((1, start, end))
+            start = end + 1
+        require(start == len(d["rows"]) + 1, "Incomplete sample coverage")
+        return result
+    if "errors" in d:
+        require(len(d["ys"])==len(d["errors"])==2, "Expected two separate response/width pairs")
+        return [(1,1,len(d["rows"])), (3,1,len(d["rows"]))]
     segments=chart.get("segments") or []
     if not segments:
         return [(i,1,len(d["rows"])) for i in range(1,len(y_columns(d))+1)]
@@ -51,11 +70,15 @@ def series_styles(plan):
 
 def vectors(row, raw=False):
     suffix = "_text" if raw else ""
+    if "hs" in row:
+        return [row["x"+suffix], *[val for pair in zip(row["ys"+suffix],row["hs"+suffix],strict=True) for val in pair]]
     y = row["ys" + suffix] if "ys" in row else [row["y" + suffix]]
     return [row["x" + suffix], *y] + ([row["h" + suffix]] if "h" in row else [])
 
 
 def input_axes(data):
+    if "errors" in data:
+        return [data["x"],*[a for pair in zip(data["ys"],data["errors"],strict=True) for a in pair]]
     return [data["x"], *y_columns(data)] + ([data["error"]] if "error" in data else [])
 
 
@@ -73,6 +96,8 @@ def checked_source(data, out):
         fields = ("sha256", "headers", "sheet", "cell_range", "header_row", "column_letters", "range_sha256")
         require(all(snap.source[key] == data[key] for key in fields), "Worksheet selection changed")
         for axis in input_axes(data):
+            if "column" not in axis:  # Individual X/Y headers are checked per sample below.
+                continue
             letter = data["column_letters"][axis["column"]-1]
             require(axis["excel_column"] == letter and axis["header_cell"] == letter+str(data["header_row"]),
                     "Wrong workbook column mapping")
@@ -83,9 +108,108 @@ def checked_source(data, out):
             yield next(reader), reader
 
 
+def validate_traces(plan, out):
+    """Reconstruct each trace from source cells, independently of the planned worksheet order."""
+    data, chart = plan["data_analysis"], plan["chart_semantics"]
+    mode = chart["trace_mode"]
+    grouped = mode == "grouped"
+    require(mode in ("grouped", "paired") and chart["order"] == "source_within_trace" and
+            data["model"] == "none" and not data["transformations"] and not data["error_bindings"] and
+            not chart.get("segments") and not set(data).intersection(
+                ("calibration", "standards", "error", "errors", "ys")) and
+            chart["kind"] in KINDS and chart["connect"] is (chart["kind"] != "scatter") and
+            (not chart["connect"] or chart.get("connect_reason", "").strip()), "Invalid trace request")
+    ranges = bindings(plan)
+    excel = data.get("format") == "xlsx"
+    if not excel:
+        require(file_hash(out / "input_snapshot.csv") == data["sha256"], "CSV snapshot changed")
+    with checked_source(data, out) as (headers, reader):
+        require(headers == data["headers"] and len(data["source_rows"]) == data["row_count"],
+                "Original columns or row count changed")
+        for raw in data["source_rows"]:
+            line, cells = reader.line_num + 1, next(reader)
+            require(raw["source_row"] == line and raw["cells"] == cells and len(cells) == len(headers),
+                    f"Source text changed at row {line}")
+        require(next(reader, None) is None, "Unaccounted source observations")
+    samples = chart["traces"]
+    if grouped:
+        key = data["group_column"] - 1
+        groups = data["group_values"]
+        require(chart["x_column"] == data["x"]["column"] and chart["y_column"] == data["y"]["column"] and
+                0 <= key < len(headers) and headers[key] == data["group_by"] and
+                [t["group_value"] for t in samples] == groups and len(set(groups)) == len(groups) and
+                {r["cells"][key] for r in data["source_rows"]} == set(groups), "Incomplete sample partition")
+    else:
+        for k in ("x","y"):
+            require(chart[k+"_columns"] == [t[k]["column"] for t in samples],
+                    "Independent-pair column order changed")
+    used = set()
+    with (out / "rows.csv").open(encoding="utf-8-sig", newline="") as table:
+        saved = csv.reader(table, strict=True)
+        require(next(saved) == ["source_row", "x", "y", "trace_id"], "Wrong trace table fields")
+        for trace, (_, start, end) in zip(samples, ranges, strict=True):
+            indices = []
+            for name in ("x", "y"):
+                axis = trace[name]
+                index = axis["column"] - 1
+                require(0 <= index < len(headers) and axis["header"] == headers[index] and
+                        unit_key(axis["unit"]) == unit_key(data[name]["unit"]), "Mismatched trace column or unit")
+                if excel:
+                    letter = data["column_letters"][index]
+                    require(axis["excel_column"] == letter and axis["header_cell"] == letter+str(data["header_row"]),
+                            "Wrong source column in workbook")
+                if grouped:
+                    require(axis == data[name] and index != key, "Shared axes changed")
+                else:
+                    require(index not in used, "Repeated X or Y column")
+                    used.add(index)
+                indices.append(index)
+            x, y = indices
+            require(x != y, "X and Y cannot share a column")
+            position, seen, blanks = start-1, [], []
+            for r in data["source_rows"]:
+                line, cells = r["source_row"], r["cells"]
+                if grouped and cells[key] != trace["group_value"]:
+                    continue
+                a, b = cells[x], cells[y]
+                if not grouped and a == b == "":
+                    blanks.append(line)
+                    continue
+                require(a.strip() and b.strip() and position < end, f"Incomplete observation at {line}")
+                if chart["connect"] and blanks and seen:
+                    require(blanks[-1] < seen[0], "Connection over an internal missing pair")
+                row = data["rows"][position]
+                require(row["trace_id"] == trace["id"] and row["source_row"] == line and
+                        [row["x_text"], row["y_text"]] == [a, b] and
+                        all(math.isfinite(row[k]) and row[k] == float(s) for k,s in (("x",a),("y",b))) and
+                        next(saved) == [str(line), a, b, trace["id"]], f"Trace or values changed at row {line}")
+                if excel:
+                    require(row["cell_refs"] == [letter + str(line) for letter in data["column_letters"]],
+                            f"Cell coordinates changed at {line}")
+                seen.append(line)
+                position += 1
+            require(seen == trace["source_rows"] and position == end and
+                    (grouped or blanks == trace["blank_rows"]), "Trace membership changed")
+        require(next(saved, None) is None, "Unexpected observations in trace table")
+    task = dict(schema_version="studio.xy/3", name="Studio XY", mode=mode, data_kind=data["data_kind"],
+                source_sha256=data["sha256"], data_file="rows.csv", x="x", y=["y"], chart=chart,
+                plot_kind=chart["kind"], fit={"model":"none"})
+    if excel:
+        task.update(sheet=data["sheet"], cell_range=data["cell_range"], range_sha256=data["range_sha256"])
+    if grouped:
+        task.update(group_by=data["group_by"], group_column=data["group_column"])
+    if "layout" in plan["delivery"]:
+        task["layout"] = plan["delivery"]["layout"]
+    persist(out / "task.json", task)
+    persist(out / "validation.json", dict(passed=True, rows=len(data["rows"]), ranges=ranges,
+                                          columns=["x","y","trace_id"]))
+
+
 def validate_xy(plan, out):
     """Independently map every planned series to the same physical source row."""
     page_layout.check_request(plan["delivery"])
+    if "traces" in plan["chart_semantics"]:
+        return validate_traces(plan, out)
     data = plan["data_analysis"]
     axes = input_axes(data)
     count = len(y_columns(data))
@@ -96,7 +220,7 @@ def validate_xy(plan, out):
     require(
         len(data["rows"]) >= 2
         and data["model"] == ("linear" if "calibration" in data else "none")
-        and bool(data["error_bindings"]) == ("error" in data)
+        and bool(data["error_bindings"]) == ("error" in data or "errors" in data)
         and not data["transformations"]
         and chart["kind"] in KINDS
         and chart["connect"] is (chart["kind"]!="scatter")
@@ -106,6 +230,9 @@ def validate_xy(plan, out):
     )
     series = ["y"] if count == 1 else [f"y{n+1}" for n in range(count)]
     names = ["x", *series]
+    if "errors" in data:
+        native_errors.validate(data, chart, bindings(plan))
+        names = ["x", "y1","h1","y2","h2"]
     if "error" in data:
         native_errors.validate(data, chart, bindings(plan))
         names.append("h")
@@ -115,7 +242,7 @@ def validate_xy(plan, out):
             unit=axis["unit"],
             label=axis["quantity"],
             source_column=axis["column"],
-            role={"x": "x", "h": "y_error"}.get(key, "y"),
+            role="y_error" if key.startswith("h") else "x" if key=="x" else "y",
         )
         for key, axis in zip(names, axes, strict=True)
     ]
@@ -140,6 +267,8 @@ def validate_xy(plan, out):
         task.update(mode="standards_only", standards=data["standards"])
     if "error" in data:
         task.update(error=data["error"], error_bindings=data["error_bindings"])
+    if "errors" in data:
+        task.update(errors=data["errors"], error_bindings=data["error_bindings"])
     if plan["delivery"]["page"] in ("85mm", "16:9"):
         task["layout"] = plan["delivery"]["layout"]
     if data.get("format") == "xlsx":
@@ -159,14 +288,14 @@ def validate_xy(plan, out):
         )
         if count > 1:
             require(
-                chart["y_columns"] == [i + 1 for i in indices[1:]] and len(chart["legend"]) == count,
+                chart["y_columns"] == [a["column"] for a in data["ys"]] and len(chart["legend"]) == count,
                 "Legend and source counts differ",
             )
             for i, (item, slot) in enumerate(zip(chart["legend"], series_styles(plan), strict=True), 1):
                 require(
                     item["id"] == slot["id"] == f"y{i}"
-                    and item["column"] == axes[i]["column"]
-                    and item["header"] == axes[i]["header"],
+                    and item["column"] == data["ys"][i-1]["column"]
+                    and item["header"] == data["ys"][i-1]["header"],
                     "Legend binding differs from the request",
                 )
         reviewed = (native_fit.validate_source(data, chart, headers, reader)
@@ -254,8 +383,8 @@ def checked_session(folder, plan):
                     sheet.to_list(i) == expected and not sheet.obj[i].GetStrProp("formula"),
                     "已登记工作表的数据或公式发生变化，已停止",
                 )
-            if "error" in data:
-                native_errors.check_columns(self.op, sheet)
+            if "error" in data or "errors" in data:
+                native_errors.check_columns(self.op, sheet, "errors" in data)
             units = [c["unit"] for c in input_axes(data)]
             require(sheet.get_labels("U")[: len(units)] == units, "工作表单位变化")
             if self.notes is not None:
@@ -281,12 +410,17 @@ def build(s, plan):
     s.column_width = plan["delivery"]["page"] == "85mm"
     s.wide_page = plan["delivery"]["page"] == "16:9"
     legend = display_legend(plan)
-    s.half_width = "error" in d
+    s.dual_errors = "errors" in d
+    s.half_width = "error" in d or s.dual_errors
     axes = input_axes(d)
     sheet = s.workbook()
     sheet.cols = len(axes) + 1
     for index, axis in enumerate(axes):
-        text = legend[index - 1]["label"] if "ys" in d and index else axis["quantity"]
+        text=axis["quantity"]
+        if s.dual_errors and index:
+            text=legend[(index-1)//2]["label"] + (" h" if index%2==0 else "")
+        elif "ys" in d and index:
+            text=legend[index-1]["label"]
         sheet.from_list(
             index, s.expected[index], lname=text, units=axis["unit"],
             axis="" if s.half_width else ("Y" if index else "X")
@@ -295,17 +429,20 @@ def build(s, plan):
     origin_label = "Excel row" if workbook else "CSV source row"
     sheet.from_list(len(axes), [r["source_row"] for r in rows], lname=origin_label, axis="N")
     if s.half_width:
-        native_errors.designate(op, sheet)
+        native_errors.designate(op, sheet, s.dual_errors)
     s.protected = True
     s.check("xy-written")
     notes = s.provenance()
     notes.cols = 2
+    traces = plan["chart_semantics"].get("traces", [])
+    xcols = [t["x"] for t in traces] if traces else [x]
+    ycols = [t["y"] for t in traces] if traces else y_columns(d)
     info = {
         "Data kind": d["data_kind"],
         "SHA-256": d["sha256"],
         "Plan": plan["plan_id"],
-        "X column": "CSV " + str(x["column"]),
-        "Y columns": "CSV " + ", ".join(str(c["column"]) for c in y_columns(d)),
+        "X column": "CSV " + ", ".join(str(c["column"]) for c in xcols),
+        "Y columns": "CSV " + ", ".join(str(c["column"]) for c in ycols),
         "Style": plan["appearance"]["preset"],
         "Method": plan["chart_semantics"]["kind"]+" / source order / no fit",
     }
@@ -315,18 +452,36 @@ def build(s, plan):
         info["Page format"] = "16:9 presentation / 2400 x 1350 PNG / native vector PDF"
     if workbook:
         info.update({"Worksheet": d["sheet"], "Cells": d["cell_range"], "Range SHA-256": d["range_sha256"],
-                     "X column": "Excel " + x["header_cell"],
-                     "Y columns": "Excel " + ", ".join(c["header_cell"] for c in y_columns(d))})
+                     "X column": "Excel " + ", ".join(c["header_cell"] for c in xcols),
+                     "Y columns": "Excel " + ", ".join(c["header_cell"] for c in ycols)})
     if s.calibration:
         fit = d["calibration"]
         info["Method"] = "Origin FitLinear / unweighted / free intercept"
         info["Scope"] = f"{fit['n']} standards from {d['row_count']} records / no extrapolation"
         info["Residual"] = "Observed Y minus fitted Y"
+    elif traces:
+        info["Method"] = plan["chart_semantics"]["kind"] + " / source order per sample / no fit"
+        if "group_by" in d:
+            info["Group column"] = d["group_by"] + " / exact match"
+        for i, t in enumerate(traces, 1):
+            origin = [str(c["header_cell"] if workbook else c["column"]) for c in (t["x"],t["y"])]
+            info[f"Series {i}"] = f"{t['label']} / XYData rows {t['first']}–{t['last']} / X,Y " + ", ".join(origin)
+            if "group_value" in t:
+                info[f"Group {i}"] = "Exact value " + json.dumps(t["group_value"], ensure_ascii=False)
+            else:
+                info[f"Blank pairs {i}"] = str(len(t["blank_rows"])) + " / no interpolation"
     else:
         for i, item in enumerate(legend, 1):
             origin = "Excel " + d["column_letters"][item["column"]-1] if workbook else f"CSV {item['column']}"
             info[f"Series {i}"] = f"{origin} / {item['label']}"
-    if s.half_width:
+    if s.dual_errors:
+        info["Y errors"] = "Two independent symmetric absolute half-width columns / not weights"
+        for n,e in enumerate(d["errors"],1):
+            prefix=f"Y{n} error"
+            info[prefix+" column"]="Excel "+e["header_cell"] if workbook else "CSV "+str(e["column"])
+            info[prefix+" source"]=e["source"]
+            info[prefix+" meaning"]=e["definition"]
+    elif s.half_width:
         info["Y error column"] = ("Excel " + d["error"]["header_cell"] if workbook else
                                   "CSV " + str(d["error"]["column"]))
         info["Y error semantics"] = "Symmetric absolute half-width / not a fitting weight"
@@ -345,7 +500,7 @@ def build(s, plan):
     else:
         graph = s.plot_xy(sheet, kind, s.plot_bindings, half_width=s.half_width)
         if s.half_width:
-            native_errors.ensure_extent(graph[0], rows)
+            native_errors.ensure_extent(graph[0], native_errors.verify_rows(d))
     return style_graph(s, plan, graph)
 
 
@@ -450,7 +605,7 @@ def display_legend(plan):
     if "calibration" in plan["data_analysis"]:
         return [{"label": "标准点"}, {"label": "线性拟合"}]
     legend = plan["chart_semantics"].get("legend", [])
-    if "error" in plan["data_analysis"]:
+    if "error" in plan["data_analysis"] or "errors" in plan["data_analysis"]:
         return [dict(item, plot=2*i+1) for i, item in enumerate(legend)]
     return legend
 
@@ -500,7 +655,7 @@ def observe(s):
             for name in (["XB", "YL", "OA_Title", "Legend"] if count > 1 else ["XB", "YL", "OA_Title"])
         }
     if s.half_width:
-        result["errors"] = native_errors.read(op, layer, sheet)
+        result["errors"] = native_errors.read(op, layer, sheet, s.dual_errors)
         result["y_limits"] = list(layer.axis("y").limits[:2])
     if s.calibration:
         result["fit"] = native_fit.observe(s)
@@ -523,10 +678,12 @@ def read_plot(op, layer, p, i, col, source=XY):
     )
     xref, yref = [op.get_lt_str(k).split('"', 1)[0] for k in ("stXS", "stYS")]
     b, e = op.lt_float("stB"), op.lt_float("stE")
-    require(1 <= b <= e <= 100000 and int(e) == e and int(b)==b, "绘图行域无效")
     require((xref, yref) == (source + "!A", source + "!" + chr(65 + col)), f"第 {i} 个系列绑定错误 {xref} {yref}")
     sheet = op.find_sheet("w", source)
     require(sheet is not None, "找不到数据页")
+    # Independent grids stack up to three observations per input record.
+    # Validate against the bound sheet and compare the exact trace range below.
+    require(1 <= b <= e <= sheet.rows and int(e) == e and int(b) == b, "绘图行域无效")
     b,e=int(b),int(e)
     idx = range(b,e+1) if e-b<200 else (b,(b+e)//2,e)
     pid=layer.get_float(f"plot{i}.pid")
@@ -563,7 +720,7 @@ def compare(o, plan, edit=None, h_edit=None):
         native_fit.compare(o["fit"], line, data, plan["appearance"]["fit_line"], edit)
     else:
         plots = o["plots"] if len(styles) > 1 else [o]
-    if "error" in data:
+    if "error" in data or "errors" in data:
         native_errors.compare(o["errors"], data, styles, edit, h_edit)
         native_errors.check_extent(o["y_limits"], native_errors.verify_rows(data, edit, h_edit))
     titles = [axis_text(data[k]) for k in ("x", "y")]
@@ -580,7 +737,10 @@ def compare(o, plan, edit=None, h_edit=None):
     if legend:
         require(o["legend"] == legend_text(legend), "图例和系列顺序不符")
     if len(ys)>1:
-        require(o["labels"][1:] == [item["label"] for item in legend], "工作表系列名不符")
+        labels=[item["label"] for item in legend]
+        if "errors" in data:
+            labels = [name for label in labels for name in (label,label+" h")]
+        require(o["labels"][1:] == labels, "工作表系列名不符")
     values = table_vectors(data)
     require(o["x"] == values[0], "X 值或行序不符")
     kind=plan["chart_semantics"]["kind"]
@@ -601,6 +761,34 @@ def compare(o, plan, edit=None, h_edit=None):
         require(actual["y"]==expected,f"第 {i} 个系列值或顺序不符")
         for n,x,y in actual["plot_trace"]:
             require(first<=n<=last and x==values[0][n-1] and y==expected[n-first],"曲线与原行不符")
+
+
+def check_width_edit(s, plan, probes, pristine, reopened):
+    """Save and reopen one modification to C1 alone; verify the other sample stays fixed."""
+    s.check("probe-one-error-column")
+    old=reopened["errors"][0]["h"][0]
+    value=0.125 if old!=0.125 else 0.25
+    sheet=s.op.find_sheet("w",XY)
+    sheet.activate()
+    require(s.op.lt_exec(f"col(C)[1]={value};"), "Cannot edit the first documented half-width")
+    s.h_override=value
+    s.check("verify-one-error-column")
+    graph=s.op.find_graph(GRAPH)
+    graph.activate()
+    native_errors.ensure_extent(graph[0],native_errors.verify_rows(plan["data_analysis"],edited_h=value))
+    del sheet,graph
+    changed=s.save(probes/"width-only.opju")
+    s.reopen(changed)
+    saved=observe(s)
+    compare(saved,plan,h_edit=value)
+    require(saved["plots"]==reopened["plots"] and saved["errors"][1:]==reopened["errors"][1:],
+            "A half-width edit affected a data plot or the other error series")
+    persist(probes/"width-only.json",saved)
+    s.restore_values=True
+    s.reopen(pristine)
+    require(observe(s)==reopened,"Original changed after the independent width edit")
+    return dict(first_half_width=[old,value],edited_column="C",row=1,other_pair_unchanged=True,
+                edited_sha256=file_hash(changed))
 
 
 def exercise(s, out, plan):
@@ -650,6 +838,8 @@ def exercise(s, out, plan):
                       visibility_policy="managed_pair_on_verification_copy")
         persist(probes / "error-parents.json", states)
         require(observe(s) == reopened, "Plot changed after restoring error parent visibility")
+    if s.dual_errors:
+        checks["width_only_edit"] = check_width_edit(s,plan,probes,copy,reopened)
     s.check("probe")
     op = s.op
     graph = op.find_graph(GRAPH)

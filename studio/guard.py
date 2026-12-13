@@ -347,12 +347,14 @@ class GuardedSession:
         graph.activate()
         layer=graph[0]
         stride = 2 if half_width else 1
-        options = {"colyerr": 2} if half_width else {}
         self.graph = True
         for sequence,(col,start,end) in enumerate(bindings):
             self._identity()
             i = sequence * stride + 1
             _check(1<=col<=3 and 1<=start<=end<=sheet.rows,"Unexpected plot range")
+            if half_width:
+                _check(col in (1,3) and col+1<sheet.cols-1,"Expected an adjacent reviewed Y-error column")
+            options = {"colyerr": col+1} if half_width else {}
             plot = layer.add_plot(sheet, colx=0, coly=col, type=kind, **options)
             self.series_count += stride
             self.check("register-plots")
@@ -363,7 +365,7 @@ class GuardedSession:
                 _check(self.op.lt_exec(f"range stP={ref}; set stP -l 1; StudioGraph!layer1.plot{i}.line.sortx=0;"),
                        "Cannot guarantee acquisition order")
             if half_width:
-                _check(col == 1 and layer.get_float(f"plot{i+1}.pid") == 231,
+                _check(layer.get_float(f"plot{i+1}.pid") == 231,
                        "Expected a separate native Y-error plot")
                 _check(self.op.lt_exec(
                     f"range stBase={ref}; set stBase -skip 0; range stErr=[StudioGraph]1!{i+1};"

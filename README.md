@@ -1,20 +1,26 @@
 # Origin scientific plotting skill
 
-[简体中文](README.zh-CN.md) · **v0.8.1-alpha.1** · [Download](https://github.com/devilanhu-blip/origin-scientific-plotting-skill/releases/tag/v0.8.1-alpha.1) · [MIT](LICENSE) · [Validation](docs/validation.md)
+[简体中文](README.zh-CN.md) · **v0.9.0-alpha.1** · [Download](https://github.com/devilanhu-blip/origin-scientific-plotting-skill/releases/tag/v0.9.0-alpha.1) · [MIT](LICENSE) · [Validation](docs/validation.md)
 
-Choose [16∶9 presentation](docs/presentation.md) independently from the marker and line preset. Studio lays out the editable Origin page, verifies a 2400 × 1350 PNG and checks the native PDF aspect ratio and embedded text. [Compare two looks or resume a verified choice](docs/picker.md).
+[Choose the table layout](docs/samples.md) before picking the pens. Bind two absolute Y half-width columns to their own responses, separate interleaved samples or keep two or three independent X/Y grids. Check original rows and sample labels before exporting an editable graph in Origin.
 
 Open a local CSV or select an XLSX area, check the axes and compare three styles in a browser. With the optional Windows connector, Studio creates an editable Origin project, exports PNG and PDF, then reopens a copy to test a cell edit and an axis-title edit. All examples are simulated.
 
 | Goal | Entry point | Output |
 | --- | --- | --- |
 | Explore one X column and one to three Y columns | Studio, Python 3.12 standard library | Local preview, source rows and a saved plan |
+| [Compare samples](docs/samples.md) | Shared X with two error columns, a grouping column or separate X/Y pairs | Per-sample source rows, error bindings or independent grids |
+| [Create a 16∶9 slide](docs/presentation.md) | Choose the page separately from the style | An editable widescreen graph, 2400 × 1350 PNG or vector PDF |
 | Compare [ordered phases](docs/ordered.md) or [fit a calibration](docs/calibration.md) | Studio, optionally with `--native` | Phase boundaries or retained standards and residuals |
 | [Revise one series](docs/appearance.md) and reuse a version | Studio → 系列细调 / 实验室预设 | A local versioned appearance without research data |
 | [Request an 85 mm PDF](docs/pdf-width.md) | Studio with `--native` and [pypdf](requirements-layout.txt) | Original vector page, scaled PDF and measured size |
 | Edit a graph in Origin | Studio with `--native` on the [tested Windows build](docs/dependencies.md) | Editable OPJU and a choice of PNG, PDF or both |
 | [Inspect a response with absolute Y half-widths](docs/half-width.md) | Studio, optionally with `--native` | Original-row endpoints and paired Y errors |
-| Preview two ordered series with symmetric Y errors | [Original offline CLI](docs/offline.md) with Pillow | A static PNG, pointwise half-widths and reusable style revisions |
+| Use the legacy two-series preview | [Original offline CLI](docs/offline.md) with Pillow | A static PNG, pointwise half-widths and reusable style revisions |
+
+![Two simulated samples with separate Y half-widths in a native Origin export](docs/gallery/SIMULATED-dual-width.png)
+
+In the [example CSV](examples/SIMULATED_dual_width.csv) the first sample is 甲. The [request](examples/SIMULATED_dual_width.json) selects 乙 first. Each sample keeps its own half-widths and both observations at one second. Inspect the endpoints in the picker where bars overlap.
 
 ## First check
 

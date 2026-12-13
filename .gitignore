@@ -38,6 +38,9 @@ wheelhouse/
 !examples/SIMULATED_cycle.csv
 !examples/SIMULATED_calibration.csv
 !examples/SIMULATED_half_width.csv
+!examples/SIMULATED_dual_width.csv
+!examples/SIMULATED_interleaved.csv
+!examples/SIMULATED_independent_grids.csv
 /本机*.cmd
 /本机*.md
 /runs/

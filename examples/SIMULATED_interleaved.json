@@ -1,0 +1,22 @@
+{
+  "data_kind": "SIMULATED",
+  "preset": "mono",
+  "formats": [
+    "png",
+    "pdf"
+  ],
+  "x": "时间 [s]",
+  "y": "响应 [mV]",
+  "group_by": "样品",
+  "group_values": [
+    "乙",
+    "甲"
+  ],
+  "labels": [
+    "乙样",
+    "甲样"
+  ],
+  "kind": "linesymbol",
+  "connect": true,
+  "connect_reason": "模拟仪器交替读取甲乙样，按各样品的采集顺序连接组内相邻观察。"
+}

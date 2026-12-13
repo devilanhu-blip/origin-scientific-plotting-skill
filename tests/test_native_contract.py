@@ -6,6 +6,13 @@ import unittest
 
 
 class NativeWorkerTests(unittest.TestCase):
+    def test_isolated_sample_contract(self):
+        worker = Path(__file__).with_name("native_samples.py")
+        subprocess.run(
+            [sys.executable, "-I", "-B", "-X", "utf8", str(worker), "-v"],
+            check=True, timeout=60,
+        )
+
     def test_isolated_native_contract(self):
         # Keep the browser/UI tests' no-native-import invariant meaningful in discovery.
         worker = Path(__file__).with_name("native_mock.py")

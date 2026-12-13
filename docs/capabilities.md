@@ -15,7 +15,9 @@
 | Editable OPJU, save, reopen, test edit | No | Yes | No |
 | Native PNG / PDF | No | Yes | No |
 | [Single Y with absolute Y half-widths](half-width.md), one to three phases | Rows and endpoints | Separate native error objects | Separate workflow below |
-| Two independent ordered series, each with its own Y and error columns | No | No | Offline PNG only |
+| [Shared X with two Y columns and separate absolute half-widths](samples.md) | Both endpoint lists | Two data plots, two native error objects | Separate offline profile |
+| [Interleaved rows for two or three samples](samples.md) | Exact group selection | A separate plot per group in acquisition order | No |
+| [Independent X/Y pairs](samples.md) | Two or three grids, explicit blank pairs | One shared frame, per-sample ranges | No |
 | [Standard curve](calibration.md) with explicit inclusion | Linear plan and residuals | FitLinear report and linked line | No |
 | [XLSX, one visible sheet and a literal rectangular range](workbooks.md) | Preview, header cells and source rows | Rechecks workbook bytes and selected cells | No |
 | [Edit individual slots and save lab editions](appearance.md) | Yes | Reopened styles checked | Separate style system |

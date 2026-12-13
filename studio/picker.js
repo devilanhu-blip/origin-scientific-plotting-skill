@@ -2,6 +2,7 @@
 const copyValue=value=>JSON.parse(JSON.stringify(value));
 const actionNames={x:'X 列',y:'Y 列',labels:'系列名称',y_quantity:'共同量名',x_unit:'X 单位',y_unit:'Y 单位',sheet:'工作表',cell_range:'选区',role_column:'角色列',standard_value:'标准原文',fit_reason:'拟合依据',connect:'确认连线',connect_reason:'连线依据',error_column:'半宽列',error_source:'半宽来源',error_definition:'半宽定义',data_kind:'数据类别',acknowledge_similar_roles:'核对角色'};
 const galleries={
+ dual:{preset:'clean',desc:'两个样品各有一列半宽 · 原坐标重合处保留两组端点'},
  widths:{preset:'clean',desc:'两段点线和给定半宽 · 清晰'},
  calibration:{preset:'clean',desc:'标准点和线性拟合 · 清晰'},
  scatter:{preset:'clean',desc:'原始散点 · 清晰'},
@@ -23,7 +24,7 @@ function showMapping(saved,item){
   const select=element('select','');select.setAttribute('aria-label','预设位置 '+(i+1)+' 的目标');
   entries.forEach((target,j)=>{
    const part=plan.segments?.[j],col=plan.ys?.[j];
-   const source=part?'原行 '+part.start+'–'+part.end:col?columnName(col):'';
+   const source=plan.traces?evidenceFor(plan.traces[j]):part?'原行 '+part.start+'–'+part.end:col?columnName(col):'';
    select.add(new Option(target.name+' · '+source,target.key))
   });
   select.selectedIndex=i;label.append(select);box.append(label);savedMap.controls.push(select)
@@ -66,10 +67,9 @@ function clearWorkspace(){
 function applyDraft(seed){
  const c=copyValue(seed.choice);
  if(c.data_kind)$('dataKind').value=c.data_kind;
- $('x').value=c.x||'';unit('x');
- const names=Array.isArray(c.y)?c.y:[c.y||''];
- setCount(names.length,{headers:names,labels:c.labels||[],quantity:c.y_quantity||''});
+ selectAxes(c);
  explicitUnits={};for(const key of ['x_unit','y_unit','error_unit'])if(c[key])explicitUnits[key]=c[key];
+ restoreErrors(c.error_columns,true);
  if(c.x_unit)$('x_unit').value=c.x_unit;
  if(c.y_unit)$('y_unit').value=c.y_unit;
  chooseKind(c.kind||'scatter');
@@ -139,6 +139,19 @@ function suggestTable(auto){
   const b=element('button',txt);b.onclick=()=>bindSuggestion(payload);buttons.append(b)
  }
  const why=[];
+ if(grouped()||paired()){
+  set('guideTitle',grouped()?'按原表样品标识分组':'按样品一一配对');
+  set('guideText',grouped()?'选择一个样品列，再按需要的图例顺序选择各组原文。所有组使用同一列 X 和同一列 Y。':
+   '按顺序选择 X1 与 Y1、X2 与 Y2。确认各横轴列单位相同，各纵轴列单位也相同。');
+  reasons.append(element('p',grouped()?'先核对不同组有无多余空格。只在组内连接，未指明的组会暂停绘制。':
+   '每个样品独立保留原行和重复坐标。成对空白会列出，单边缺失需先核对原表。'));
+  const tbl=$('sampleRows');tbl.replaceChildren();
+  [['原行',...src.headers],...src.preview.slice(0,4).map((row,i)=>[src.preview_rows[i],...row])].forEach((row,i)=>{
+   const tr=element('tr','');for(const cell of row)tr.append(element(i?'td':'th',cell));tbl.append(tr)
+  });
+  if(auto)guideVisible(true);
+  return
+ }
  const knownX=given.x||$('x').value||c.x;
  const selectedY=given.y;
  for(const group of (s.groups||[])){
@@ -196,7 +209,7 @@ $('detailsButton').onclick=()=>viewSourcePage(1);
 function applyGallery(){
  if(!inherited)return;
  const sample=galleries[inherited];style=sample.preset;
- const slots=segments().length||seriesCount;
+ const slots=segments().length||sampleCount();
  if(inherited==='mono'&&slots>1&&chartKind!=='line'){
   const id=segments().length?'s2':'y2';
   overrides[id]={symbol:'triangle',symbol_size:7,fill:'open'};
@@ -348,7 +361,7 @@ function localFrame(c){
  for(const s of base.series||[base]){
   const key=s.id||'y1';
   Object.assign(s,overrides[key]||{});
-  if(displayCache.error)s.error_color=s.color;
+  if(displayCache.error||displayCache.errors)s.error_color=s.color;
   if(!/^#[0-9a-f]{6}$/i.test(s.color)||s.symbol_size>20||s.symbol_size<2||s.line_width>5||s.line_width<.5)return
  }
  if(base.fit_line)Object.assign(base.fit_line,overrides.fit_line||{});
@@ -356,7 +369,7 @@ function localFrame(c){
 }
 function beginRefresh(c){
  const key=pictureKey(c);
- const slots=JSON.stringify([c.x,c.y,c.labels,c.segments]);
+ const slots=JSON.stringify([c.x,c.y,c.labels,c.segments,c.group_by,c.group_values,c.error_columns?.map(e=>e.header)]);
  if(!inherited&&boundSlots&&boundSlots!==slots&&(refStyle||Object.keys(overrides).length)&&
      !st.proposal?.draft&&displayCache){
   resetLook();delete c.style_ref;delete c.style_overrides;
@@ -396,7 +409,7 @@ async function checkedPicture(c){
  const p=await api(action,payload);
  if(p.reuse_rows){
   if(!displayCache||sourceKey!==pictureKey(c)||core(p).join()!==core(displayCache).join())throw Error('数据核对已过期，请重新选择。');
-  for(const k of ['rows','cell_refs','calibration','standards','error_bindings'])if(k in displayCache)p[k]=displayCache[k]
+  for(const k of ['rows','cell_refs','calibration','standards','error_bindings','error_rows','traces'])if(k in displayCache)p[k]=displayCache[k]
  }
  if(anchor&&(p.token||anchor.key.join()!==core(p).join()))throw Error('两份图的来源或分析不一致，已停止比较。');
  return p
@@ -408,15 +421,16 @@ function chartFacts(p){
   unique.add(row[1]);
   for(let j=2;j<(p.error?3:row.length);j++)pos.add(row[1]+'|'+row[j])
  }
- const count=p.rows.length*seriesCount;
+ const count=observedCount(p);
  const extra=(pos.size<count?'　·　'+pos.size+' 组不同坐标，重合点均保留':'')+(unique.size<p.rows.length?'　·　重复 X 已保留':'');
- const info=(p.segments?.length?p.segments.length+' 个阶段':seriesCount+' 个系列 × '+p.rows.length+' 行')+'　·　'+count+' 点'+extra;
+ const info=(p.traces?p.traces.length+' 个样品':p.segments?.length?p.segments.length+' 个阶段':seriesCount+' 个系列 × '+p.rows.length+' 行')+'　·　'+count+' 点'+extra;
  cachedStats={rows:p.rows,text:info};return info
 }
 function recordPicture(p){
  const {token,run,target,...readonly}=p;
  displayCache=readonly;sketch=null;
- let evidence=columnName(p.x)+' → '+(p.ys||[p.y]).map(columnName).join('、');
+ let evidence=p.traces?p.traces.map(t=>t.label+' · '+evidenceFor(t)).join('　／　'):columnName(p.x)+' → '+(p.ys||[p.y]).map(columnName).join('、');
+ if(p.errors)evidence=p.errors.map((e,i)=>p.legend[i].label+'　'+columnName(p.ys[i])+' ± '+columnName(e)).join('　／　');
  if(p.segments?.length)evidence=p.segments.map(s=>s.label+' '+s.start+'–'+s.end).join(' · ')+' · '+(p.connect?(p.rows.length-p.segments.length)+' 对段内连线':'未连线');
  if(p.standards||p.calibration)evidence='标准原行 '+rowList((p.standards||p.calibration).standard_rows);
  if(refStyle)evidence+='　·　生效外观 '+signature(p).map(x=>x.name+' '+x.props).join('，');
@@ -538,14 +552,15 @@ function drawDense(p,el,w,h,xx,yy,sx,sy){
  const ctx=scene.getContext('2d');if(!ctx)return false;
  ctx.scale(ratio,ratio);ctx.lineJoin='round';
  for(let i=0;i<pens.length;i++){
-  const s=pens[i],part=p.segments?.[i],k=part?2:2+i;
+  const s=pens[i],part=traceRange(p,i),k=part?2:2+i;
   const start=part?part.first-1:0,end=part?part.last:p.rows.length;
   ctx.strokeStyle=s.color;ctx.setLineDash([]);
-  if(p.error){
+  if(p.error||p.errors){
    ctx.lineWidth=1.2;ctx.beginPath();
    for(let j=start;j<end;j++){
-    const v=p.rows[j];if(!v[3])continue;
-    const x=xx(sx.at(v[1])),l=yy(sy.at(v[4])),u=yy(sy.at(v[5]));
+    const v=p.errors?p.error_rows[j]:p.rows[j],offset=p.errors?i*3:3;
+    if(!v[offset])continue;
+    const x=xx(sx.at(p.rows[j][1])),l=yy(sy.at(v[offset+1])),u=yy(sy.at(v[offset+2]));
     ctx.moveTo(x,l);ctx.lineTo(x,u);ctx.moveTo(x-4,l);ctx.lineTo(x+4,l);ctx.moveTo(x-4,u);ctx.lineTo(x+4,u)
    }
    ctx.stroke()

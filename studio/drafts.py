@@ -91,13 +91,17 @@ def _style(studio, choice):
     require(not saved or saved["preset"] == preset, "内置风格与预设版本冲突")
     segments, ys = choice.get("segments"), choice.get("y")
     count = len(segments) if segments else len(ys) if isinstance(ys,list) else 1
+    if "group_values" in choice:
+        count = len(choice["group_values"])
+    if isinstance(choice.get("x"),list):
+        count = len(choice["x"])
     if saved and not segments and ys is None:
         count = saved["count"]
     kind = choice.get("kind","scatter")
     style = appearance(preset,count,kind,bool(segments))
     if choice.get("fit")=="calibration":
         style["fit_line"] = dict(color="#D55E00",line="solid",line_width=1.5)
-    if set(choice).intersection(ERRORS):
+    if set(choice).intersection(ERRORS) or "error_columns" in choice:
         style["error_color"] = style["color"]
     apply_style(style,dict(kind=kind,series=count),choice,saved)
     return saved
@@ -164,7 +168,12 @@ def _draft(studio, request):
     for problem in problems:
         code, loc = problem["code"],problem["location"]
         field = loc.split(" ",1)[0]
-        if code=="UNIT_REQUIRED":
+        nested = re.search(r"(?:^| )(error_columns\[[01]\]\.(?:unit|header|source|definition))(?= |$)",loc)
+        if "error_columns" in choice and nested:
+            field = nested[1]
+            if code=="ERROR_COLUMN":
+                raise ChoiceError(f"{field} {problem['reason']}",diagnostics=problems)
+        elif code=="UNIT_REQUIRED":
             # A worksheet cell address may precede the request field.
             field = re.search(r"(x_unit|y_unit|error_unit) column\[",loc)[1]
         if code in {"RANGE_REQUIRED","NATIVE_MIN_ROWS","R_SQUARED_UNDEFINED"}:
@@ -172,8 +181,8 @@ def _draft(studio, request):
         elif code=="SIMILAR_ROLES":
             seed["missing"].append("acknowledge_similar_roles")
             problem={k:v for k,v in problem.items() if k not in ("pending_seed","similar_roles_sha256")}
-        elif code in {"DATA_KIND_REQUIRED","AXIS_REQUIRED","UNIT_REQUIRED","Y_QUANTITY_REQUIRED",
-                      "LABELS_REQUIRED","ERROR_DESCRIPTION"} and field not in choice:
+        elif code in {"DATA_KIND_REQUIRED","AXIS_REQUIRED","UNIT_REQUIRED","X_QUANTITY_REQUIRED","Y_QUANTITY_REQUIRED",
+                      "LABELS_REQUIRED","ERROR_DESCRIPTION","GROUP_REQUIRED"} and field not in choice:
             seed["missing"].append(field)
         elif code in missing_codes and missing_codes[code] not in choice:
             seed["missing"].append(missing_codes[code])

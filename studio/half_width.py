@@ -108,32 +108,79 @@ def validate_error(request, column, y):
             yield issue("ERROR_UNIT", location, f"半宽单位 {unit} 与 Y 单位 {target} 不一致，不自动换算。")
 
 
+def dual_options(request):
+    if "error_columns" not in request:
+        return
+    fields = request["error_columns"]
+    ys = request.get("y")
+    if not isinstance(ys,list) or len(ys)!=2 or not isinstance(fields,list) or len(fields)!=2:
+        yield issue("ERROR_PAIR_COUNT","error_columns","分别指定两个 Y 及其各自的半宽列与定义。")
+        return
+    if set(request).intersection((*FIELDS,"segments","fit","standards_only","group_by","group_values")) or isinstance(request.get("x"),list):
+        yield issue("ERROR_PAIR_SCOPE","error_columns","双半宽仅支持同一 X、两个 Y，不可与旧半宽、拟合、筛选、分组或分段混用。")
+    used = [request.get("x"),*ys]
+    for i,item in enumerate(fields):
+        where = f"error_columns[{i}]"
+        if (not isinstance(item,dict) or set(item)-{"header","unit","source","definition"}
+                or not {"header","source","definition"} <= set(item)
+                or any(not isinstance(v,str) or not v.strip() or len(v)>500 for v in item.values())):
+            yield issue("ERROR_PAIR_FIELDS",where,"每个半宽需要完整表头、来源、定义，单位可选。")
+            continue
+        if item["header"] in used:
+            yield issue("ERROR_COLUMN_ALIAS",where,"两列半宽必须互不相同，且不可复用任一 X 或 Y 列。")
+        used.append(item["header"])
+
+
+def _limits(y,token,line,column):
+    h = read_number(token,line,column)
+    location = f"row[{line}].column[{column['column']}] {column['header']}"
+    if h < 0:
+        raise SourceError("ERROR_NEGATIVE", location, "半宽必须非负，请核对原表。")
+    lower,upper = y-h,y+h
+    if not math.isfinite(lower) or not math.isfinite(upper):
+        raise SourceError("ERROR_BOUNDS", location, "Y−h 或 Y+h 超出有限双精度范围。")
+    if h > 0 and not lower < y < upper:
+        raise SourceError("ERROR_RESOLUTION", location,
+                          "非零半宽在当前 Y 量级下至少一端因双精度舍入与 Y 重合。"
+                          "请复核量级，或依据明确的相对基准另行计算并保留原始读数。")
+    return h,lower,upper
+
+
+def _metadata(column,source,definition,unit):
+    result = dict(**column,kind=KIND,source=source.strip(),definition=definition.strip())
+    if column["unit"]!=unit:
+        result.update(input_unit=column["unit"],unit=unit)
+    return result
+
+
+def bind_dual(snapshot, request, columns, data, chart):
+    lines = snapshot.source["record_lines"]
+    chart.update(error_kind=KIND,error_columns=[c["column"] for c in columns])
+    data["errors"] = []
+    for i,(axis,column,item) in enumerate(zip(data["ys"],columns,request["error_columns"],strict=True)):
+        data["errors"].append(_metadata(column,item["source"],item["definition"],axis["unit"]))
+        data["error_bindings"].append(dict(
+            id=f"e{i+1}",parent_id=f"y{i+1}",parent_plot=2*i+1,error_plot=2*i+2,
+            y_column=axis["column"],error_column=column["column"],first=1,last=len(lines),
+            start=lines[0],end=lines[-1],source_rows=list(lines)))
+    for row,(line,cells) in zip(data["rows"],snapshot.records,strict=True):
+        row.update(hs=[],hs_text=[],lowers=[],uppers=[])
+        for y,column in zip(row["ys"],columns,strict=True):
+            token = cells[column["column"]-1]
+            h,lower,upper = _limits(y,token,line,column)
+            for field,value in (("hs",h),("hs_text",token),("lowers",lower),("uppers",upper)):
+                row[field].append(value)
+
+
 def bind_error(snapshot, request, column, data, chart):
     """Bind each parent's inclusive worksheet range to the same physical CSV records."""
     rows = data["rows"]
     index = column["column"] - 1
     for row, (line, cells) in zip(rows, snapshot.records, strict=True):
         token = cells[index]
-        h = read_number(token, line, column)
-        location = f"row[{line}].column[{index + 1}] {column['header']}"
-        if h < 0:
-            raise SourceError("ERROR_NEGATIVE", location, "半宽必须非负，请核对原表。")
-        lower, upper = row["y"] - h, row["y"] + h
-        if not math.isfinite(lower) or not math.isfinite(upper):
-            raise SourceError("ERROR_BOUNDS", location, "Y−h 或 Y+h 超出有限双精度范围。")
-        if h > 0 and not lower < row["y"] < upper:
-            raise SourceError(
-                "ERROR_RESOLUTION", location,
-                "非零半宽在当前 Y 量级下至少一端因双精度舍入与 Y 重合。"
-                "请复核量级，或依据明确的相对基准另行计算并保留原始读数。",
-            )
+        h,lower,upper = _limits(row["y"],token,line,column)
         row.update(h=h, h_text=token, lower=lower, upper=upper)
-    data["error"] = dict(**column, kind=KIND, source=request["error_source"].strip(),
-                         definition=request["error_definition"].strip())
-    if column["unit"] != data["y"]["unit"]:
-        # Equivalent spellings (e.g. ℃ and °C) use the parent's display unit.
-        data["error"]["input_unit"] = column["unit"]
-        data["error"]["unit"] = data["y"]["unit"]
+    data["error"] = _metadata(column,request["error_source"],request["error_definition"],data["y"]["unit"])
     chart.update(error_column=column["column"], error_kind=KIND)
     parents = chart.get("segments") or [dict(id="y1", first=1, last=len(rows))]
     for i, parent in enumerate(parents):

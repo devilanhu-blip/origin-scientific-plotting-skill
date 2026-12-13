@@ -71,7 +71,7 @@ def revise_plan(plan, choice, *, runs=None):
     try:
         data = plan["data_analysis"]
         request = dict(
-            x=data["x"]["header"],
+            x=data["x"].get("header"),
             data_kind=data["data_kind"],
             expected_sha256=data["sha256"],
             preset=plan["appearance"]["preset"],
@@ -85,7 +85,13 @@ def revise_plan(plan, choice, *, runs=None):
         for key in ("style_ref", "style_overrides"):
             if key in plan["appearance"]:
                 request[key] = plan["appearance"][key]
-        if "ys" in data:
+        chart = plan["chart_semantics"]
+        if chart.get("trace_mode")=="paired":
+            first_y = data["y"]
+            for role in ("x","y"):
+                request[role]=[t[role]["header"] for t in chart["traces"]]
+                request[role+"_quantity"]=data[role]["quantity"]
+        elif "ys" in data:
             request["y"] = [axis["header"] for axis in data["ys"]]
             request["y_quantity"] = data["y"]["quantity"]
             request["labels"] = [entry["label"] for entry in plan["chart_semantics"]["legend"]]
@@ -96,7 +102,17 @@ def revise_plan(plan, choice, *, runs=None):
         for key, axis in (("x", data["x"]), ("y", first_y)):
             if axis["unit_source"] == "request":
                 request[key + "_unit"] = axis["unit"]
-        chart = plan["chart_semantics"]
+        if "traces" in chart:
+            request["labels"]=[t["label"] for t in chart["traces"]]
+            if "group_by" in data:
+                request.update(group_by=data["group_by"],group_values=data["group_values"])
+        if "errors" in data:
+            request["error_columns"] = []
+            for item in data["errors"]:
+                spec = dict(header=item["header"],source=item["source"],definition=item["definition"])
+                if item["unit_source"]=="request":
+                    spec["unit"]=item.get("input_unit",item["unit"])
+                request["error_columns"].append(spec)
         if "error" in data:
             error = data["error"]
             request.update(error_column=error["header"], error_source=error["source"],
@@ -124,7 +140,7 @@ def revise_plan(plan, choice, *, runs=None):
                 {key: part[key] for key in ("start", "end", "label")} for part in chart["segments"]
             ]
         path = data["source_ref"]
-    except (KeyError, TypeError, IndexError):
+    except (KeyError, TypeError, IndexError, AttributeError):
         return _receipt("REJECTED", [issue("INVALID_PLAN", "plan", "请提供完整候选计划。")])
     original = prepare(path, request, runs=runs)
     if original["plan"] is None:
@@ -176,13 +192,18 @@ def parse_args(argv):
     parser.add_argument("--acknowledge-similar-roles", action="store_true", help="核对近似角色后明确保留排除")
     parser.add_argument("--similar-roles-sha256", help="与本次原表、选区、标准角色及近似名单绑定的确认摘要")
     parser.add_argument("--error-column", help="逐行对称绝对 Y 半宽列的完整表头")
+    parser.add_argument("--error-columns", help="按两个 Y 的顺序指定两个半宽对象的 JSON 数组，含 header、source、definition 与可选 unit")
     parser.add_argument("--error-unit", help="半宽列的单位，须与 Y 一致")
     parser.add_argument("--error-source", help="原始半宽数值的材料出处")
     parser.add_argument("--error-definition", help="材料给出的对称绝对半宽定义")
-    for key in ("x", "x-unit", "y-unit", "expected-sha256", "preset", "kind", "fit"):
+    for key in ("x-unit", "y-unit", "expected-sha256", "preset", "kind", "fit"):
         parser.add_argument("--" + key)
+    parser.add_argument("--x",nargs="+",help="一个共同 X 列或按样品顺序的两个至三个独立 X 列")
+    parser.add_argument("--x-quantity",help="独立坐标共用的 X 轴量名")
     parser.add_argument("--y", nargs="+", help="按图例顺序选择 1–3 个完整表头")
     parser.add_argument("--y-quantity", help="多个 Y 共用的物理量名")
+    parser.add_argument("--group-by", help="明确分组所用的样品列表头")
+    parser.add_argument("--group-values", nargs="+", help="按原文指定全部样品组及次序")
     parser.add_argument("--labels", nargs="+", help="与多列 Y 一一对应的图例标签")
     parser.add_argument("--connect", action="store_true", help="确认仅按系列或段内原序连接相邻点")
     parser.add_argument("--connect-reason", help="按原序连线的依据")
@@ -203,16 +224,17 @@ def parse_args(argv):
         # A variable-length option can consume the following positional CSV.
         # Keep explicit positionals authoritative, even for headers ending in .csv.
         candidates = []
-        for key in ("y", "labels", "formats"):
+        for key in ("x", "y", "labels", "formats", "group_values"):
             values = options.get(key, [])
             if len(values) > 1 and values[-1].casefold().endswith((".csv", ".xlsx")):
                 candidates.append(values)
         if len(candidates) != 1:
             parser.error("请提供唯一的数据文件路径，存在歧义时将路径放在选项之前。")
         path = candidates[0].pop()
-    if "y" in options and len(options["y"]) == 1:
-        options["y"] = options["y"][0]
-    for field in ("segments", "style_overrides", "style_ref"):
+    for role in ("x","y"):
+        if role in options and len(options[role])==1:
+            options[role]=options[role][0]
+    for field in ("segments", "style_overrides", "style_ref", "error_columns"):
         if field in options:
             options[field] = json.loads(options[field], object_pairs_hook=_unique_fields)
     if "request" in options:

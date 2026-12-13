@@ -1,5 +1,5 @@
 {
-  "candidate": "v0.8.1-alpha.1",
+  "candidate": "v0.9.0-alpha.1",
   "authorization": "MAINTAINER_REQUESTED_STAGED_RELEASE",
   "scope": "Origin Studio and the offline two-series workflow. Only listed project files and simulated examples. Third-party software, workstations, experiments and private outcomes excluded.",
   "groups": [
@@ -239,6 +239,39 @@
         "docs/presentation.md",
         "examples/SIMULATED_wide.json",
         "tests/test_p81_offline.py"
+      ]
+    },
+    {
+      "purpose": "Local sample-selection controls",
+      "rights_review": "Project-authored client with no remote resources.",
+      "files": [
+        "studio/samples.js"
+      ]
+    },
+    {
+      "purpose": "v0.9.0-alpha.1 new files",
+      "rights_review": "Project-authored resources, simulated data or tests only.",
+      "files": [
+        "docs/gallery/SIMULATED-dual-width.png",
+        "docs/samples.md",
+        "examples/SIMULATED_dual_width.csv",
+        "examples/SIMULATED_dual_width.json",
+        "examples/SIMULATED_independent_grids.csv",
+        "examples/SIMULATED_independent_grids.json",
+        "examples/SIMULATED_interleaved.csv",
+        "examples/SIMULATED_interleaved.json",
+        "studio/traces.py",
+        "tests/test_multi_native.py",
+        "tests/test_p9_dual.py",
+        "tests/test_p9_pairs.py",
+        "tests/test_p9_traces.py"
+      ]
+    },
+    {
+      "purpose": "v0.9.0-alpha.1 new files",
+      "rights_review": "Project-authored resources, simulated data or tests only.",
+      "files": [
+        "tests/native_samples.py"
       ]
     }
   ]

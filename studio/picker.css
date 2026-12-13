@@ -217,3 +217,19 @@ html{scroll-padding-bottom:128px;scrollbar-gutter:stable}
 #work.wide:not(.comparing) .stage svg{height:auto!important;width:100%;aspect-ratio:16/9}
 #wideHelp{line-height:1.55}
 #wideHelp p{margin:5px 0 0}
+
+#dataShape{font-weight:600;color:#155e58;background-color:#f4faf8}
+#shapeHint{margin:5px 0 12px;color:#526a70}
+#groupControls{border:1px solid #d5e3df;padding:10px;border-radius:10px;margin:8px 0 14px}
+#groupRows .seriesRow,.pairX{margin-top:7px}
+.seriesRow .pairX{grid-column:1/-1}
+#widthOther{margin-top:13px;border-top:1px solid #d6e5e0}
+#widthOther>label{margin-top:9px}
+.widthParent{display:block;color:#155e58;font-size:13px;margin-top:12px;overflow-wrap:anywhere}
+#widthLegend{white-space:pre-wrap}
+#traceCheck{margin:0 20px 12px;background:#f4faf8;border:1px solid #cee5df;border-radius:10px;padding:11px 15px;font-size:13px;overflow-wrap:anywhere}
+#traceCheck summary{color:var(--green);cursor:pointer;padding-top:4px}
+#traceCheck .sheet{max-height:240px;margin-top:8px}
+#traceMappings p{margin:8px 0 10px}
+#traceMappings small{display:block;font-size:12px;color:#4e6665;margin-top:3px}
+@media(max-width:720px){#traceCheck{margin-inline:12px}}

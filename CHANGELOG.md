@@ -1,5 +1,9 @@
 # Changes
 
+## v0.9.0-alpha.1 · Sample-specific errors, interleaved measurements and independent X grids
+
+[Choose the table layout](docs/samples.md) before picking the pens. Bind two absolute Y half-width columns to their own responses, separate interleaved samples or keep two or three independent X/Y grids. Check original rows and sample labels before exporting an editable graph in Origin.
+
 ## v0.8.1-alpha.1 · Render an editable 16∶9 Origin page and verify both native exports
 
 Choose [16∶9 presentation](docs/presentation.md) independently from the marker and line preset. Studio lays out the editable Origin page, verifies a 2400 × 1350 PNG and checks the native PDF aspect ratio and embedded text. [Compare two looks or resume a verified choice](docs/picker.md).

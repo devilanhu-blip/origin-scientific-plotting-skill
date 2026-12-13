@@ -1,20 +1,28 @@
 # Origin 科研绘图 Skill
 
-[English](README.md) · **v0.8.1-alpha.1** · [下载](https://github.com/devilanhu-blip/origin-scientific-plotting-skill/releases/tag/v0.8.1-alpha.1) · [MIT 许可证](LICENSE) · [验收范围](docs/validation.md)
+[English](README.md) · **v0.9.0-alpha.1** · [下载](https://github.com/devilanhu-blip/origin-scientific-plotting-skill/releases/tag/v0.9.0-alpha.1) · [MIT 许可证](LICENSE) · [验收范围](docs/validation.md)
 
-新增[16∶9 原生演示图页](docs/presentation.md)，可单独搭配清晰、黑白或汇报点线。验证 2400 × 1350 像素、矢量页面比例和字号，保留可编辑工程。[试用双图比较和同表改版](docs/picker.md)。
+新增[多样品选图](docs/samples.md)。两个样品可以各有一列半宽，交错记录可以按样品分开连线，各自采样位置不同的曲线可以保留不同的 X 和点数。选图台提供三份可改动的模拟示例。
 
 选一份 UTF-8 CSV 或一块 XLSX 工作表区域，核对坐标和单位，在浏览器比较三种风格。装有受支持版本 Origin 的 Windows 用户，还可以让 Studio 创建原生工作簿和图页，导出图件，并在副本上验证保存后仍能编辑。
 
 | 想做什么 | 入口 | 成果 |
 |---|---|---|
 | 预览一列 X 和一至三列 Y | Studio 默认模式，Python 3.12 标准库 | 浏览器草图、数据行与计划 |
+| [比较多个样品](docs/samples.md) | 原表结构 → 共用 X、按样品列分组或独立 X / Y | 每组原行、单独配对的误差棒或独立坐标 |
+| [制作 16∶9 演示页](docs/presentation.md) | 可配任意内置风格 | 可编辑宽屏工程、2400 × 1350 PNG 或矢量 PDF |
 | [分段绘图](docs/ordered.md)或[线性校准](docs/calibration.md) | Studio，可加 `--native` | 段内原序，或仅选定标准的拟合参数与残差 |
 | [局部改色、版本回放](docs/appearance.md) | 系列细调、实验室预设 | 可复用的本机样式版本 |
 | [制作 85 mm PDF](docs/pdf-width.md) | 原生模式加 [PDF 依赖](requirements-layout.txt) | 原始导出、缩放成品及尺寸记录 |
 | 得到可编辑 Origin 工程 | Studio 加 `--native`，需要[受测本机环境](docs/dependencies.md) | OPJU，另选 PNG、PDF 或两者 |
 | [单 Y 逐行绝对半宽](docs/half-width.md) | Studio，可加 `--native` | 上下端点、原生误差棒和分段图 |
-| 绘制两个带对称 Y 误差棒的系列 | [原离线 CLI](docs/offline.md)，需 Pillow | 静态 PNG，可保存和回放本机风格 |
+| 使用旧版双系列预览 | [原离线 CLI](docs/offline.md)，需 Pillow | 静态 PNG，可保存和回放本机风格 |
+
+## 先看一份双样品示例
+
+![同一横轴下两组模拟数据各有自己的绝对半宽，来自 Origin 导出](docs/gallery/SIMULATED-dual-width.png)
+
+打开[模拟表](examples/SIMULATED_dual_width.csv)和[对应的选择](examples/SIMULATED_dual_width.json)。表中甲在前，图例按选择顺序先乙后甲。两组在 1 秒处各有两次记录，重合处可逐行查看端点。
 
 ## 先检查环境
 

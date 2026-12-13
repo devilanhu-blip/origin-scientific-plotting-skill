@@ -23,7 +23,7 @@ OFFLINE_FILES = (
     "agent_entry.py", "plan.py", "source.py", "selection.py", "web.py", "index.html",
     "drafts.py", "versions.py", "picker.js", "picker.css",
     "artifacts.py", "page_layout.py", "xlsx_loader.py", "style_presets.py", "half_width.py",
-    "calibration.py", "workbook_demo.py", "review.py",
+    "calibration.py", "workbook_demo.py", "review.py", "traces.py", "samples.js",
 )
 NATIVE_FILES = ("native.py", "native_fit.py", "native_errors.py", "guard.py", "guard_windows.py")
 VERSION = re.compile(r"[0-9]{1,5}(?:\.[0-9]{1,5}){1,3}(?:(?:a|b|rc|\.post|\.dev)[0-9]{1,4})?")

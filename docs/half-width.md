@@ -4,6 +4,8 @@
 
 ## 这张表应该画什么
 
+本页详述单列 Y 和按阶段绘制。两个样品共用一列 X，各有自己的 Y 和半宽时，使用[多样品选图](samples.md)。
+
 当材料逐行给出和 Y 同单位的对称绝对半宽 h 时，原点为 (X, Y)，上下端为 (X, Y − h) 和 (X, Y + h)。先核对半宽的物理含义和来源。没有误差列时，保留普通图即可。不要为了出图给每行补零。
 
 1. 在项目根目录运行 `python -I -B -X utf8 launch.py examples/SIMULATED_half_width.csv`。在受支持的 [Windows 环境](dependencies.md) 中需要原生工程时，加 `--native`。

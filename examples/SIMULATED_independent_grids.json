@@ -1,0 +1,23 @@
+{
+  "data_kind": "SIMULATED",
+  "preset": "talk",
+  "formats": [
+    "png",
+    "pdf"
+  ],
+  "x": [
+    "乙时间 [s]",
+    "甲时间 [s]"
+  ],
+  "y": [
+    "乙响应 [mV]",
+    "甲响应 [mV]"
+  ],
+  "labels": [
+    "乙样",
+    "甲样"
+  ],
+  "x_quantity": "时间",
+  "y_quantity": "响应电压",
+  "page": "16:9"
+}
