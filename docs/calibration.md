@@ -4,6 +4,8 @@
 
 ## 先核对哪几行是标准
 
+**先看点。** 选择“仅看标准点”，给出角色列与原文。也可给 Agent 传 `standards_only: true`、`role_column` 和 `standard_value`，不要再传 `fit` 或拟合依据。先看[七个模拟标准点](../examples/SIMULATED_standards.json)的选择。标准数据表只包含纳入行，计划保留原始混表和排除理由。两条及以上有效标准可进入原生散点确认。单点仅作离线核对。随后若改为线性校准，再提供适用依据，重新检查名单并另行确认。
+
 **相近角色要先核对。** 例如 `标准` 与带尾空格的 `标准␠`，或 `STD` 与 `std`。界面列出逐字纳入的行和可能误排的原文。请先核对原表。只有确认这些行应保持排除时才勾选。需要更正时重新选择规则或选入经核对的新副本。更换来源、选区、轴、角色值或拟合依据须重新核对。绝不按拟合优度自动增删点。
 
 The planner reports `SIMILAR_ROLES` and withholds the plan when exact matching would exclude a near match. In the picker, `--review` can prefill the proposal but cannot pre-authorize this decision. For direct offline use only, inspect the listed rows, then pass `acknowledge_similar_roles=true` and the matching `similar_roles_sha256` from the diagnostic if the operator explicitly keeps those rows excluded. The equivalent CLI options are `--acknowledge-similar-roles` and `--similar-roles-sha256`. Do not include either field in a picker request. No values are silently rewritten.

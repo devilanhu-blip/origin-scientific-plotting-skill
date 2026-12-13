@@ -9,6 +9,10 @@ Run from the root of the complete checkout using the operator's Python. Check [a
 
 ## Handoff to the local picker
 
+Use the [interactive guide](../../../docs/picker.md) for partial requests. If an operator has specified a medium, style or file but the scientific choices are incomplete, pass `--draft` with only the agreed options. Keep the source path separate. Leave missing roles, units and methods for the operator. To inspect just the standard points use `standards_only: true` with `role_column` and `standard_value`. Do not select a fit for that purpose. A gallery look never supplies a scientific method.
+
+For “change only the return sweep” use `--resume` with a local completed run ID and the same source, check the requested phase and verify the new and old digests. The previous decision grants no execution rights. A request to compare two versions creates no obligation to run either. Verify the new publication marker and parent link, then report the selected files.
+
 1. Identify the input and scientific purpose. Inspect the source with `studio.agent_entry.prepare(path, {})` if needed. Confirm any unresolved fields. For an XLSX workbook require a visible [worksheet and range](../../../docs/workbooks.md).
 2. When diagnosing availability or preparing a native job, use the read-only [diagnostic](../../../docs/diagnostics.md) with `python -I -B -X utf8 launch.py --doctor`. Check capability statuses. A diagnostic cannot prove that native rendering has succeeded.
 3. For ordinary local selection, run `python -I -B -X utf8 launch.py --once` with the optional quoted input path. Add `--native` for a requested editable project on a supported workstation. To prefill known choices, use [the review protocol](../../../docs/agent.md) and `--review REQUEST.json`. A request file contains options only. Provide the actual input separately. Do not include a path, command or execution grant in JSON.

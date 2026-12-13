@@ -16,6 +16,8 @@ A local agent with filesystem and process access can prepare the picker, wait fo
 
 ## Two practical routes
 
+See the [picker guide](picker.md) to open a partial request with `--draft`, compare A/B on a shared scale, or start from `--resume RUN_ID` and the original file. Give the exact agreed choices. Use `--review` for a complete strict prefill. A draft, a historical choice or an A/B preview cannot start Origin. On a successful run, keep `published.json` with the task directory. The status, source, plan, records, versioned styles and delivery files are verified on reuse.
+
 **Let the operator select fields.** From the project root, run `python -I -B -X utf8 launch.py --once`. Add the quoted CSV or XLSX path if known. Use `--native` when a native result is requested and the [tested installation](dependencies.md) is available. For interactive multi-version work, omit `--once` and end the session from the page.
 
 **Prefill previously agreed choices.** Keep paths separate from scientific controls. Pass a small UTF-8 JSON request and the input path. The caller prepares that file so the operator need not edit JSON. A built-in request can be tried immediately.

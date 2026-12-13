@@ -21,6 +21,7 @@ TESTED_PACKAGES = {
 }
 OFFLINE_FILES = (
     "agent_entry.py", "plan.py", "source.py", "selection.py", "web.py", "index.html",
+    "drafts.py", "versions.py", "picker.js", "picker.css",
     "artifacts.py", "page_layout.py", "xlsx_loader.py", "style_presets.py", "half_width.py",
     "calibration.py", "workbook_demo.py", "review.py",
 )

@@ -53,8 +53,16 @@ def prefill(studio, request):
     if "expected_range_sha256" in request:
         require(source.get("range_sha256") and request.pop("expected_range_sha256") == source["range_sha256"],
                 "选区与预填方案的摘要不符")
+    prepared = _seed(studio,request)
+    studio.proposal = (studio.session_id,deepcopy(prepared))
+    return prepared
+
+
+def _seed(studio, request):
+    """Only display a fresh preview of a validated local or resumed selection."""
+    require(not set(request).intersection(ROLE_ACK), "预填方案不能代为确认近似角色。")
     try:
-        offer = studio.offer(studio.session_id, request)
+        offer = studio.preview(studio.session_id, request)
     except ChoiceError as exc:
         if len(exc.diagnostics) != 1 or exc.diagnostics[0]["code"] != "SIMILAR_ROLES":
             raise
@@ -72,12 +80,16 @@ def prefill(studio, request):
         if "calibration" in offer:
             fit = offer["calibration"]
             prepared["fit"] = {k: fit[k] for k in ("reason", "all_standards", "role_column", "standard_value")}
+        if "standards" in offer:
+            prepared["standards"] = deepcopy(offer["standards"])
         if offer.get("pending_roles"):
-            prepared.update(pending_roles=True, fit=deepcopy(offer["fit"]))
+            prepared["pending_roles"] = True
+            if "fit" in offer:
+                prepared["fit"] = deepcopy(offer["fit"])
         prepared["explicit_units"] = {k: request[k].strip() for k in ("x_unit", "y_unit", "error_unit")
                                       if k in request}
-        studio.proposal = (studio.session_id, prepared)
-        return deepcopy(prepared)
+        # A resume caller must first recheck the publication before registering a seed.
+        return prepared
     finally:
         # A prefill is a suggestion. A fresh browser offer and user confirmation are mandatory.
         studio.cancel()

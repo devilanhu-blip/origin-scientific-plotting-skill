@@ -16,7 +16,7 @@ from urllib.parse import quote, unquote
 from .source import CSV_LIMIT, inspect_csv
 from .artifacts import generated_names
 from .page_layout import dependency_issue
-from .selection import ChoiceError, require, file_hash, ROOT, DEMO, redirected, revalidate
+from .selection import ChoiceError, require, file_hash, ROOT, DEMO, redirected, revalidate, persist
 from .agent_entry import _unique_fields
 from .plan import appearance, EXTRA_COLORS
 
@@ -29,6 +29,8 @@ GALLERY = {
     "gallery/widths": "SIMULATED-cycle-widths.png",
     "gallery/calibration": "SIMULATED-linear-standards.png",
     "gallery/scatter": "SIMULATED-native-scatter.png",
+    "gallery/mono": "SIMULATED-mono-cycle.png",
+    "gallery/talk": "SIMULATED-talk-channels.png",
 }
 
 
@@ -155,6 +157,36 @@ def launch(folder, approved=None):
     return receipt, hashlib.sha256(evidence_bytes).hexdigest()
 
 
+def picker_page(token):
+    """Only load the two shipped interface resources, never a requested filename."""
+    page = HTML.read_text("utf8")
+    for suffix in ("css", "js"):
+        text = HTML.with_name("picker." + suffix).read_text("utf8")
+        flag = "/*__PICKER_" + suffix.upper() + "__*/"
+        require(page.count(flag) == 1 and text.strip(), "选图台组件不完整")
+        page = page.replace(flag, text)
+    return page.replace("__STUDIO_TOKEN__", token).encode("utf8")
+
+
+def seal_publication(folder, action, plan_id, written, docs, execution, parent=None):
+    """Record a completed choice only after files and the original approval agree."""
+    hashes = dict(written)
+    for doc in docs:
+        require(hashes.setdefault(doc["path"], doc["sha256"]) == doc["sha256"], "同一路径的结果摘要不一致")
+    marker = folder / "published.json"
+    require(not marker.exists() and not redirected(marker), "本次交付记录已存在")
+    tmp = folder / (".publication-" + secrets.token_hex(12))
+    content = dict(schema="studio.published/1", status="done", action=action, plan_id=plan_id,
+                   native_execution=execution, sha256=hashes)
+    if parent:
+        content["parent"] = parent
+    expected = persist(tmp, content)
+    require(all(file_hash(folder / name) == digest for name, digest in hashes.items())
+            and file_hash(tmp) == expected, "交付记录或产物发生了变化")
+    tmp.rename(marker)
+    require(file_hash(marker) == expected, "交付摘要不一致")
+
+
 class App:
     def __init__(self, studio, once=False):
         self.studio = studio
@@ -164,6 +196,7 @@ class App:
         self.job = {"status": "idle"}
         self.complete = False
         self.closing = False
+        self.close_reply = threading.Event()
         self.last = time.monotonic()
         self.worker = None
         self.folder = None
@@ -171,7 +204,8 @@ class App:
         self.demo_areas = {}
         self.token = secrets.token_urlsafe(32)
         self.prefix = "/" + secrets.token_urlsafe(18) + "/"
-        self.page = HTML.read_text("utf8").replace("__STUDIO_TOKEN__", self.token).encode("utf8")
+        self.page = picker_page(self.token)
+        self.actual_image = None
 
     def publish(self, folder, action):
         approved_id, written = self.studio.verify_publication(folder, action)
@@ -216,13 +250,33 @@ class App:
             self.studio.verify_publication(folder, action)
             require(all(file_hash(folder / item["path"]) == item["sha256"] for item in docs),
                     "交付前检测到文件变化")
+            parent = self.revision_source(folder)
+            seal_publication(folder, action, approved_id, written, docs, receipt["native_execution"], parent)
+            self.actual_image = ((folder / "graph.png", receipt["sha256"]["graph.png"])
+                                 if action == "native" else None)
             self.files.update(pending)
             msg = "工程编辑和数据读回通过。请检查图件的裁切、单位、文字与图例。" if action == "native" else "计划已保存。本次未启动 Origin。"
             self.job = dict(status="done", message=msg, action=action, folder=str(folder), files=docs,
                             plan_id=receipt["plan_id"], native_execution=receipt["native_execution"],
                             visual_review=receipt.get("visual_review","not_applicable"))
+            if parent:
+                self.job["parent"] = parent
             print(json.dumps(self.job, ensure_ascii=False), flush=True)
             self.complete = self.once
+
+    def revision_source(self, folder):
+        """Link a revision to the verified choice. Never copy execution authority."""
+        proposal = getattr(self.studio, "proposal", None)
+        if not proposal or proposal[0] != self.studio.session_id:
+            return None
+        seed = proposal[1]
+        if not seed.get("resumed_from"):
+            return None
+        digests = json.loads((folder / "plan.json").read_text("utf8"))["digests"]
+        previous = seed["resumed_digests"]
+        changed = sorted(k for k in digests.keys() | previous.keys() if previous.get(k) != digests.get(k))
+        return dict(run=seed["resumed_from"], plan_id=seed["resumed_plan_id"],
+                    published_sha256=seed["resumed_record_sha256"], changed=changed)
 
     def work(self, folder, action):
         try:
@@ -239,6 +293,23 @@ class App:
                 and source.get("sha256") == self.demo_book_digest and source.get("format") == "xlsx"):
             state.update(workbook_demo=True, table_ranges=self.demo_areas.copy())
         return state
+
+    @staticmethod
+    def with_suggestions(data):
+        if not data.get("source") or not data.get("session"):
+            return data
+        from .drafts import suggestions
+        return dict(data, suggestions=suggestions(data["source"]))
+
+    def preview_image(self, digest):
+        with self.lock:
+            require(self.job["status"] == "done" and self.job.get("action") == "native"
+                    and self.actual_image and digest == self.actual_image[1], "没有对应的本次原生图")
+            image = self.actual_image[0]
+            require(not redirected(image) and not redirected(image.parent), "图件位置已变化")
+            raw = image.read_bytes()
+            require(hashlib.sha256(raw).hexdigest() == digest, "图件已变化，未显示")
+            return raw
 
     def import_csv(self, name, content):
         return self.import_source(name, content, workbook=False)
@@ -291,6 +362,10 @@ class App:
             "range": {"session", "sheet", "cell_range"},
             "source-page": {"session", "page"},
             "offer": {"session", "choice"},
+            "preview": {"session", "choice", "known"},
+            "refresh-look": {"session", "choice", "known"},
+            "versions": {"session"},
+            "resume": {"session", "run_id"},
             "list-styles": set(),
             "save-style": {"session", "plan_id", "name"},
             "read-style": {"ref"},
@@ -298,12 +373,23 @@ class App:
             "folder": set(),
         }
         with self.lock:
-            if key in ("submit", "range", "source-page") and self.studio.browser_import:
+            if key in ("submit", "range", "source-page", "resume", "versions") and self.studio.browser_import:
                 keys[key].add("browser_sha256")
             require(key in keys and set(data) == keys[key], "不支持的请求")
             require(not self.closing and not self.complete, "当前选择会话已结束")
             require(self.job["status"] != "running", "请等待本次任务完成")
             s = self.studio
+            if key in ("versions", "resume"):
+                from .versions import versions, resume
+                require(s.source and data["session"] == s.session_id, "来源已切换")
+                if s.browser_import:
+                    require(s.source["sha256"] == data.get("browser_sha256"), "请重新选择当前原件")
+                if key == "versions":
+                    return dict(versions=versions(s))
+                s.cancel()
+                seed = resume(s, data["run_id"], browser_sha256=data.get("browser_sha256"))
+                self.job = {"status": "idle"}
+                return dict(proposal=seed, state=self.workbook_status(s.state()))
             if key == "source-page":
                 return self.source_page(**data)
             if key == "close":
@@ -348,7 +434,16 @@ class App:
                     require(data["browser_sha256"] == s.source["sha256"], "工作簿已变化，请重新选择原件")
                 require(all(isinstance(data[k], str) for k in ("session", "sheet", "cell_range")),
                         "请核对工作表及单元格区域")
+                seed = getattr(s, "proposal", None)
+                carry = (seed[1] if seed and seed[0] == s.session_id and seed[1].get("draft")
+                         and not s.source.get("cell_range") else None)
                 state = s.select_range(data["session"], data["sheet"], data["cell_range"])
+                if carry:
+                    from .drafts import draft
+                    try:
+                        state["proposal"] = draft(s, carry["choice"])
+                    except ChoiceError as exc:
+                        state["draft_issue"] = str(exc)
                 self.job = {"status": "idle"}
                 return self.workbook_status(state)
             if key == "list-styles":
@@ -357,17 +452,29 @@ class App:
                 return s.save_style(**data)
             if key == "read-style":
                 return s.read_style(data["ref"])
-            if key == "offer":
-                offer = s.offer(**data)
+            if key in ("offer", "preview", "refresh-look"):
+                params = dict(data)
+                known = params.pop("known", None)
+                if key != "offer":
+                    require(isinstance(known, list) and len(known) in (0, 2)
+                            and all(isinstance(v, str) and re.fullmatch("[0-9a-f]{64}", v) for v in known),
+                            "比较数据标识无效")
+                offer = s.preview(**params) if key == "preview" else s.offer(**params)
                 offer["baseline"] = base_styles(offer, s.state()["styles"])
                 if offer["delivery"]["page"] == "85mm" and not offer["native_issue"]:
                     offer["native_issue"] = dependency_issue()
+                if known and known == [offer["digests"][k] for k in ("data_analysis", "chart_semantics")]:
+                    # The page may already hold the plotted rows. Never accept values from a page cache.
+                    for field in ("rows", "cell_refs", "calibration", "standards", "error_bindings"):
+                        offer.pop(field, None)
+                    offer["reuse_rows"] = True
                 return offer
             if data["action"] == "native" and s.current and s.current["plan"]["delivery"]["page"] == "85mm":
                 issue = dependency_issue()
                 require(not issue, issue)
             folder = s.confirm(**data)
             self.folder = folder
+            self.actual_image = None
             self.job = dict(status="running", folder=str(folder), action=data["action"])
             self.worker = threading.Thread(
                 target=self.work, args=(folder, data["action"]), daemon=False
@@ -437,11 +544,22 @@ class Handler(BaseHTTPRequestHandler):
                 data = self.rfile.read(size)
                 require(len(data) == size, "CSV 未完整传入")
                 app.last = time.monotonic()
-                return self.send(200, app.import_source(name, data, workbook=workbook))
+                return self.send(200, app.with_suggestions(app.import_source(name, data, workbook=workbook)))
             require(0 < size <= LIMIT, "请求过长")
             payload = json.loads(self.rfile.read(size).decode("utf8"), object_pairs_hook=_unique_fields)
             app.last = time.monotonic()
-            return self.send(200, app.dispatch(key, payload))
+            result = app.dispatch(key, payload)
+            if key == "close":
+                # The main loop can see closing before this HTTP thread sends its response.
+                try:
+                    self.send(200, result)
+                    self.wfile.flush()
+                finally:
+                    app.close_reply.set()
+                return
+            if key == "resume":
+                result["state"] = app.with_suggestions(result["state"])
+            return self.send(200, app.with_suggestions(result))
         if not key:
             return self.send(200, app.page, "text/html; charset=utf-8")
         if key in GALLERY:
@@ -461,9 +579,11 @@ class Handler(BaseHTTPRequestHandler):
                 if proposal and state["session"] == proposal[0] and not state["browser_import"]:
                     state["proposal"] = proposal[1]
                 app.workbook_status(state)
-            return self.send(200, state)
+            return self.send(200, app.with_suggestions(state))
         if key == "status":
             return self.send(200, app.job)
+        if key.startswith("preview-image/"):
+            return self.send(200, app.preview_image(key.split("/",1)[1]), "image/png")
         if key in app.files:
             file, sha = app.files[key]
             raw = file.read_bytes()
@@ -510,6 +630,8 @@ def serve(studio, *, show=True, once=False):
                 break
         if app.worker:
             app.worker.join()
+        if app.closing:
+            app.close_reply.wait(timeout=2)
         if app.complete:
             # Let the submitting page receive the final status before this one-shot exits.
             deadline = time.monotonic() + 4

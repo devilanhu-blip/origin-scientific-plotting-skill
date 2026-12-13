@@ -1,5 +1,5 @@
 {
-  "candidate": "v0.7.1-alpha.1",
+  "candidate": "v0.8.0-alpha.1",
   "authorization": "MAINTAINER_REQUESTED_STAGED_RELEASE",
   "scope": "Origin Studio and the offline two-series workflow. Only listed project files and simulated examples. Third-party software, workstations, experiments and private outcomes excluded.",
   "groups": [
@@ -203,6 +203,32 @@
       "rights_review": "Project-authored resources, simulated data or tests only.",
       "files": [
         "tests/test_picker_graphics.py"
+      ]
+    },
+    {
+      "purpose": "Studio comparison and proposal interface",
+      "rights_review": "Locally authored interaction code and styles only.",
+      "files": [
+        "studio/picker.js",
+        "studio/picker.css"
+      ]
+    },
+    {
+      "purpose": "v0.8.0-alpha.1 new files",
+      "rights_review": "Project-authored resources, simulated data or tests only.",
+      "files": [
+        "docs/gallery/SIMULATED-mono-cycle.png",
+        "docs/gallery/SIMULATED-talk-channels.png",
+        "docs/picker.md",
+        "examples/SIMULATED_print_draft.json",
+        "examples/SIMULATED_standards.json",
+        "studio/drafts.py",
+        "studio/versions.py",
+        "tests/test_p8_drafts.py",
+        "tests/test_p8_preview.py",
+        "tests/test_p8_standards.py",
+        "tests/test_p8_versions.py",
+        "tests/test_p8_web.py"
       ]
     }
   ]

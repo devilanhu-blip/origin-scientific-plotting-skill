@@ -69,7 +69,7 @@ def request_for(source, choice):
     for k, v in choice.items():
         if k in ("style_ref", "style_overrides"):
             require(type(v) is dict, f"{k} 需要明确的字段对象")
-        elif k in ("connect", "all_standards", "acknowledge_similar_roles"):
+        elif k in ("connect", "all_standards", "acknowledge_similar_roles", "standards_only"):
             require(type(v) is bool, f"{k} 必须为布尔值")
         elif k == "segments":
             require(isinstance(v, list) and 2 <= len(v) <= 3, "请指定两个或三个分段")
@@ -128,20 +128,26 @@ def snapshot(plan, folder):
         f.write(raw)
     with (folder / "rows.csv").open("xb") as binary:
         f = _Written(binary)
-        f.write("\ufeff")
-        w = csv.writer(f)
-        multiple = "ys" in data
-        keys = [entry["id"] for entry in plan["chart_semantics"]["legend"]] if multiple else ["y"]
-        if "error" in data:
-            keys.append("h")
-        w.writerow(["source_row", "x", *keys])
-        for r in data["rows"]:
-            tokens = r["ys_text"] if multiple else [r["y_text"]]
-            if "error" in data:
-                tokens.append(r["h_text"])
-            w.writerow([r["source_row"], r["x_text"], *tokens])
+        write_rows(plan, f)
     plan_hash = persist(folder / "plan.json", plan)
     return {snapshot_name(data): data["sha256"], "rows.csv": f.sha.hexdigest(), "plan.json": plan_hash}
+
+
+def write_rows(plan, stream):
+    """Use the identical original text and row mapping for saving and replay."""
+    data = plan["data_analysis"]
+    stream.write("\ufeff")
+    writer = csv.writer(stream)
+    multiple = "ys" in data
+    keys = [entry["id"] for entry in plan["chart_semantics"]["legend"]] if multiple else ["y"]
+    if "error" in data:
+        keys.append("h")
+    writer.writerow(["source_row","x",*keys])
+    for row in data["rows"]:
+        tokens = list(row["ys_text"]) if multiple else [row["y_text"]]
+        if "error" in data:
+            tokens.append(row["h_text"])
+        writer.writerow([row["source_row"],row["x_text"],*tokens])
 
 
 class Studio:
@@ -161,6 +167,7 @@ class Studio:
 
     def load(self, path, *, browser_import=False):
         self.current = None
+        self.proposal = None
         p = Path(path).absolute()
         r = prepare(p, {})
         if not r["source"] or r["status"] == "REJECTED":
@@ -174,6 +181,7 @@ class Studio:
     def select_range(self, session, sheet, cell_range):
         require(session == self.session_id and self.source, "当前来源已更换，请重新核对")
         self.cancel()
+        self.proposal = None
         require(self.source.get("format") == "xlsx", "仅 XLSX 支持选择工作表和区域")
         require(isinstance(sheet, str) and isinstance(cell_range, str) and sheet.strip() and cell_range.strip(),
                 "请提供明确的工作表名称和矩形区域")
@@ -204,30 +212,41 @@ class Studio:
             styles=[dict(id=k, name=STYLES[k], color=v[0], size=v[1]) for k, v in PRESETS.items()],
         )
 
+    def preview(self, session, choice):
+        """Read-only comparison. Leave an independent final selection untouched."""
+        require(session == self.session_id and self.source, "当前表格已更换，请刷新")
+        request = request_for(self.source, choice)
+        plan = compile_checked(self.path, request, runs=self.runs)
+        return self._display(plan)
+
     def offer(self, session, choice):
         require(session == self.session_id and self.source, "当前表格已更换，请刷新")
         self.current = None
         request = request_for(self.source, choice)
         plan = compile_checked(self.path, request, runs=self.runs)
         data = plan["data_analysis"]
-        chart = plan["chart_semantics"]
+        response = self._display(plan)
+        if not response["native_issue"] and not self.enabled():
+            response["native_issue"] = "本次仅支持离线计划，未启动 Origin"
         nonce = secrets.token_urlsafe(24)
         name = data["data_kind"] + "_" + datetime.now().strftime("%Y%m%d_%H%M%S_") + uuid.uuid4().hex[:8]
         self.current = dict(
             plan=plan, request=request, token=nonce, until=time.monotonic() + 600, run=name
         )
+        return dict(response,token=nonce,run=name,target=str(self.runs / name))
+
+    def _display(self, plan):
+        data = plan["data_analysis"]
+        chart = plan["chart_semantics"]
         response = dict(
-            token=nonce,
             plan_id=plan["plan_id"],
             digests=plan["digests"],
-            run=name,
-            target=str(self.runs / name),
             x=data["x"],
             y=data["y"],
             data_kind=data["data_kind"],
             style=plan["appearance"],
             delivery=plan["delivery"],
-            native_issue=native_issue(plan) or ("" if self.enabled() else "本次仅支持离线计划，未启动 Origin"),
+            native_issue=native_issue(plan) or ("" if self.allow_native else "本次仅支持离线计划，未启动 Origin"),
             csv_rows=chart["row_range"],
             kind=chart["kind"],
             connect=chart["connect"],
@@ -242,6 +261,8 @@ class Studio:
                             cell_refs=[row["cell_refs"] for row in data["rows"]])
         if "calibration" in data:
             response["calibration"] = deepcopy(data["calibration"])
+        if "standards" in data:
+            response["standards"] = deepcopy(data["standards"])
         if "error" in data:
             response.update(
                 error=deepcopy(data["error"]),

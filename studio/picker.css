@@ -1,0 +1,214 @@
+/* Local picker. Keep the data view usable while delivery actions stay visible. */
+button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-visible {
+ outline:3px solid #287eac;outline-offset:2px
+}
+html{scroll-padding-bottom:128px;scrollbar-gutter:stable}
+#work{padding-bottom:112px}
+.headingGroup,.toolbar,.historyTools,.quickSpec,.galleryApply,.intentBar,#suggestButtons {
+ display:flex;align-items:center;gap:9px;flex-wrap:wrap
+}
+.galleryApply{width:min(504px,100%);justify-content:space-between;font-size:12px;color:#385d58;margin:2px auto}
+.galleryApply button{color:var(--green);background:white;border-color:#bddad1;font-size:13px;padding:7px 12px}
+#galleryNav{gap:2px;width:min(520px,100%);padding-block:4px}
+#galleryNav button{padding:5px 8px;font-size:12px}
+.artShow{gap:6px}
+#work>.intro{flex-wrap:wrap;gap:9px;padding:12px 0}
+.headingGroup h1{font-size:21px;letter-spacing:.01em}
+.toolbar button,.historyTools button,.compareFoot button,#intentBar button{font-size:13px;padding:6px 11px}
+#compare{border-color:#9ac9bf;background:#fff;color:#00665f}
+#compare:hover:not(:disabled){background:#e2f4ee}
+#compare:disabled{display:none}
+#guide{background:linear-gradient(115deg,#f0f9f5 0%,#fafcfc 100%);border-bottom:1px solid #c9e3da;padding:17px 20px;overflow-wrap:anywhere}
+#guideTitle{color:#00635c;font-size:16px}
+#guideText{color:#3c575d;margin:5px 0 8px}
+#guide summary,#guideReasons{font-size:13px;color:#3f5d64;margin-top:8px}
+#suggestButtons button{font-size:13px;min-height:34px;color:#005c55;background:#fff;border:1px solid #b1d7c9;padding:7px 12px;text-align:left;white-space:normal}
+#suggestButtons button:first-child{color:#fff;background:#006c62;border-color:#006c62}
+#suggestButtons button:hover{box-shadow:0 0 0 2px #acdacf}
+#guide .compactSheet{max-height:185px;background:white;margin:8px 0 0}
+.compactSheet td,.compactSheet th{padding:6px 12px;font-size:12px;max-width:260px;overflow-wrap:anywhere;white-space:normal}
+#work.showGuide #choicesView:has(#chart[hidden]) .stage .message{height:auto;min-height:72px;margin:0 0 8px;padding:15px}
+.originNote,#sameSource{font-size:13px;color:#175854;border-radius:8px;border:1px solid #c5e0d9;background:#edf8f5;padding:9px 14px;margin-bottom:12px;overflow-wrap:anywhere}
+.originNote.warning{background:#fff5e5;border-color:#ecd8b0;color:#784512}
+#sameSource{margin-bottom:8px;padding-block:6px}
+#sameSource button,#hideGuide{flex:none}
+#work .grid>div{min-width:0;position:static}
+.intentBar{padding:4px 17px 9px}
+.intentBar button{padding:3px 5px}
+#binding{font-size:12px;overflow-wrap:anywhere;flex:1;min-width:140px}
+#workspaceTitle,#chartTitle,#refTitle,#bDetail,#refDetail,#difference,#sameInfo{overflow-wrap:anywhere}
+#work .stage svg{height:clamp(245px,35vh,435px);min-height:0}
+#work .message{height:auto;min-height:230px}
+#work .meta{padding:5px 21px}
+#work .panelhead{min-height:46px;gap:8px;padding:13px 19px 8px}
+#work .panelhead h2{font-size:16px}
+.panelhead .badge{flex:none}
+#refLegend{display:flex;gap:8px 22px;align-items:center;justify-content:center;flex-wrap:wrap;padding:4px 15px 2px;font-size:13px}
+#refLegend:empty{display:none}
+.legend .dotBox svg{width:35px;height:18px;overflow:visible}
+#work .styles{padding:12px 18px}
+.historyTools{margin-right:auto;gap:5px}
+.historyTools button{padding:4px 9px;font-size:12px}
+.styleReadout{flex-wrap:wrap}
+#work .submit{
+ position:fixed;z-index:12;inset:auto 0 0;display:flex;justify-content:space-between;align-items:center;
+ padding:12px max(3vw,calc((100vw - 1340px)/2));box-shadow:0 -4px 20px #12383e0b;
+ gap:18px;background:#fff;border-top:1px solid #bfd6d2;flex-wrap:nowrap
+}
+.submit>div:first-child{flex:1;min-width:0;overflow-wrap:anywhere}
+.submit #detail{max-height:3.2em;overflow:auto}
+.submit .quickSpec{flex:none}
+.quickSpec label{margin:0;display:flex;align-items:center;gap:6px;font-size:13px}
+.quickSpec select{margin:0;width:auto;padding:7px 10px;min-height:35px;font-size:13px}
+#work .submit button{white-space:nowrap}
+#work .grid aside{min-width:0}
+#work .grid aside input,#work .grid aside select{min-width:0}
+#work.comparing .grid{grid-template-columns:1fr}
+.comparing .grid>aside,.comparing .intentBar,.comparing #guide,.comparing #compare,.comparing #versions{display:none!important}
+.comparing #choicesView{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;padding:12px 14px 4px}
+.comparing #reference,.comparing #currentPlot{background:white;min-width:0;border:1px solid #d5e1e0;border-radius:10px;display:flex;flex-direction:column}
+.comparing #currentPlot{border-color:#288c7d;box-shadow:inset 0 0 0 1px #288c7d}
+.comparing .stage{padding:0 8px}
+.comparing .stage svg{height:clamp(240px,35vh,410px)!important}
+.comparing .legend{padding-bottom:7px!important}
+.comparing .compareFoot{border-top:1px solid #e1e8e7;margin:auto 14px 0;padding-block:9px;gap:10px;font-size:13px;color:#48616a}
+.compareFoot button{flex:none}
+#difference{font-size:13px;padding:8px 15px;margin:4px 16px 11px;background:#eff6f5;border-radius:8px;color:#285654}
+#historyDialog{width:min(730px,93vw);padding:21px}
+#historyText{color:#804a16;margin-top:13px}
+#historyList{max-height:54vh;overflow:auto}
+#historyList .row{padding:12px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+#historyList button{flex:none}
+#publishedView{display:flex;align-items:center;gap:20px;flex-wrap:wrap;margin-top:16px}
+#publishedImage{flex:1;min-width:min(320px,100%);text-align:center}
+#publishedImage h3{font-size:13px;color:#265854}
+#actual{width:100%;max-height:440px;object-fit:contain}
+.receiptBody{flex:1;min-width:min(190px,100%);overflow-wrap:anywhere}
+#revise{margin-top:10px;color:#075e57}
+#work.finished #result{scroll-margin-top:10px}
+#originNote:empty{display:none}
+#labSwatches{overflow-wrap:anywhere}
+#workspaceTitle{font-weight:680}
+@media(min-width:1000px) and (max-height:800px){
+ #work .stage svg{height:clamp(224px,32vh,255px)}
+ #work .stylesHead{margin-bottom:7px}
+ #work .cards .card{padding-block:6px}
+ #work .styles{padding-block:9px}
+ #work .miniHint{font-size:11px;margin-top:4px}
+ #work .styleReadout{margin-top:5px}
+ #work .grid>aside section{padding-block:10px}
+ #work .intro{padding-block:8px}
+ #work.comparing .stage svg{height:clamp(220px,31vh,255px)!important}
+}
+@media(max-width:1060px){
+ #work .submit{gap:9px;padding:10px 14px}
+ #work .submit button{font-size:13px;padding:9px 11px}
+ .quickSpec label{display:block;font-size:12px}
+ .quickSpec select{display:block}
+}
+@media(max-width:900px){
+ #work .grid,#work.multi .grid,.multi #work .grid{grid-template-columns:minmax(0,1fr)}
+ #work .grid>aside{display:block}
+ #work .submit{flex-wrap:wrap}
+ #work .submit>div:first-child{flex:1 1 270px}
+ #work{padding-bottom:164px}
+ #work.comparing #choicesView{gap:7px;padding-inline:7px}
+ .comparing .compareFoot{margin-inline:7px}
+ #work.comparing .panelhead{flex-wrap:wrap}
+}
+@media(max-width:740px){
+ #work.comparing #choicesView{grid-template-columns:1fr}
+ #work .submit>div:first-child{flex-basis:100%}
+ #work .submit .buttons{flex:auto}
+ .submit .quickSpec{gap:5px}
+ .quickSpec label{display:block;font-size:0}
+ .quickSpec select{font-size:13px;width:auto;max-width:135px}
+ #work .grid aside{padding-inline:13px}
+ .formNav{margin-inline:-13px}
+ .headingGroup{gap:6px}
+ .headingGroup h1{font-size:19px}
+ #work>.intro{gap:7px}
+ #work .submit{padding:9px 12px;gap:7px}
+ #guide{padding:12px}
+ .historyTools{margin-right:0}
+ #work .panelhead{padding-inline:12px}
+ #work .styles{padding-inline:10px}
+ #work .stage svg{height:247px}
+ #work .submit .buttons{gap:5px}
+ #work .submit button{padding:8px 9px}
+ #work .submit #draw{font-size:12px}
+ .card svg{max-height:42px}
+ #sameSource{padding:6px 8px}
+}
+@media(max-width:530px){
+ #work{padding-bottom:210px}
+ #work .submit .buttons button{flex:auto}
+ #work .submit .buttons{width:100%}
+ .quickSpec label{display:flex;font-size:12px}
+ #work .quickSpec{width:100%;justify-content:space-between}
+ .quickSpec select{max-width:118px;font-size:12px;padding:5px 6px}
+ .galleryApply{justify-content:center}
+}
+
+#narrowCompare{display:none}
+#sameSource .toolbar{flex-shrink:0}
+#pinB{font-size:12px;padding:5px 9px}
+#work.comparing #sameSource{flex-wrap:wrap}
+#work.comparing .submit .buttons:has(#save[hidden]){display:none}
+@media(max-width:740px){
+ #narrowCompare:not([hidden]){display:flex;margin:9px 0}
+ #narrowCompare button{flex:1}
+ #work.comparing:not(.seeA) #reference,#work.comparing.seeA #currentPlot{display:none}
+}
+
+#speed{font-size:12px;margin-top:4px;color:#47636a}
+#work.comparing #sameInfo{flex:1;min-width:190px}
+#work.comparing #sameSource{padding-block:4px}
+#work.comparing #reference .panelhead h2:before{content:"参照 · ";color:#647b82;font-weight:400}
+#work.comparing .panelhead{min-height:40px;padding-block:8px 4px}
+#work.comparing .meta{display:none}
+#work.comparing #difference{margin:4px 14px 8px;max-height:86px;overflow:auto}
+#work.comparing #choicesView{padding-top:8px}
+#work.comparing .compareFoot{padding-block:6px}
+#work.comparing #chartPanel{border-color:#c5d6d4}
+@media(min-width:980px) and (max-height:790px){
+ #work.comparing .stage svg{height:clamp(190px,28vh,226px)!important}
+ #work.comparing .stylesHead{margin-bottom:4px}
+ #work.comparing .intro{padding-block:4px}
+ #work.comparing #sameSource{margin-bottom:4px}
+ #work.comparing .submit{padding-block:8px}
+ #work.comparing .card svg{max-height:40px}
+ #work.comparing .styles{padding-block:5px}
+ #work.comparing #difference{padding-block:4px;font-size:12px}
+}
+
+#labMap{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,165px),1fr));gap:10px}
+#labMap:empty{display:none}
+#labMap label{min-width:0;font-size:12px;margin:0}
+#work.complete .submit{display:none}
+#work.complete{padding-bottom:15px}
+#work.complete #result{margin:20px 0}
+#publishedImage img{background:white;border:1px solid var(--line);border-radius:8px}
+#work.finished #result:not([hidden]) .chips:not(:empty){padding-bottom:4px}
+#result h2{color:var(--green)}
+#result #path{overflow-wrap:anywhere;font-size:12px;color:var(--muted)}
+#work:not(.comparing) #guide:not([hidden])~.intentBar #suggest{display:none}
+
+@media(max-width:740px){
+ #work.comparing #originNote{display:none}
+ #work.comparing .intro .badge{display:none}
+ #work.comparing .intro{padding-block:6px}
+ #work.comparing #sameSource{font-size:12px;gap:4px}
+ #work.comparing #sameSource .toolbar{width:100%;justify-content:space-between}
+ #work.comparing #sameInfo{overflow-wrap:anywhere}
+ #work.comparing .stage svg{height:220px!important}
+ #work.comparing .submit #detail{display:none}
+ #work.comparing #choicesView{padding-block:5px}
+ #work.comparing .compareFoot{padding-top:5px}
+ #work.comparing .compareFoot button{font-weight:600}
+ .quickSpec{min-width:0}
+}
+@media(min-width:741px) and (max-width:990px){
+ #work.comparing .panelhead .badge{font-size:11px}
+ #work.comparing .panelhead{min-height:67px}
+}

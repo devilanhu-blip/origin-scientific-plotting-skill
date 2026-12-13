@@ -1,0 +1,8 @@
+{
+  "data_kind": "SIMULATED",
+  "x": "浓度 [mg/L]",
+  "y": "吸光度 [1]",
+  "standards_only": true,
+  "role_column": "角色",
+  "standard_value": "标准"
+}

@@ -1,5 +1,9 @@
 # Changes
 
+## v0.8.0-alpha.1 · Compare two looks, review drafts and reopen a verified choice
+
+Start with your own table, a gallery style or a [partial draft](docs/picker.md). Compare two views of the same data, change one series, undo or redo. Inspect standards without fitting. Reopen a verified local selection to create a separate revision. Existing Origin projects are preserved.
+
 ## v0.7.1-alpha.1 · Verify concentration scales, flagged standards and dense previews
 
 Check [column units](docs/shared-x.md) before combining traces. The planner detects mismatches between mM and μM, and asks you to inspect [similar standard labels](docs/calibration.md) before fitting. [Style cards](docs/appearance.md) no longer subsample a trace by row number.

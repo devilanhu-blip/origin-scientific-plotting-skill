@@ -678,6 +678,14 @@ class UIContract(unittest.TestCase):
             self.assertIsNone(self.studio.current)
             self.worker.assert_not_called()
 
+    def test_close_acknowledged_before_shutdown(self):
+        with self.local_http() as call:
+            status, raw = call("close", {})
+            self.assertEqual(status, 200)
+            self.assertEqual(json.loads(raw), {"closed": True})
+            self.assertTrue(self.app.closing)
+            self.assertTrue(self.app.close_reply.wait(2))
+
     def test_local_http(self):
         with self.local_http() as call:
             status, html = call("")

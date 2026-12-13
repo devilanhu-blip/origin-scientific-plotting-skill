@@ -51,13 +51,20 @@ def operation(s):
 
 def validate_source(data, chart, headers, reader):
     """Rebuild the reviewed row set from the unchanged mixed table."""
-    fit = data["calibration"]
-    require(fit["weights"] == "none" and fit["fixed_intercept"] is False and fit["reason"].strip()
-            and fit["n"] == len(data["rows"]) >= 3 and fit["r_squared"] is not None
-            and chart["kind"] == "scatter" and not chart.get("segments")
-            and "ys" not in data and not data.get("error_bindings"),
-            "Expected one unweighted standard curve with a free intercept")
-    col = None if fit["all_standards"] else headers.index(fit["role_column"])
+    filtered = "standards" in data
+    fit = data["standards"] if filtered else data["calibration"]
+    require(chart["kind"] == "scatter" and not chart.get("segments")
+            and "ys" not in data and not data.get("error_bindings")
+            and fit["n"] == len(data["rows"]), "Invalid standards or chart geometry")
+    if filtered:
+        require(data["model"] == "none" and "calibration" not in data and fit["n"] >= 2
+                and not fit.get("all_standards") and fit["standard_value"].strip(),
+                "A standards preview needs an explicit role value and no fit")
+    else:
+        require(fit["weights"] == "none" and fit["fixed_intercept"] is False and fit["reason"].strip()
+                and fit["n"] >= 3 and fit["r_squared"] is not None,
+                "Expected one unweighted standard curve with a free intercept")
+    col = None if fit.get("all_standards") else headers.index(fit["role_column"])
     included, excluded = [], []
     for src in data["source_rows"]:
         line = reader.line_num + 1

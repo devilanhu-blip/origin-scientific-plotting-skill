@@ -103,6 +103,11 @@ def revise_plan(plan, choice, *, runs=None):
                            error_definition=error["definition"])
             if error["unit_source"] == "request":
                 request["error_unit"] = error.get("input_unit", error["unit"])
+        if "standards" in data:
+            scope = data["standards"]
+            request.update(standards_only=True, role_column=scope["role_column"], standard_value=scope["standard_value"])
+            if scope.get("acknowledge_similar_roles") is True:
+                request.update(acknowledge_similar_roles=True, similar_roles_sha256=scope["similar_roles_sha256"])
         if "calibration" in data:
             fit = data["calibration"]
             request.update(fit="calibration", fit_reason=fit["reason"])
@@ -165,6 +170,7 @@ def parse_args(argv):
     parser.add_argument("--data-kind", help="SIMULATED 模拟、MEASURED 实测、PROCESSED 使用者已整理或计算的真实实验列。仅使用给定值，不核定原计算。")
     parser.add_argument("--fit-reason", help="标准范围内采用线性模型的实验依据")
     parser.add_argument("--all-standards", action="store_true", help="明确全表均为标准样")
+    parser.add_argument("--standards-only", action="store_true", help="只绘制逐字匹配的标准散点，不进行拟合")
     parser.add_argument("--role-column", help="混表中样品角色列的完整表头")
     parser.add_argument("--standard-value", help="与角色列精确匹配的标准样值")
     parser.add_argument("--acknowledge-similar-roles", action="store_true", help="核对近似角色后明确保留排除")

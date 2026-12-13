@@ -1,8 +1,8 @@
 # Origin 科研绘图 Skill
 
-[English](README.md) · **v0.7.1-alpha.1** · [下载](https://github.com/devilanhu-blip/origin-scientific-plotting-skill/releases/tag/v0.7.1-alpha.1) · [MIT 许可证](LICENSE) · [验收范围](docs/validation.md)
+[English](README.md) · **v0.8.0-alpha.1** · [下载](https://github.com/devilanhu-blip/origin-scientific-plotting-skill/releases/tag/v0.8.0-alpha.1) · [MIT 许可证](LICENSE) · [验收范围](docs/validation.md)
 
-选图前逐列核对[单位量级](docs/shared-x.md)。[标准曲线](docs/calibration.md)遇到相近角色名时，先给出原行名单再确认。小表的[风格卡](docs/appearance.md)保留全部绘图点，超过 1,000 行时明确改显示点线示意。
+[新版选图台](docs/picker.md)可以从表格、样张或 Agent 草稿起步。并排比较两版，微调一条曲线，撤销或重做。标准点可先筛选、不拟合。取回已核验的本机选择，另存新版并保留原工程。
 
 选一份 UTF-8 CSV 或一块 XLSX 工作表区域，核对坐标和单位，在浏览器比较三种风格。装有受支持版本 Origin 的 Windows 用户，还可以让 Studio 创建原生工作簿和图页，导出图件，并在副本上验证保存后仍能编辑。
 

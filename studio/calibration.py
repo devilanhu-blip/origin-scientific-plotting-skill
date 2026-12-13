@@ -9,7 +9,7 @@ import unicodedata
 from .source import SourceError, UNKNOWN_UNITS, issue, read_number
 
 ROLE_ACK = ("acknowledge_similar_roles", "similar_roles_sha256")
-FIELDS = ("fit_reason", "all_standards", "role_column", "standard_value", *ROLE_ACK)
+FIELDS = ("fit_reason", "all_standards", "role_column", "standard_value", "standards_only", *ROLE_ACK)
 MIN_STANDARDS = 3
 UNRESOLVED_ROLES = {
     "待补充", "待填写", "待确认", "待定", "待核实", "待核对", "待分类", "待确定", "待明确",
@@ -107,6 +107,16 @@ def check_reason(value):
 
 def validate_calibration(request, source):
     """Do not infer roles or choose a model from a filename or a column name."""
+    if "standards_only" in request:
+        if request["standards_only"] is not True:
+            yield issue("STANDARD_SCOPE", "standards_only", "仅筛标准时请明确选择 true，否则省略该字段。")
+        if any(key in request for key in ("fit","fit_reason","all_standards","segments")) or any(
+                key.startswith("error_") for key in request if isinstance(key,str)):
+            yield issue("STANDARD_SCOPE","standards_only","仅筛标准需要角色列和值，不能同时拟合、声明全表标准、分段或使用半宽。")
+        if isinstance(request.get("y"),list) or request.get("kind","scatter")!="scatter":
+            yield issue("STANDARD_KIND","standards_only","仅筛标准点只支持单 Y 散点图。")
+        yield from validate_roles(request,source)
+        return
     if request.get("fit") != "calibration":
         for key in FIELDS:
             if key in request:
@@ -129,9 +139,13 @@ def validate_calibration(request, source):
         if "role_column" in request or "standard_value" in request:
             yield issue("STANDARD_SCOPE", "all_standards", "全表标准和角色筛选只能选择一种。")
         return
+    yield from validate_roles(request,source)
+
+
+def validate_roles(request,source):
     header = request.get("role_column")
     if not isinstance(header, str) or header not in source["headers"]:
-        yield issue("ROLE_COLUMN", "role_column", "请指定完整的角色列表头，或明确声明全表均为标准。")
+        yield issue("ROLE_COLUMN", "role_column", "请指定完整的角色列表头。")
     elif header == request.get("x") or header == request.get("y"):
         yield issue("ROLE_COLUMN", "role_column", "角色列不能与 X 或 Y 绑定同一列。")
     value = request.get("standard_value")
@@ -165,7 +179,9 @@ def review_roles(snapshot, request, x, y, rows, excluded):
         key: snapshot.source.get(key)
         for key in ("source_ref", "sha256", "sheet", "cell_range", "range_sha256")
     }
-    binding.update(x=x, y=y, data_kind=request["data_kind"], reason=request["fit_reason"].strip(),
+    if request.get("standards_only"):
+        binding["standards_only"] = True
+    binding.update(x=x, y=y, data_kind=request["data_kind"], reason=request.get("fit_reason","").strip(),
                    role_column=request["role_column"], standard_value=target,
                    standard_rows=[row["source_row"] for row in rows], similar_roles=similar)
     raw = json.dumps(binding, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf8")
@@ -199,6 +215,18 @@ def select_standards(snapshot, request, x, y):
         standards.append(dict(source_row=line, x_text=x_text, y_text=y_text,
                               x=read_number(x_text, line, x), y=read_number(y_text, line, y)))
     return standards, all_rows, excluded
+
+
+def filter_standards(snapshot, request, x, y):
+    """Select by literal role, without regression, range or rank assumptions."""
+    rows, source_rows, excluded = select_standards(snapshot, request, x, y)
+    review = review_roles(snapshot, request, x, y, rows, excluded)
+    if not rows and review.get("acknowledge_similar_roles") is not False:
+        raise SourceError("NO_STANDARDS","standard_value","没有逐字匹配的标准点，请重新核对角色和值。")
+    scope = dict(role_column=request["role_column"], standard_value=request["standard_value"],
+                 n=len(rows), standard_rows=[r["source_row"] for r in rows], excluded_rows=excluded,
+                 reason="仅纳入指定角色列中原文逐字匹配的标准点，不拟合。", **review)
+    return rows, source_rows, scope
 
 
 def check_standard_set(standards, request, x):

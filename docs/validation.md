@@ -1,5 +1,9 @@
 # Validation record
 
+## v0.8.0-alpha.1 · Compare two looks, review drafts and reopen a verified choice
+
+On one Windows workstation, a simulated Excel selection retained 18 points and two disjoint temperature ranges through a new session. Only the return marker changed. Other checks used a 51-point shared-time table and seven standard points without a fit operation. Browser previews are approximate. Background frame scheduling, dense-data latency, additional hosts and independent end-user adoption require separate evaluation.
+
 ## v0.7.1-alpha.1 · Verify concentration scales, flagged standards and dense previews
 
 Simulated checks cover conflicting mM and μM headers, equivalent micro spellings, exact standard inclusion with a trailing space, and a one-point spike among 241 observations. The main preview retains every plotted row. The browser shows style keys for more than 1,000 plotted rows. Unit spellings are compared without converting numbers. Scientific suitability, other workstations and arbitrary notation require separate checks.

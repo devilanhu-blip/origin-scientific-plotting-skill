@@ -4,7 +4,7 @@ import json
 import re
 import unicodedata
 
-from .calibration import FIELDS, MIN_STANDARDS, calibrate, validate_calibration
+from .calibration import FIELDS, MIN_STANDARDS, calibrate, filter_standards, validate_calibration
 from .half_width import FIELDS as ERROR_FIELDS, bind_error, validate_error
 from .source import UNKNOWN_UNITS, describe, issue, selected_rows, unit_key
 from .style_presets import StyleLibrary, apply_style, check as check_style
@@ -446,11 +446,13 @@ def compile_plan(snapshot, request, *, runs=None):
         status = "NEEDS_CONFIRMATION" if all(d["code"] in pending for d in diagnostics) else "REJECTED"
         return status, None, diagnostics
 
-    calibration = None
+    calibration = standards = None
     minimum = MIN_ROWS
     if request.get("fit") == "calibration":
         rows, source_rows, calibration = calibrate(snapshot, request, x, y)
         minimum = MIN_STANDARDS
+    elif request.get("standards_only"):
+        rows, source_rows, standards = filter_standards(snapshot, request, x, y)
     else:
         rows = list(selected_rows(snapshot, x, ys))
     enough = len(rows) >= minimum
@@ -516,6 +518,10 @@ def compile_plan(snapshot, request, *, runs=None):
         style["error_color"] = style["color"]
         for slot in style.get("series", []):
             slot["error_color"] = slot["color"]
+    if standards:
+        data.update(source_rows=source_rows, standards=standards)
+        chart.update(standard_rows=standards["standard_rows"], source_rows=standards["standard_rows"],
+                     row_range=[rows[0]["source_row"],rows[-1]["source_row"]] if rows else [])
     if calibration:
         data.update(model="linear", source_rows=source_rows, calibration=calibration)
         chart.update(standard_rows=calibration["standard_rows"],
@@ -543,19 +549,21 @@ def compile_plan(snapshot, request, *, runs=None):
             page="85mm",
             layout=dict(width_mm=85, tolerance_mm=0.1, min_font_pt=7.0, purpose="tested single-column request"),
         )
-    if calibration and calibration.get("acknowledge_similar_roles") is False:
+    scope = calibration or standards
+    if scope and scope.get("acknowledge_similar_roles") is False:
         # The picker may display the choices, but this partial state has no fit,
         # plan identity, submission token, or permission to execute.
         warning = issue("SIMILAR_ROLES", "standard_value",
-                        "有近似角色未按原文匹配。请核对原行，确认保持排除或更正角色后再拟合。")
+                        "有近似角色未按原文匹配。请核对原行，确认保持排除或更正角色后再继续。")
         for key in ("standard_value", "role_column", "standard_rows", "excluded_rows",
                     "similar_roles", "similar_roles_sha256"):
-            warning[key] = calibration[key]
+            warning[key] = scope[key]
         warning["pending_seed"] = dict(
             data_kind=data["data_kind"], x=x, y=y, ys=None, kind=kind, connect=False,
             connect_reason="", segments=[], legend=[], error=None, style=style, delivery=delivery,
-            plan_id=None, pending_roles=True, fit=calibration,
+            plan_id=None, pending_roles=True,
         )
+        warning["pending_seed"]["fit" if calibration else "standards"] = scope
         return "NEEDS_CONFIRMATION", None, [warning]
     groups = dict(data_analysis=data, chart_semantics=chart, appearance=style, delivery=delivery)
     version = "P2" if len(ys) > 1 else "P1"
@@ -567,6 +575,8 @@ def compile_plan(snapshot, request, *, runs=None):
         version = "P5"
     if is_excel:
         version = "P6a"
+    if standards:
+        version = "P8"
     execution = dict(
         target_engine="origin",
         capability_version=version,

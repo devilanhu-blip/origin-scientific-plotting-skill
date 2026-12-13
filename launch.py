@@ -35,8 +35,13 @@ def main(argv=None):
     parser.add_argument("csv", type=Path, nargs="?", help="本机 UTF-8 CSV 或 XLSX 工作簿")
     parser.add_argument("--sheet", help="指定工作簿中的一个可见工作表")
     parser.add_argument("--cell-range", help="含表头的明确矩形区域，如 C4:F12")
-    parser.add_argument("--review", type=Path, metavar="REQUEST.json",
-                        help="预填 Agent 已核对的绘图选项，仍需在页面确认")
+    handoff = parser.add_mutually_exclusive_group()
+    handoff.add_argument("--review", type=Path, metavar="REQUEST.json",
+                         help="预填完整绘图选项，仍需在页面确认")
+    handoff.add_argument("--draft", type=Path, metavar="DRAFT.json",
+                         help="带入部分选项，打开页面补齐缺项")
+    handoff.add_argument("--resume", metavar="RUN_ID",
+                         help="重新核对同一原件，取回本地已完成版本的选择，不沿用执行许可")
     parser.add_argument("--doctor", action="store_true", help="输出只读环境诊断并退出，不启动 Origin")
     parser.add_argument("--demo", action="store_true", help="打开随附的模拟传感器表")
     parser.add_argument("--no-browser", action="store_true", help="只输出本次选择页地址")
@@ -54,8 +59,11 @@ def main(argv=None):
         return 0
     from studio.selection import ChoiceError, DEMO, RUNS, Studio
 
-    if args.review and (not args.csv or args.demo or args.worker is not None):
-        parser.error("--review 需要单独提供本机 CSV 或 XLSX 数据路径")
+    if any(a is not None for a in (args.review, args.draft, args.resume)) and (
+            not args.csv or args.demo or args.worker is not None):
+        parser.error("--review、--draft 或 --resume 需要单独提供本机 CSV 或 XLSX 数据路径")
+    if args.resume is not None and not RUN_NAME.fullmatch(args.resume):
+        parser.error("--resume 仅接受本机任务编号，请不要提供目录或路径")
     if args.sheet is not None or args.cell_range is not None:
         if not (args.sheet and args.cell_range and args.csv and args.csv.suffix.lower() == ".xlsx"):
             parser.error("工作簿的 --sheet 和 --cell-range 应配套使用，并提供 XLSX 文件。")
@@ -92,6 +100,13 @@ def main(argv=None):
             if args.review:
                 from studio.review import prefill, read_request
                 prefill(studio, read_request(args.review))
+            if args.draft:
+                from studio.drafts import draft
+                from studio.review import read_request
+                draft(studio, read_request(args.draft))
+            if args.resume is not None:
+                from studio.versions import resume
+                resume(studio, args.resume)
         except ChoiceError as exc:
             parser.error(str(exc))
     return serve(studio, show=not args.no_browser, once=args.once)

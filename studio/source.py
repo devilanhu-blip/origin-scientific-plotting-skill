@@ -281,6 +281,9 @@ def table_snapshot(path, raw, headers, records):
         headers=headers,
         row_count=len(records),
         columns=columns,
+        numeric_columns=[i+1 for i in range(len(headers)) if records and all(
+            NUMBER.fullmatch(cells[i].strip()) for _, cells in records
+        )],
         record_lines=[line for line, _ in records],
         preview=[row for _, row in records[:3]],
         preview_rows=[line for line, _ in records[:3]],

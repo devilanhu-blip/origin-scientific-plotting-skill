@@ -1,8 +1,8 @@
 # Origin scientific plotting skill
 
-[简体中文](README.zh-CN.md) · **v0.7.1-alpha.1** · [Download](https://github.com/devilanhu-blip/origin-scientific-plotting-skill/releases/tag/v0.7.1-alpha.1) · [MIT](LICENSE) · [Validation](docs/validation.md)
+[简体中文](README.zh-CN.md) · **v0.8.0-alpha.1** · [Download](https://github.com/devilanhu-blip/origin-scientific-plotting-skill/releases/tag/v0.8.0-alpha.1) · [MIT](LICENSE) · [Validation](docs/validation.md)
 
-Check [column units](docs/shared-x.md) before combining traces. The planner detects mismatches between mM and μM, and asks you to inspect [similar standard labels](docs/calibration.md) before fitting. [Style cards](docs/appearance.md) no longer subsample a trace by row number.
+Start with your own table, a gallery style or a [partial draft](docs/picker.md). Compare two views of the same data, change one series, undo or redo. Inspect standards without fitting. Reopen a verified local selection to create a separate revision. Existing Origin projects are preserved.
 
 Open a local CSV or select an XLSX area, check the axes and compare three styles in a browser. With the optional Windows connector, Studio creates an editable Origin project, exports PNG and PDF, then reopens a copy to test a cell edit and an axis-title edit. All examples are simulated.
 

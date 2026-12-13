@@ -134,6 +134,10 @@ def validate_xy(plan, out):
     )
     if "calibration" in data:
         task.update(mode="standards", fit={"model":"linear", **data["calibration"]})
+    if "standards" in data:
+        require("calibration" not in data and data["model"]=="none" and not data["error_bindings"],
+                "Screening standards cannot enable a fit or error bars")
+        task.update(mode="standards_only", standards=data["standards"])
     if "error" in data:
         task.update(error=data["error"], error_bindings=data["error_bindings"])
     if plan["delivery"]["page"] == "85mm":
@@ -165,7 +169,8 @@ def validate_xy(plan, out):
                     and item["header"] == axes[i]["header"],
                     "Legend binding differs from the request",
                 )
-        reviewed = native_fit.validate_source(data, chart, headers, reader) if "calibration" in data else None
+        reviewed = (native_fit.validate_source(data, chart, headers, reader)
+                    if "calibration" in data or "standards" in data else None)
         for row in data["rows"]:
             if reviewed is not None:
                 line, cells = next(reviewed)
@@ -201,6 +206,8 @@ def title_for(d):
     label = d["y"]["quantity"] + "与" + d["x"]["quantity"] + "的关系"
     if "calibration" in d:
         label = d["y"]["quantity"] + "标准曲线" if len(d["y"]["quantity"]) <= 18 else "线性标准曲线"
+    elif "standards" in d:
+        label = "标准样观测点（未拟合）"
     elif len(label) > 24:
         label = "实验数据"
     suffix = {"SIMULATED": "（模拟数据）", "PROCESSED": "（已处理数据）"}
