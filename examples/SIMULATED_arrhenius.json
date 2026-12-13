@@ -1,0 +1,19 @@
+{
+  "data_kind": "SIMULATED",
+  "fit": "arrhenius",
+  "same_reaction": true,
+  "reaction_order": "first",
+  "transform": "ln_k_over_1s_vs_1_over_T",
+  "fit_reason": "同一模拟反应的一级速率常数，模拟方案规定在 298.15 至 338.15 K 采用 Arrhenius 模型。",
+  "temperature_range_k": [
+    298.15,
+    338.15
+  ],
+  "preset": "clean",
+  "formats": [
+    "png",
+    "pdf"
+  ],
+  "x": "温度 [°C]",
+  "y": "速率常数 [min⁻¹]"
+}

@@ -99,7 +99,7 @@ def _style(studio, choice):
         count = saved["count"]
     kind = choice.get("kind","scatter")
     style = appearance(preset,count,kind,bool(segments))
-    if choice.get("fit")=="calibration":
+    if choice.get("fit") in ("calibration","arrhenius"):
         style["fit_line"] = dict(color="#D55E00",line="solid",line_width=1.5)
     if set(choice).intersection(ERRORS) or "error_columns" in choice:
         style["error_color"] = style["color"]
@@ -122,7 +122,7 @@ def _draft(studio, request):
     if problem := validate_kind(source,choice):
         problems.append(problem)
     check_connection(choice,problems)
-    problems = [p for p in problems if p["code"] not in {"CONNECT_REQUIRED","REASON_REQUIRED"}]
+    problems = [p for p in problems if p["code"] not in {"CONNECT_REQUIRED","REASON_REQUIRED","ARRHENIUS_REQUIRED"}]
     if problems:
         raise ChoiceError(problems[0]["reason"],diagnostics=problems)
     saved = _style(studio,choice)
@@ -182,7 +182,7 @@ def _draft(studio, request):
             seed["missing"].append("acknowledge_similar_roles")
             problem={k:v for k,v in problem.items() if k not in ("pending_seed","similar_roles_sha256")}
         elif code in {"DATA_KIND_REQUIRED","AXIS_REQUIRED","UNIT_REQUIRED","X_QUANTITY_REQUIRED","Y_QUANTITY_REQUIRED",
-                      "LABELS_REQUIRED","ERROR_DESCRIPTION","GROUP_REQUIRED"} and field not in choice:
+                      "LABELS_REQUIRED","ERROR_DESCRIPTION","GROUP_REQUIRED","ARRHENIUS_REQUIRED"} and field not in choice:
             seed["missing"].append(field)
         elif code in missing_codes and missing_codes[code] not in choice:
             seed["missing"].append(missing_codes[code])

@@ -3,7 +3,7 @@ from __future__ import annotations
 import csv, json, shutil, math
 from contextlib import contextmanager
 
-from . import native_fit, native_errors, page_layout
+from . import native_fit, native_errors, native_kinetics, page_layout
 from .artifacts import generated_names
 from .selection import file_hash, persist, require, revalidate
 from .source import unit_key
@@ -77,12 +77,16 @@ def vectors(row, raw=False):
 
 
 def input_axes(data):
+    if "arrhenius" in data:
+        return native_kinetics.axes(data)
     if "errors" in data:
         return [data["x"],*[a for pair in zip(data["ys"],data["errors"],strict=True) for a in pair]]
     return [data["x"], *y_columns(data)] + ([data["error"]] if "error" in data else [])
 
 
 def table_vectors(data):
+    if "arrhenius" in data:
+        return [[row[key] for row in data["rows"]] for key in native_kinetics.FIELDS]
     return [list(column) for column in zip(*(vectors(row) for row in data["rows"]), strict=True)]
 
 
@@ -208,6 +212,8 @@ def validate_traces(plan, out):
 def validate_xy(plan, out):
     """Independently map every planned series to the same physical source row."""
     page_layout.check_request(plan["delivery"])
+    if "arrhenius" in plan["data_analysis"]:
+        return native_kinetics.validate(plan, out, checked_source)
     if "traces" in plan["chart_semantics"]:
         return validate_traces(plan, out)
     data = plan["data_analysis"]
@@ -325,6 +331,10 @@ def validate_xy(plan, out):
 
 
 def axis_text(c):
+    if c["quantity"] == "ln[k/(1 s⁻¹)]" and c["unit"] == "1":
+        return c["quantity"]
+    if c["quantity"] == "1/T" and c["unit"] == "K⁻¹":
+        return "(1/T) / K⁻¹"
     unit = c["unit"]
     if "/" in unit and not (unit.startswith("(") and unit.endswith(")")):
         unit = "(" + unit + ")"
@@ -333,7 +343,9 @@ def axis_text(c):
 
 def title_for(d, wide=False):
     label = d["y"]["quantity"] + "与" + d["x"]["quantity"] + "的关系"
-    if "calibration" in d:
+    if "arrhenius" in d:
+        label = "Arrhenius 线性拟合"
+    elif "calibration" in d:
         label = d["y"]["quantity"] + "标准曲线" if len(d["y"]["quantity"]) <= 18 else "线性标准曲线"
     elif "standards" in d:
         label = "标准样观测点（未拟合）"
@@ -353,6 +365,7 @@ def checked_session(folder, plan):
         protected = False
         y_override = None
         h_override = None
+        kinetic_edits = None
         notes = None
         expected = table_vectors(plan["data_analysis"])
 
@@ -360,6 +373,7 @@ def checked_session(folder, plan):
             if getattr(self, "restore_values", False):
                 self.y_override = None
                 self.h_override = None
+                self.kinetic_edits = None
                 self.restore_values = False
             super()._adopt(path)
 
@@ -373,16 +387,10 @@ def checked_session(folder, plan):
                 sheet.cols == len(self.expected) + 1 and sheet.rows == len(data["rows"]),
                 "已登记工作表的范围发生变化",
             )
-            for i, column in enumerate([*self.expected, [r["source_row"] for r in data["rows"]]]):
-                expected = column.copy()
-                if i == 1 and self.y_override is not None:
-                    expected[0] = self.y_override
-                if i == 2 and self.h_override is not None:
-                    expected[0] = self.h_override
-                require(
-                    sheet.to_list(i) == expected and not sheet.obj[i].GetStrProp("formula"),
-                    "已登记工作表的数据或公式发生变化，已停止",
-                )
+            if "arrhenius" in data:
+                native_kinetics.inspect_sheet(sheet,data,self.kinetic_edits)
+            else:
+                self._check_values(sheet,data)
             if "error" in data or "errors" in data:
                 native_errors.check_columns(self.op, sheet, "errors" in data)
             units = [c["unit"] for c in input_axes(data)]
@@ -397,6 +405,18 @@ def checked_session(folder, plan):
                     "来源工作表内容变化",
                 )
 
+        def _check_values(self, sheet, data):
+            for i, column in enumerate([*self.expected, [r["source_row"] for r in data["rows"]]]):
+                expected = column.copy()
+                if i == 1 and self.y_override is not None:
+                    expected[0] = self.y_override
+                if i == 2 and self.h_override is not None:
+                    expected[0] = self.h_override
+                require(
+                    sheet.to_list(i) == expected and not sheet.obj[i].GetStrProp("formula"),
+                    "已登记工作表的数据或公式发生变化，已停止",
+                )
+
     return PlotSession(folder, enabled=True)
 
 
@@ -406,7 +426,10 @@ def build(s, plan):
     d = plan["data_analysis"]
     x, y = d["x"], d["y"]
     rows = d["rows"]
-    s.calibration = "calibration" in d
+    s.arrhenius = "arrhenius" in d
+    if s.arrhenius:
+        s.kinetic_data = d
+    s.linear_fit = "calibration" in d or s.arrhenius
     s.column_width = plan["delivery"]["page"] == "85mm"
     s.wide_page = plan["delivery"]["page"] == "16:9"
     legend = display_legend(plan)
@@ -417,17 +440,21 @@ def build(s, plan):
     sheet.cols = len(axes) + 1
     for index, axis in enumerate(axes):
         text=axis["quantity"]
-        if s.dual_errors and index:
+        if s.arrhenius:
+            text=native_kinetics.NAMES[index]
+        elif s.dual_errors and index:
             text=legend[(index-1)//2]["label"] + (" h" if index%2==0 else "")
         elif "ys" in d and index:
             text=legend[index-1]["label"]
         sheet.from_list(
             index, s.expected[index], lname=text, units=axis["unit"],
-            axis="" if s.half_width else ("Y" if index else "X")
+            axis="" if s.half_width else ("N" if s.arrhenius and index>=2 else "Y" if index else "X")
         )
     workbook = d.get("format") == "xlsx"
     origin_label = "Excel row" if workbook else "CSV source row"
     sheet.from_list(len(axes), [r["source_row"] for r in rows], lname=origin_label, axis="N")
+    if s.arrhenius:
+        native_kinetics.configure(s,sheet,d)
     if s.half_width:
         native_errors.designate(op, sheet, s.dual_errors)
     s.protected = True
@@ -437,6 +464,8 @@ def build(s, plan):
     traces = plan["chart_semantics"].get("traces", [])
     xcols = [t["x"] for t in traces] if traces else [x]
     ycols = [t["y"] for t in traces] if traces else y_columns(d)
+    if s.arrhenius:
+        xcols,ycols=[d["temperature"]],[d["rate"]]
     info = {
         "Data kind": d["data_kind"],
         "SHA-256": d["sha256"],
@@ -454,7 +483,9 @@ def build(s, plan):
         info.update({"Worksheet": d["sheet"], "Cells": d["cell_range"], "Range SHA-256": d["range_sha256"],
                      "X column": "Excel " + ", ".join(c["header_cell"] for c in xcols),
                      "Y columns": "Excel " + ", ".join(c["header_cell"] for c in ycols)})
-    if s.calibration:
+    if s.arrhenius:
+        info.update(native_kinetics.metadata(d))
+    elif s.linear_fit:
         fit = d["calibration"]
         info["Method"] = "Origin FitLinear / unweighted / free intercept"
         info["Scope"] = f"{fit['n']} standards from {d['row_count']} records / no extrapolation"
@@ -494,7 +525,7 @@ def build(s, plan):
     chart=plan["chart_semantics"]
     kind=chart["kind"]
     s.plot_bindings=bindings(plan)
-    if s.calibration:
+    if s.linear_fit:
         graph = native_fit.create(s, sheet)
         s.plot_bindings.append((1, 1, native_fit.SAMPLES))
     else:
@@ -512,16 +543,18 @@ def style_graph(s, plan, graph):
     title, legend = title_for(d,s.wide_page), display_legend(plan)
     kind = plan["chart_semantics"]["kind"]
     styles = series_styles(plan)
-    if s.calibration:
+    if s.linear_fit:
         styles = [*styles, plan["appearance"]["fit_line"]]
     multi = len(styles) > 1
     graph.activate()
     layer = graph[0]
     if s.wide_page:
         page_layout.set_presentation_page(op)
-    if s.calibration:
+    if s.linear_fit:
         layer.group(False)
         require(op.lt_exec("range stFit=[StudioGraph]1!2; set stFit -l 1;"), "Cannot draw the fitted line")
+    if s.arrhenius:
+        native_kinetics.set_scale(s,layer)
     for name in (["_PTITLE", "OA_Title"] if multi else ["_PTITLE", "Legend", "OA_Title"]):
         label = layer.label(name)
         if label is not None:
@@ -572,7 +605,7 @@ def style_graph(s, plan, graph):
         plot.color = style["color"]
         if s.half_width:
             plots[2*i+1].color = style["color"]
-        plot_kind = "line" if s.calibration and i == 1 else kind
+        plot_kind = "line" if s.linear_fit and i == 1 else kind
         if plot_kind!="line":
             plot.symbol_kind = SHAPES[style["symbol"]]
             plot.symbol_interior = FILLS[style["fill"]]
@@ -602,6 +635,8 @@ def style_graph(s, plan, graph):
 
 
 def display_legend(plan):
+    if "arrhenius" in plan["data_analysis"]:
+        return [{"label":"观测点"},{"label":"线性拟合"}]
     if "calibration" in plan["data_analysis"]:
         return [{"label": "标准点"}, {"label": "线性拟合"}]
     legend = plan["chart_semantics"].get("legend", [])
@@ -626,7 +661,7 @@ def observe(s):
     require(len(plots) == s.series_count, "原生 Plot 数量不符")
     stride = 2 if s.half_width else 1
     bound = [read_plot(op, layer, p, 1+i*stride, s.plot_bindings[i][0],
-                       native_fit.CURVE if s.calibration and i == 1 else XY)
+                       native_fit.CURVE if s.linear_fit and i == 1 else XY)
              for i, p in enumerate(plots[::stride])]
     sheet = op.find_sheet("w", XY)
     require(sheet is not None, "找不到原生数据页")
@@ -657,8 +692,14 @@ def observe(s):
     if s.half_width:
         result["errors"] = native_errors.read(op, layer, sheet, s.dual_errors)
         result["y_limits"] = list(layer.axis("y").limits[:2])
-    if s.calibration:
+    if s.linear_fit:
         result["fit"] = native_fit.observe(s)
+    if s.arrhenius:
+        result["kinetics"] = native_kinetics.inspect_sheet(sheet,s.kinetic_data,s.kinetic_edits)
+        result["physical"] = native_kinetics.physical(result["fit"])
+        result["reciprocal_scale"] = list(layer.axis("x").limits)
+        native_kinetics.verify_scale(result["reciprocal_scale"], result["x"],
+                                     3 if s.column_width else 6 if s.wide_page else 5)
     if count == 1:
         result.update(bound[0])
     else:
@@ -709,15 +750,20 @@ def read_plot(op, layer, p, i, col, source=XY):
     )
 
 
-def compare(o, plan, edit=None, h_edit=None):
+def compare(o, plan, edit=None, h_edit=None, *, temperature_swap=False):
     data = plan["data_analysis"]
     rows = data["rows"]
     ys = y_columns(data)
     styles = series_styles(plan)
-    if "calibration" in data:
+    kinetic = "arrhenius" in data
+    if kinetic or "calibration" in data:
         points, line = o["plots"]
         plots = [points]
-        native_fit.compare(o["fit"], line, data, plan["appearance"]["fit_line"], edit)
+        if kinetic:
+            require(native_kinetics.compare(o, data, edit is not None or temperature_swap)==o["physical"],
+                    "Arrhenius physical result changed")
+        native_fit.compare(o["fit"], line, data, plan["appearance"]["fit_line"], edit,
+                           observed=o.get("kinetics"),changed_inputs=temperature_swap)
     else:
         plots = o["plots"] if len(styles) > 1 else [o]
     if "error" in data or "errors" in data:
@@ -742,6 +788,8 @@ def compare(o, plan, edit=None, h_edit=None):
             labels = [name for label in labels for name in (label,label+" h")]
         require(o["labels"][1:] == labels, "工作表系列名不符")
     values = table_vectors(data)
+    if kinetic:
+        values = [o["kinetics"][k] for k in ("x","y")]
     require(o["x"] == values[0], "X 值或行序不符")
     kind=plan["chart_semantics"]["kind"]
     for i,(actual,style,(col,first,last)) in enumerate(zip(plots,styles,bindings(plan),strict=True),1):
@@ -756,7 +804,7 @@ def compare(o, plan, edit=None, h_edit=None):
                     and math.isclose(actual["line_width"],style["line_width"],rel_tol=1e-6),
                     "连线顺序、线型或宽度不符")
         expected=values[col][first-1:last]
-        if i==1 and edit is not None:
+        if i==1 and edit is not None and not kinetic:
             expected[0]=edit
         require(actual["y"]==expected,f"第 {i} 个系列值或顺序不符")
         for n,x,y in actual["plot_trace"]:
@@ -789,6 +837,35 @@ def check_width_edit(s, plan, probes, pristine, reopened):
     require(observe(s)==reopened,"Original changed after the independent width edit")
     return dict(first_half_width=[old,value],edited_column="C",row=1,other_pair_unchanged=True,
                 edited_sha256=file_hash(changed))
+
+
+def check_temperature_edit(s, plan, probes, pristine, reopened):
+    """Swap two distinct temperatures on a copy, keeping input rates and the fitted interval."""
+    t = reopened["kinetics"]["temperature"]
+    j = next(i for i in range(1,len(t)) if t[i] != t[0])
+    s.check("probe-temperature")
+    sheet = s.op.find_sheet("w",XY)
+    sheet.activate()
+    require(s.op.lt_exec(f"stTemp0=col(C)[1];col(C)[1]=col(C)[{j+1}];"
+                         f"col(C)[{j+1}]=stTemp0;run -p au;doc -uw;"),"Cannot edit source temperatures")
+    s.kinetic_edits = {("temperature",0):t[j], ("temperature",j):t[0]}
+    native_fit.recalculate_copy(s)
+    graph=style_graph(s, plan, s.op.find_graph(GRAPH))
+    del sheet,graph
+    target=s.save(probes/"temperature-only.opju")
+    s.reopen(target)
+    replay=observe(s)
+    compare(replay,plan,temperature_swap=True)
+    a,b=reopened["kinetics"],replay["kinetics"]
+    require(a["rate"]==b["rate"] and a["y"]==b["y"] and
+            a["x"][0]==b["x"][j] and a["x"][j]==b["x"][0] and a["x"][0]!=b["x"][0]
+            and replay["fit"]["uid"]==reopened["fit"]["uid"],"Temperature-only probe failed")
+    persist(probes/"temperature-only.json",replay)
+    s.restore_values=True
+    s.reopen(pristine)
+    require(observe(s)==reopened, "Restoration after temperature edit failed")
+    return dict(worksheet_rows=[1,j+1],swapped_column="C",changed_axes=["X"],
+                unchanged_rates=True,edited_sha256=file_hash(target),physical=replay["physical"])
 
 
 def exercise(s, out, plan):
@@ -840,20 +917,25 @@ def exercise(s, out, plan):
         require(observe(s) == reopened, "Plot changed after restoring error parent visibility")
     if s.dual_errors:
         checks["width_only_edit"] = check_width_edit(s,plan,probes,copy,reopened)
+    if s.arrhenius:
+        checks["temperature_edit"]=check_temperature_edit(s,plan,probes,copy,reopened)
     s.check("probe")
     op = s.op
     graph = op.find_graph(GRAPH)
     first = (reopened["plots"][0] if "plots" in reopened else reopened)["y"][0]
     changed = 0.125 if first == 0 else 0.0
-    if s.calibration:
+    if s.linear_fit and not s.arrhenius:
         others = reopened["plots"][0]["y"][1:]
         if all(y == changed for y in others):
             changed = 0.25 if first != 0.25 else 0.5
     sheet = op.find_sheet("w", XY)
     s.check("edit-copy")
     sheet.activate()
-    require(op.lt_exec(f"col(B)[1]={changed};"), "副本数值编辑失败")
-    s.y_override = changed
+    if s.arrhenius:
+        changed=native_kinetics.edit_rate(s,sheet,plan["data_analysis"])
+    else:
+        require(op.lt_exec(f"col(B)[1]={changed};"), "副本数值编辑失败")
+        s.y_override = changed
     changed_h = None
     if s.half_width:
         s.check("edit-half-width-copy")
@@ -867,7 +949,7 @@ def exercise(s, out, plan):
         graph[0].rescale()
         native_errors.ensure_extent(graph[0], native_errors.verify_rows(plan["data_analysis"], changed, changed_h))
         graph = style_graph(s, plan, graph)
-    if s.calibration:
+    if s.linear_fit:
         native_fit.recalculate_copy(s)
         # FitLinear owns the auto-generated legend. Re-apply the chosen style after running it.
         graph = style_graph(s, plan, op.find_graph(GRAPH))
@@ -885,7 +967,15 @@ def exercise(s, out, plan):
     if s.half_width:
         checks["edited_pair_states"] = native_errors.prove_pairs(s, check["errors"])
         require(observe(s) == check, "The edited error copy changed during visibility verification")
-    if s.calibration:
+    if s.linear_fit:
+        if s.arrhenius:
+            a,b=reopened["kinetics"],check["kinetics"]
+            require(a["x"]==b["x"] and a["temperature"]==b["temperature"] and
+                    a["rate"][0]!=b["rate"][0] and a["rate"][1:]==b["rate"][1:] and
+                    a["y"][0]!=b["y"][0] and a["y"][1:]==b["y"][1:] and b["y"][0]==changed,
+                    "The source rate edit did not propagate in isolation")
+            checks["rate_edit"]=dict(worksheet_row=1,column="D",raw=[a["rate"][0],b["rate"][0]],
+                                     unchanged_temperatures=True, physical=check["physical"])
         uid = reopened["fit"]["uid"]
         require(uid == before["fit"]["uid"] == check["fit"]["uid"], "Analysis identifier changed")
         probe = native_fit.probe_parameter(s, uid)
@@ -900,7 +990,14 @@ def exercise(s, out, plan):
     persist(probes / "restored.json", restored)
     compare(restored, plan)
     require(reopened == restored and file_hash(copy) == sha == file_hash(project), "原工程或核验副本变化")
-    if s.calibration:
+    if s.arrhenius:
+        report=native_kinetics.summary(plan["data_analysis"],restored,probe,checks)
+        persist(out / "arrhenius.json", report)
+        generated["arrhenius.json"] = file_hash(out / "arrhenius.json")
+        with (out / "arrhenius.txt").open("x",encoding="utf-8",newline="\n") as f:
+            f.write(native_kinetics.report_text(report))
+        generated["arrhenius.txt"]=file_hash(out/"arrhenius.txt")
+    elif s.linear_fit:
         persist(out / "calibration.json", native_fit.summary(plan["data_analysis"], restored["fit"], probe))
         generated["calibration.json"] = file_hash(out / "calibration.json")
     return dict(
@@ -915,7 +1012,7 @@ def exercise(s, out, plan):
         series_count=len(bindings(plan)),
         edited_series=1,
         untouched_series=list(range(2, len(bindings(plan)) + 1)),
-        type="Origin FitLinear" if s.calibration else "Origin "+plan["chart_semantics"]["kind"],
+        type="Origin FitLinear" if s.linear_fit else "Origin "+plan["chart_semantics"]["kind"],
         inputs_preserved=True,
         **checks,
     )

@@ -86,7 +86,18 @@ def revise_plan(plan, choice, *, runs=None):
             if key in plan["appearance"]:
                 request[key] = plan["appearance"][key]
         chart = plan["chart_semantics"]
-        if chart.get("trace_mode")=="paired":
+        original_x=data["x"]
+        if "arrhenius" in data:
+            fit=data["arrhenius"]
+            original_x,first_y=data["temperature"],data["rate"]
+            request.update(x=original_x["header"],y=first_y["header"],fit="arrhenius",
+                           fit_reason=fit["reason"],same_reaction=fit["same_reaction"],
+                           reaction_order=fit["reaction_order"],transform=fit["transform"])
+            if fit["all_temperatures"]:
+                request["all_temperatures"]=True
+            else:
+                request["temperature_range_k"]=fit["temperature_range_k"]
+        elif chart.get("trace_mode")=="paired":
             first_y = data["y"]
             for role in ("x","y"):
                 request[role]=[t[role]["header"] for t in chart["traces"]]
@@ -99,7 +110,7 @@ def revise_plan(plan, choice, *, runs=None):
         else:
             first_y = data["y"]
             request["y"] = first_y["header"]
-        for key, axis in (("x", data["x"]), ("y", first_y)):
+        for key, axis in (("x", original_x), ("y", first_y)):
             if axis["unit_source"] == "request":
                 request[key + "_unit"] = axis["unit"]
         if "traces" in chart:
@@ -184,7 +195,12 @@ def parse_args(argv):
     parser.add_argument("--style-overrides", help="按逻辑系列编号指定的外观 JSON 对象")
     parser.add_argument("--style-ref", help="已保存的本机风格 ID、版本、摘要 JSON 对象")
     parser.add_argument("--data-kind", help="SIMULATED 模拟、MEASURED 实测、PROCESSED 使用者已整理或计算的真实实验列。仅使用给定值，不核定原计算。")
-    parser.add_argument("--fit-reason", help="标准范围内采用线性模型的实验依据")
+    parser.add_argument("--fit-reason", help="给出拟合方法和范围的实验依据")
+    parser.add_argument("--same-reaction",action="store_true",help="明确全表是同一反应")
+    parser.add_argument("--reaction-order",help="Arrhenius 动力学级数，限 first")
+    parser.add_argument("--transform",help="指定 ln_k_over_1s_vs_1_over_T")
+    parser.add_argument("--all-temperatures",action="store_true",help="明确使用全部温度")
+    parser.add_argument("--temperature-range-k",nargs=2,type=float,metavar=("MIN","MAX"),help="闭区间，单位 K")
     parser.add_argument("--all-standards", action="store_true", help="明确全表均为标准样")
     parser.add_argument("--standards-only", action="store_true", help="只绘制逐字匹配的标准散点，不进行拟合")
     parser.add_argument("--role-column", help="混表中样品角色列的完整表头")

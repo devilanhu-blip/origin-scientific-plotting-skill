@@ -238,6 +238,7 @@ dialog{width:min(580px,96vw);max-height:90vh;border:1px solid var(--line);paddin
      <button data-gallery="widths" aria-pressed="true">分段误差棒</button>
      <button data-gallery="dual" aria-pressed="false">双样品误差棒</button>
      <button data-gallery="calibration" aria-pressed="false">标准曲线</button>
+     <button data-gallery="energy" aria-pressed="false">Arrhenius</button>
      <button data-gallery="scatter" aria-pressed="false">原序散点</button>
      <button data-gallery="mono" aria-pressed="false">黑白打印</button>
      <button data-gallery="talk" aria-pressed="false">汇报点形</button>
@@ -257,6 +258,8 @@ dialog{width:min(580px,96vw);max-height:90vh;border:1px solid var(--line);paddin
    <button data-load="dual"><b>两组误差棒</b><span>共用 X，各有半宽</span></button>
    <button data-load="grouped"><b>交错采样</b><span>按样品分组连线</span></button>
    <button data-load="paired"><b>独立 X / Y</b><span>两组数据不等长</span></button>
+   <button data-load="arrhenius"><b>Arrhenius</b><span>从 °C、min⁻¹ 换算</span></button>
+   <button data-load="arrhenius-si"><b>等价单位对照</b><span>从 K、s⁻¹ 拟合</span></button>
   </div>
  </div>
 </div>
@@ -318,13 +321,23 @@ dialog{width:min(580px,96vw);max-height:90vh;border:1px solid var(--line);paddin
 <label class="checks"><input type="checkbox" id="connect"><span id="connectText">按原序连接，分段时不跨段</span></label></div>
 </section>
 <section hidden data-step="analysis" id="modelSection"><h2><span>04</span>实验分析</h2>
-<label>分析方法<select id="analysis"><option value="">只绘图，不拟合</option><option value="standards">仅看标准点</option><option value="calibration">线性标准曲线</option></select></label>
+<label>分析方法<select id="analysis"><option value="">只绘图，不拟合</option><option value="standards">仅看标准点</option><option value="calibration">线性标准曲线</option><option value="arrhenius">Arrhenius · 一级反应</option></select></label>
 <div id="fitHint" class="dim" hidden>线性校准适用于单系列、未分段的散点。</div>
 <div id="fitFields" hidden>
-<label>标准行范围<select id="fitScope"><option value="">请选择纳入规则</option><option value="role">按角色列筛选标准</option><option value="all">我确认每行都是标准</option></select></label>
+<div id="kineticFields" hidden>
+<div class="kineticSource" id="reactionBindings"></div>
+<label class="checks"><input type="checkbox" id="sameReaction">所有记录均来自同一反应</label>
+<label class="checks"><input type="checkbox" id="firstOrder">材料明确为一级动力学</label>
+<label class="checks"><input type="checkbox" id="naturalLog">采用 1/T 与 ln[k/(1 s⁻¹)]</label>
+<p class="small">原始 X 选温度，Y 选速率常数。以 K 和 s⁻¹ 换算，自然对数取无量纲比值。无权拟合，自由截距。</p>
+<label>拟合温区<select id="thermalScope"><option value="">按实验方法选择</option><option value="selected">指定闭区间（K）</option><option value="all">使用全表温度</option></select></label>
+<div class="thermalBounds" id="thermalBounds" hidden><label>下限（K）<input id="lowerK" inputmode="decimal" maxlength="32" placeholder="298.15"></label>
+<label>上限（K）<input id="upperK" inputmode="decimal" maxlength="32" placeholder="338.15"></label></div>
+</div>
+<label id="calibrationScope">标准行范围<select id="fitScope"><option value="">请选择纳入规则</option><option value="role">按角色列筛选标准</option><option value="all">我确认每行都是标准</option></select></label>
 <div id="roleFields" hidden><label>角色列<select id="roleColumn"></select></label><label>标准的原文<input id="standardValue" placeholder="如 标准" maxlength="200"></label></div>
-<div id="fitReasonBox"><label>线性拟合依据<input id="fitReason" placeholder="请写明校准方法及适用范围" maxlength="300"></label>
-<p class="small">无权最小二乘，截距自由。仅在标准范围内画拟合线，不反算未知样。</p></div>
+<div id="fitReasonBox"><p id="thermalChange" class="small" hidden></p><label>线性拟合依据<textarea id="fitReason" rows="3" placeholder="请写明校准方法及适用范围" maxlength="300"></textarea></label>
+<p id="fitHintText" class="small">无权最小二乘，截距自由。仅在标准范围内画拟合线，不反算未知样。</p></div>
 <p class="small" id="pointsOnlyHint" hidden>只绘制精确匹配的标准点，不生成回归线或反算未知样。</p>
 </div>
 <div id="widthBlock"><label class="checks"><input type="checkbox" id="useWidth">绘制对称 Y 误差棒</label>
@@ -437,7 +450,7 @@ dialog{width:min(580px,96vw);max-height:90vh;border:1px solid var(--line);paddin
 <details id="widthDetails"><summary>核对半宽来源和各行端点</summary><p id="widthLegend" class="dim"></p>
 <div id="widthNav" hidden><button id="widthPrev">上一页</button><span id="widthPage" aria-live="polite"></span><button id="widthNext">下一页</button></div>
 <div class="sheet"><table id="widthTable"></table></div></details></div>
-<div id="fitReview" hidden><b id="fitEquation"></b><p id="fitCounts"></p>
+<div id="fitReview" hidden><div id="energyResult" hidden></div><b id="fitEquation"></b><p id="fitCounts"></p>
 <details id="fitDetails"><summary id="fitAction">核对标准行、排除记录与残差</summary>
 <p id="fitUnits" class="dim"></p>
 <div id="fitNav" hidden><button id="fitPrev">上一页</button><span id="fitPage" aria-live="polite"></span><button id="fitNext">下一页</button></div>
@@ -545,6 +558,8 @@ function scalar(lo,hi){
  return {at,labels:labels.map(([t,v])=>[t,fmt(v)])}
 }
 function axisCaption(axis){
+ if(axis.quantity==='ln[k/(1 s⁻¹)]'&&axis.unit==='1')return axis.quantity;
+ if(axis.quantity==='1/T'&&axis.unit==='K⁻¹')return '(1/T) / K⁻¹';
  const u=axis.unit;
  return axis.quantity+' / '+(u.includes('/')&&!(u.startsWith('(')&&u.endsWith(')'))?'('+u+')':u)
 }
@@ -561,7 +576,7 @@ function renderPlot(plan,el,legend){
   else{yl=Math.min(yl,...v);yh=Math.max(yh,...v)}
  }
  if(plan.errors)for(const [,a,b,,c,d] of plan.error_rows){yl=Math.min(yl,a,c);yh=Math.max(yh,b,d)}
- const fit=plan.calibration;
+ const fit=plan.calibration||plan.arrhenius;
  const ends=fit?fit.x_range.map(a=>fit.slope*a+fit.intercept):[];
  yl=Math.min(yl,...ends);yh=Math.max(yh,...ends);
  const sx=scalar(xl,xh),sy=scalar(yl,yh);
@@ -593,7 +608,7 @@ function renderPlot(plan,el,legend){
   const line=plan.style.fit_line;
   svg(el,'line',{x1:xx(0),x2:xx(1),y1:yy(sy.at(ends[0])),y2:yy(sy.at(ends[1])),stroke:line.color,'stroke-width':line.line_width});
   const a=element('span',''),b=element('span','');a.className=b.className='dotBox';
-  marker(svg(a,'svg',{viewBox:'0 0 18 18','aria-hidden':'true'}),styles[0],9,9,4.5);a.append(element('span','标准点'));
+  marker(svg(a,'svg',{viewBox:'0 0 18 18','aria-hidden':'true'}),styles[0],9,9,4.5);a.append(element('span',plan.arrhenius?'观测点':'标准点'));
   svg(svg(b,'svg',{viewBox:'0 0 18 18','aria-hidden':'true'}),'path',{d:'M0 9H18',stroke:line.color,'stroke-width':line.line_width});
   b.append(element('span','线性拟合'));legend.append(a,b);
  }
@@ -670,7 +685,7 @@ function buildCards(){
 }
 function drawCards(p){
  // Never thin the curve by index. Dense series get a key, not a surrogate shape.
- const rows=p?.rows||[],fit=p?.calibration,kind=p?.kind||'scatter';
+ const rows=p?.rows||[],fit=p?.calibration||p?.arrhenius,kind=p?.kind||'scatter';
  const legendOnly=rows.length>1000;
  const observations=rows.length*(p?.ys?.length||1);
  const hint=!p?'仅示意点形和颜色，选列后再比较。':legendOnly?
@@ -934,7 +949,8 @@ function setCount(count,preset){
   if(count>1)row.append(nameLabel);else row.style.gridTemplateColumns='1fr';
   sel.onchange=()=>{
    field.value=lookup(sel.value)?.quantity||'';
-   if(!st.proposal?.draft){delete explicitUnits.y_unit;resetWidths();resetFit()}
+   if(changedInput()){delete explicitUnits.y_unit}
+   else if(!st.proposal?.draft){delete explicitUnits.y_unit;resetWidths();resetFit()}
    else if(seriesCount>1&&$('useWidth').checked&&st.proposal.choice.y?.[i]&&st.proposal.choice.y[i]!==sel.value)resetWidths();
    $('connect').checked=false;updateCommon();
    if(st.proposal?.draft&&explicitUnits.y_unit)$('y_unit').value=explicitUnits.y_unit;
@@ -990,25 +1006,26 @@ function drawErrors(el,rows,xx,yy,sx,sy,pen){
   if(draw.length)svg(el,'path',{d:draw.join(''),stroke:pen.error_color||pen.color,'stroke-width':1.2,fill:'none'})
  }
 }
-function fitEnabled(){return $('analysis').value==='calibration'}
+function fitEnabled(){return $('analysis').value==='calibration'||kinetic()}
 function screenOnly(){return $('analysis').value==='standards'}
 function hasScreen(){return fitEnabled()||screenOnly()}
 function resetFit(){
- clearRoleReview();
+ clearRoleReview();resetKinetics();
  $('analysis').value='';$('fitReason').value='';$('fitScope').value='';
  $('standardValue').value='';$('roleColumn').value='';syncFit()
 }
 function syncFit(){
  const active=hasScreen(),errors=$('useWidth').checked;
+ syncKinetics();
  $('fitReasonBox').hidden=screenOnly();$('pointsOnlyHint').hidden=!screenOnly();
  $('fitScope').disabled=screenOnly();
  if(screenOnly())$('fitScope').value='role';
  $('traceCheck').hidden=$('widthCheck').hidden=true;$('widthFields').hidden=!errors;
  const separate=grouped()||paired();
  $('useWidth').disabled=active||seriesCount>2||separate;updateParents();
- set('widthHint',active?'标准曲线不使用半宽或权重。':separate||seriesCount===3?'支持共用 X 的一个或两个 Y。':seriesCount===2?'每个样品各需一列与 Y 同单位的绝对半宽。':'按原行提供与 Y 同单位的绝对半宽。');
+ set('widthHint',active?'当前分析不使用半宽或权重。':separate||seriesCount===3?'支持共用 X 的一个或两个 Y。':seriesCount===2?'每个样品各需一列与 Y 同单位的绝对半宽。':'按原行提供与 Y 同单位的绝对半宽。');
  $('fitFields').hidden=!active;
- $('roleFields').hidden=$('fitScope').value!=='role';
+ $('roleFields').hidden=kinetic()||$('fitScope').value!=='role';
  $('fitReview').hidden=true;
  for(const b of $('seriesCount').children)b.disabled=(active&&b.dataset.count!=='1')||(errors&&Number(b.dataset.count)!==seriesCount)||(paired()&&b.dataset.count==='1');
  for(const b of $('plotMode').children)b.disabled=active&&b.dataset.kind!=='scatter';
@@ -1016,7 +1033,7 @@ function syncFit(){
  $('analysis').disabled=separate||errors||seriesCount!==1||chartKind!=='scatter'||segments().length>0;
  set('fitHint',errors?'正在绘制逐点半宽，当前不做线性校准。':'线性校准适用于单系列、未分段的散点。');
  $('fitHint').hidden=!$('analysis').disabled;
- if(active)set('kindHint',screenOnly()?'仅标准点 · 无拟合':'仅标准范围 · 自由截距');
+ if(active)set('kindHint',kinetic()?'Arrhenius · 无权，截距自由':screenOnly()?'仅标准点 · 无拟合':'仅标准范围 · 自由截距');
  else set('kindHint',kinds[chartKind]+(chartKind==='scatter'?' · 原序':' · 原序连接'));
 }
 function numberLabel(v){return Number.isFinite(v)?String(Number(v.toPrecision(7))):'未定义'}
@@ -1049,6 +1066,8 @@ function showRoleReview(d,c){
 }
 $('roleAck').onchange=()=>update(0);
 function fitDisplay(p){
+ $('energyResult').hidden=!p.arrhenius;
+ if(p.arrhenius){kineticResults(p);return}
  const f=p.calibration||p.standards;if(!f)return;
  const screen=!!p.standards;
  $('fitReview').hidden=false;
@@ -1078,11 +1097,11 @@ let initialChoice='',explicitUnits={};
 function prefillProposal(seed){
  if(seed.draft){applyDraft(seed);return}
  $('dataKind').value=seed.data_kind;
- seedAxes(seed);
+ seedAxes(seed.arrhenius?{...seed,x:seed.temperature,y:seed.rate}:seed);
  explicitUnits=seed.explicit_units;
  restoreErrors(seed.errors);
- $('x_unit').value=explicitUnits.x_unit||seed.x.unit;
- $('y_unit').value=explicitUnits.y_unit||seed.y.unit;
+ $('x_unit').value=explicitUnits.x_unit||(seed.temperature||seed.x).unit;
+ $('y_unit').value=explicitUnits.y_unit||(seed.rate||seed.y).unit;
  chooseKind(seed.kind);
  if(seed.segments.length){
   $('segmentMode').value='m'+seed.segments.length;renderSegments();
@@ -1091,7 +1110,8 @@ function prefillProposal(seed){
   })
  }
  $('reason').value=seed.connect_reason;$('connect').checked=seed.connect;
- if(seed.standards){
+ if(seed.arrhenius)loadKinetics(seed.arrhenius);
+ else if(seed.standards){
   $('analysis').value='standards';$('fitScope').value='role';
   $('roleColumn').value=seed.standards.role_column;$('standardValue').value=seed.standards.standard_value;
  }else if(seed.fit){
@@ -1149,7 +1169,8 @@ function choose(){
   if(hu&&(hu===explicitUnits.error_unit||hu!==lookup(c.error_column)?.unit))c.error_unit=hu;
   c.error_source=$('widthSource').value.trim();c.error_definition=$('widthMeaning').value.trim()
  }
- if(hasScreen()){
+ if(kinetic())kineticChoice(c);
+ else if(hasScreen()){
   if(screenOnly())c.standards_only=true;
   else{c.fit='calibration';c.fit_reason=$('fitReason').value.trim()}
   if($('fitScope').value==='all')c.all_standards=true;
@@ -1168,7 +1189,7 @@ function unavailable(msg,bad=false){
  $('legend').replaceChildren();
  $('legend').classList.toggle('reserved',seriesCount>1||segments().length>0||fitEnabled());
  $('empty').hidden=false;$('empty').classList.toggle('error',bad);set('empty',msg);$('chart').setAttribute('hidden','');
- set('facts',hasScreen()?'标准样选择 · 请核对原行':kinds[chartKind]+'　·　保留全部观测');
+ set('facts',kinetic()?'Arrhenius · 请核对温区和方法':hasScreen()?'标准样选择 · 请核对原行':kinds[chartKind]+'　·　保留全部观测');
  set('summary',anchor?'比较中 · 请调整 B 版':'待核对');set('detail',msg);set('chartTitle','数据预览');set('size','')
 }
 function update(delay=130){
@@ -1199,8 +1220,9 @@ function update(delay=130){
  if(!$('x_unit').value.trim()||!$('y_unit').value.trim())return unavailable('请输入坐标单位。无量纲请明确填写 1。');
  if(chartKind!=='scatter'&&(!c.connect||!c.connect_reason))return unavailable('请填写连线依据并确认按原始行序连接。');
  if($('useWidth').checked&&halfWidths().some(k=>['Column','Unit','Source','Meaning'].some(f=>!$('width'+f+k).value.trim())))return unavailable('请为每组补充半宽列、单位、来源和定义，或关闭误差棒。');
- if(hasScreen()&&!$('fitScope').value)return unavailable('请确认标准范围，含未知样的混合表应按角色筛选。');
- if(hasScreen()&&!c.all_standards&&(!c.role_column||!c.standard_value))return unavailable('请选择角色列，并填写代表标准的原文。');
+ if(kinetic()){const pending=kineticIssue(c);if(pending)return unavailable(pending)}
+ if(!kinetic()&&hasScreen()&&!$('fitScope').value)return unavailable('请确认标准范围，含未知样的混合表应按角色筛选。');
+ if(!kinetic()&&hasScreen()&&!c.all_standards&&(!c.role_column||!c.standard_value))return unavailable('请选择角色列，并填写代表标准的原文。');
  if(c.fit&&!c.fit_reason)return unavailable('请提供选择线性拟合的实验依据。');
  timer=setTimeout(async()=>{
  try{
@@ -1210,7 +1232,7 @@ function update(delay=130){
    verifyProposal(p,c);verifyLook(p);plan=p;pens(p);drawCards(p);updateLabState();
    if(refStyle)set('labStatus','正在使用 '+refName+' · v'+refStyle.version+'。');
    fitDisplay(p);widthDisplay(p);traceDisplay(p);$('chart').removeAttribute('hidden');$('empty').hidden=true;
-   set('chartTitle',p.y.quantity+' 与 '+p.x.quantity+'　·　'+$('presetBadge').textContent);
+   set('chartTitle',chartHeading(p,$('presetBadge').textContent));
    set('size',penEntries(p).length>1?penEntries(p).length+' 组外观 · 可按系列细调':penText(p.style,chartKind));
    set('facts',chartFacts(p));
    const outputs=['OPJU',...p.delivery.formats.map(v=>v.toUpperCase())].join(' + ');
@@ -1240,6 +1262,8 @@ function update(delay=130){
     .replace(/y\[(\d+)\]/g,(_,n)=>'Y'+(Number(n)+1))
     .replace(/style_overrides\.(y|s)(\d+)\.?/g,'系列 $2 · ').replace(/style_overrides.fit_line/g,'拟合线').replace(/style_ref/g,'预设')
     .replace(/column\[(\d+)\]/g,'第 $1 列').replace(/error_column/g,'半宽列').replace(/error_definition/g,'半宽定义').replace(/error_source/g,'半宽来源').replace(/error_unit/g,'半宽单位')
+    .replace(/temperature_range_k/g,'拟合温区').replace(/all_temperatures/g,'全部温度').replace(/same_reaction/g,'同一反应')
+    .replace(/reaction_order/g,'反应级数').replace(/transform/g,'坐标变换')
     .replace(/standard_value/g,'标准的原文').replace(/role_column/g,'角色列').replace(/fit_reason/g,'拟合依据')
     .replace(/y_quantity/g,'共同 Y 量名').replace(/。；/g,'。 '),true)}
  },displayCache?.rows.length>2400?Math.max(420,delay):delay)
@@ -1391,12 +1415,13 @@ for(const k of ['','2']){
  };
  for(const id of ['widthSource','widthMeaning','widthUnit'])$(id+k).oninput=()=>update()
 }
-$('analysis').onchange=()=>{if(!hasScreen())resetFit();update(0)};
+$('analysis').onchange=()=>{const method=$('analysis').value;resetFit();$('analysis').value=method;update(0)};
 $('fitScope').onchange=()=>{$('standardValue').value='';$('roleColumn').value='';update(0)};
 $('roleColumn').onchange=()=>{$('standardValue').value='';update(0)};
 for(const id of ['fitReason','standardValue'])$(id).oninput=()=>update();
 $('x').onchange=()=>{
- if(!st.proposal?.draft){delete explicitUnits.x_unit;resetWidths();resetFit()}
+ if(changedInput()){delete explicitUnits.x_unit}
+ else if(!st.proposal?.draft){delete explicitUnits.x_unit;resetWidths();resetFit()}
  unit('x');if(st.proposal?.draft&&explicitUnits.x_unit)$('x_unit').value=explicitUnits.x_unit;
  $('connect').checked=false;update(0)
 };
@@ -1404,7 +1429,7 @@ for(const b of $('plotMode').children)b.onclick=()=>{chooseKind(b.dataset.kind);
 $('reason').oninput=()=>{$('connect').checked=false;update()};
 $('connect').onchange=()=>update(0);
 $('segmentMode').onchange=()=>{renderSegments();update(0)};
-for(const id of ['x_unit','y_unit','yQuantity'])$(id).oninput=()=>{$('connect').checked=false;update()};
+for(const id of ['x_unit','y_unit','yQuantity'])$(id).oninput=()=>{changedInput();$('connect').checked=false;update()};
 for(const b of $('seriesCount').children)b.onclick=()=>{
  if(Number(b.dataset.count)!==seriesCount){setCount(Number(b.dataset.count));if(paired())pairedUnit();$('connect').checked=false;update(0)}
 };
@@ -1464,6 +1489,7 @@ $('draw').onclick=()=>{
   const e=p.error;
   show.push(['半宽',columnName(e)+' '+e.header+' · '+e.unit+' · 逐行 Y ± h'],['来源',e.source],['定义',e.definition])
  }
+ if(p.arrhenius)reviewKinetics(show,p);
  if(p.calibration||p.standards){
   const f=p.calibration||p.standards;
   if(roleReview&&$('roleAck').checked)show.push(['相似角色','已核对，保留排除。'+Array.from($('roleNear').children,li=>li.textContent).join('；')]);
@@ -1557,5 +1583,6 @@ $('close').onclick=async()=>{
 };
 /*__PICKER_JS__*/
 /*__SAMPLES_JS__*/
+/*__KINETICS_JS__*/
 window.addEventListener('resize',()=>preview());load('state');
 </script></body></html>

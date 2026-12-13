@@ -25,7 +25,8 @@ RUNS = ROOT / "runs"
 STYLES = {"clean": "清晰", "mono": "单色", "talk": "汇报"}
 KEYS = {"x", "y", "x_unit", "y_unit", "y_quantity", "labels", "data_kind", "formats", "preset",
         "kind", "connect", "connect_reason", "segments", "fit", *FIELDS, *ERROR_FIELDS,
-        "style_ref", "style_overrides", "page", "error_columns","group_by","group_values","x_quantity"}
+        "style_ref", "style_overrides", "page", "error_columns","group_by","group_values","x_quantity",
+        "same_reaction","reaction_order","transform","all_temperatures","temperature_range_k"}
 
 
 class ChoiceError(ValueError):
@@ -69,8 +70,11 @@ def request_for(source, choice):
     for k, v in choice.items():
         if k in ("style_ref", "style_overrides"):
             require(type(v) is dict, f"{k} 需要明确的字段对象")
-        elif k in ("connect", "all_standards", "acknowledge_similar_roles", "standards_only"):
+        elif k in ("connect", "all_standards", "acknowledge_similar_roles", "standards_only",
+                   "same_reaction","all_temperatures"):
             require(type(v) is bool, f"{k} 必须为布尔值")
+        elif k=="temperature_range_k":
+            require(isinstance(v,list) and len(v)==2,"请明确给出温度范围的下限与上限")
         elif k == "error_columns":
             require(isinstance(v,list) and len(v)==2,"需要逐一指定两组半宽")
         elif k == "segments":
@@ -95,7 +99,7 @@ def request_for(source, choice):
 def native_issue(plan):
     if not plan or not plan["execution"]["row_requirement_met"]:
         return "至少需要两条有效的观测才能用 Origin 绘图"
-    calibration = plan["data_analysis"].get("calibration")
+    calibration = plan["data_analysis"].get("calibration") or plan["data_analysis"].get("arrhenius")
     if calibration and calibration["r_squared"] is None:
         return calibration["r_squared_reason"] + "本次仅支持离线复算。"
     for k in ("x", "y"):
@@ -148,6 +152,8 @@ def write_rows(plan, stream):
         keys = ["y1","h1","y2","h2"]
     if "traces" in plan["chart_semantics"]:
         keys.append("trace_id")
+    if "arrhenius" in data:
+        keys.extend(["temperature","rate","temperature_k","rate_s"])
     writer.writerow(["source_row","x",*keys])
     for row in data["rows"]:
         tokens = list(row["ys_text"]) if multiple else [row["y_text"]]
@@ -157,6 +163,8 @@ def write_rows(plan, stream):
             tokens = [v for pair in zip(tokens,row["hs_text"],strict=True) for v in pair]
         if "trace_id" in row:
             tokens.append(row["trace_id"])
+        if "arrhenius" in data:
+            tokens.extend([row["temperature_text"],row["rate_text"],row["temperature_k"],row["rate_s"]])
         writer.writerow([row["source_row"],row["x_text"],*tokens])
 
 
@@ -275,6 +283,9 @@ class Studio:
                             cell_refs=[row["cell_refs"] for row in data["rows"]])
         if "calibration" in data:
             response["calibration"] = deepcopy(data["calibration"])
+        if "arrhenius" in data:
+            response.update(arrhenius=data["arrhenius"],temperature=data["temperature"],rate=data["rate"],
+                            source_rows=data["source_rows"])
         if "standards" in data:
             response["standards"] = deepcopy(data["standards"])
         if "errors" in data:

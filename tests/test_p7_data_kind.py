@@ -73,7 +73,10 @@ class DataKind(unittest.TestCase):
                 renamed=self.folder/"renamed.csv"
                 renamed.write_bytes(example.read_bytes())
                 scan=prepare(renamed)["source"]
-                choice=dict(x=scan["headers"][1],y=scan["headers"][2])
+                names = scan["headers"]
+                self.assertGreaterEqual(len(names),2)
+                start = 0 if len(names)==2 else 1
+                choice=dict(x=names[start],y=names[start+1])
                 self.deny_relabel(renamed,example.name,choice)
                 rewritten=example.read_text("utf-8-sig").rstrip("\n")+"\n"
                 renamed.write_bytes(rewritten.replace("\n","\r\n").encode("utf-8-sig"))

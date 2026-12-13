@@ -1,5 +1,9 @@
 # Changes
 
+## v0.10.0-alpha.1 · Trace first-order Arrhenius fits back to temperature and rate inputs
+
+[Review an Arrhenius fit](docs/arrhenius.md) for one first-order reaction. Check the temperature interval, units and every inclusion decision. Origin keeps source columns, linked conversions and the editable FitLinear operation. Read the activation energy, pre-exponential factor and residuals in the verified text and JSON reports.
+
 ## v0.9.0-alpha.1 · Sample-specific errors, interleaved measurements and independent X grids
 
 [Choose the table layout](docs/samples.md) before picking the pens. Bind two absolute Y half-width columns to their own responses, separate interleaved samples or keep two or three independent X/Y grids. Check original rows and sample labels before exporting an editable graph in Origin.

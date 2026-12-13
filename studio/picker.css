@@ -233,3 +233,16 @@ html{scroll-padding-bottom:128px;scrollbar-gutter:stable}
 #traceMappings p{margin:8px 0 10px}
 #traceMappings small{display:block;font-size:12px;color:#4e6665;margin-top:3px}
 @media(max-width:720px){#traceCheck{margin-inline:12px}}
+
+#kineticFields{margin:8px 0 12px}
+#kineticFields .checks{margin:8px 0}
+.kineticSource{padding:8px 10px;white-space:pre-wrap;font-size:13px;line-height:1.75;background:#f0f7f6;color:#135953;border-radius:7px;overflow-wrap:anywhere}
+.thermalBounds{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
+#energyResult{font-size:17px;color:#11685e;letter-spacing:.05px;font-weight:700;margin:0 0 6px}
+#fitTable tr.omitted td{color:#924c17;background:#fff8ef}
+#fitReview .sheet{overflow:auto}#fitReview #fitTable th,#fitReview #fitTable td{white-space:nowrap}
+#fitUnits{line-height:1.7}
+
+#fitReason{display:block;width:100%;padding:8px 10px;margin-top:6px;border:1px solid #c7d9d3;background:#fff;resize:vertical;min-height:66px;border-radius:7px;line-height:1.5;font:inherit;color:#213d41}
+#fitReason:focus{outline:2px solid #10847a;outline-offset:2px}
+#thermalChange{overflow-wrap:anywhere;padding:8px 10px;background:#fff3df;color:#78440b;border-radius:6px}

@@ -1,4 +1,4 @@
-"""A single native Origin FitLinear operation for a reviewed standards table."""
+"""Native unweighted Origin FitLinear on a reviewed pair of worksheet columns."""
 from __future__ import annotations
 
 import math
@@ -118,11 +118,16 @@ def recompute(xs, ys):
     return dict(intercept=intercept, slope=slope, r_squared=r2, residuals=differences)
 
 
-def compare(fit, line, data, style, edit=None):
+def compare(fit, line, data, style, edit=None, *, observed=None, changed_inputs=False):
     """Verify native report settings, saved results, line data and every residual."""
-    rows, plan = data["rows"], data["calibration"]
-    xs, ys = [r["x"] for r in rows], [r["y"] for r in rows]
-    if edit is not None:
+    rows = data["rows"]
+    if "arrhenius" in data:
+        require(observed is not None, "Missing linked worksheet values")
+        xs, ys, plan = observed["x"], observed["y"], data["arrhenius"]
+    else:
+        xs, ys = [r["x"] for r in rows], [r["y"] for r in rows]
+        plan = data["calibration"]
+    if edit is not None and observed is None:
         ys[0] = edit
     require(fit["uid"] > 0 and fit["update"] == 2 and fit["engine"] == "Origin FitLinear"
             and fit["report"] == REPORT and fit["curve"] == CURVE
@@ -141,7 +146,7 @@ def compare(fit, line, data, style, edit=None):
         require(math.isfinite(a) and math.isfinite(b)
                 and math.isclose(a, b, rel_tol=1e-8, abs_tol=absolute), message)
 
-    for result in ([fit] if edit is not None else [fit, plan]):
+    for result in ([fit] if edit is not None or changed_inputs else [fit, plan]):
         check(result["slope"], recalc["slope"], 1e-10 * scale / (hi-lo), "Slope mismatch")
         check(result["intercept"], recalc["intercept"], 1e-10 * scale, "Intercept mismatch")
         check(result["r_squared"], recalc["r_squared"], 1e-9, "R² mismatch")
@@ -149,7 +154,8 @@ def compare(fit, line, data, style, edit=None):
             check(actual, target, 1e-9 * scale, "Observed minus fitted residual mismatch")
     require(fit["residual_x"] == xs, "Residual X values are not in standard row order")
     require(len(fit["curve_x"]) == SAMPLES and line["y"] == fit["curve_y"]
-            and plan["x_range"] == [lo, hi], "Incomplete fit line")
+            and all(math.isclose(a,b,rel_tol=1e-12 if observed else 0.0)
+                    for a,b in zip(plan["x_range"], (lo,hi), strict=True)), "Incomplete fit line")
     for i, (x, y) in enumerate(zip(fit["curve_x"], fit["curve_y"], strict=True)):
         check(x, lo + (hi-lo) * i / (SAMPLES - 1), (hi-lo)*1e-10, "Curve exceeds the calibrated range")
         check(y, recalc["intercept"] + recalc["slope"] * x, 1e-9 * scale, "Curve does not follow the fit")
@@ -162,7 +168,7 @@ def recalculate_copy(s):
     """Force an explicit run. A changed cell alone need not refresh the report immediately."""
     previous = operation(s)["Operation"]["UID"]
     require(s.op.lt_exec("op_change ir:=[StudioData]FitLinear1! tr:=stSaved op:=run;doc -uw;"),
-            "Cannot recalculate the edited standards")
+            "Cannot recalculate the edited fit")
     require(operation(s)["Operation"]["UID"] == previous, "Recalculation replaced the operation")
 
 

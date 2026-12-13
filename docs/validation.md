@@ -1,5 +1,9 @@
 # Validation record
 
+## v0.10.0-alpha.1 · Trace first-order Arrhenius fits back to temperature and rate inputs
+
+Equivalent simulated °C/min⁻¹ and K/s⁻¹ inputs yielded the same energy on one supported Windows host. A separate nine-point interval gave 43.49698 kJ/mol. The corresponding eleven-point full table gave 46.48431 kJ/mol. Original rates and temperatures were edited on separate disposable copies, the columns and FitLinear were recalculated and the project was reopened. Every checked response used its accepted range. The simulated examples do not establish the kinetic model or range of a real reaction.
+
 ## v0.9.0-alpha.1 · Sample-specific errors, interleaved measurements and independent X grids
 
 Simulated tables on one Windows host. An independent width-only edit changed the first half-width from 0.180 to 0.125 mV while retaining both responses and the second error series. In a six-row alternating table the two native plots contained four within-sample connections. Independent 5- and 8-point grids retained the origin and the longer sample's tail. These checks cover the selected mappings and supplied absolute half-widths. Sample identity, physical interpretation and statistical assumptions still require operator review.

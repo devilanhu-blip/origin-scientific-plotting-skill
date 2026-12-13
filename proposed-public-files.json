@@ -1,5 +1,5 @@
 {
-  "candidate": "v0.9.0-alpha.1",
+  "candidate": "v0.10.0-alpha.1",
   "authorization": "MAINTAINER_REQUESTED_STAGED_RELEASE",
   "scope": "Origin Studio and the offline two-series workflow. Only listed project files and simulated examples. Third-party software, workstations, experiments and private outcomes excluded.",
   "groups": [
@@ -272,6 +272,30 @@
       "rights_review": "Project-authored resources, simulated data or tests only.",
       "files": [
         "tests/native_samples.py"
+      ]
+    },
+    {
+      "purpose": "Arrhenius review and scope controls",
+      "rights_review": "Project-authored local review interface.",
+      "files": [
+        "studio/kinetics.js"
+      ]
+    },
+    {
+      "purpose": "v0.10.0-alpha.1 new files",
+      "rights_review": "Project-authored resources, simulated data or tests only.",
+      "files": [
+        "docs/arrhenius.md",
+        "docs/gallery/SIMULATED-arrhenius.png",
+        "examples/SIMULATED_arrhenius.csv",
+        "examples/SIMULATED_arrhenius.json",
+        "examples/SIMULATED_arrhenius_si.csv",
+        "examples/SIMULATED_arrhenius_si.json",
+        "studio/arrhenius.py",
+        "studio/native_kinetics.py",
+        "tests/native_kinetics_contract.py",
+        "tests/test_kinetics_ui.py",
+        "tests/test_p10_offline.py"
       ]
     }
   ]

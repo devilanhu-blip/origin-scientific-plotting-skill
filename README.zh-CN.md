@@ -1,14 +1,15 @@
 # Origin 科研绘图 Skill
 
-[English](README.md) · **v0.9.0-alpha.1** · [下载](https://github.com/devilanhu-blip/origin-scientific-plotting-skill/releases/tag/v0.9.0-alpha.1) · [MIT 许可证](LICENSE) · [验收范围](docs/validation.md)
+[English](README.md) · **v0.10.0-alpha.1** · [下载](https://github.com/devilanhu-blip/origin-scientific-plotting-skill/releases/tag/v0.10.0-alpha.1) · [MIT 许可证](LICENSE) · [验收范围](docs/validation.md)
 
-新增[多样品选图](docs/samples.md)。两个样品可以各有一列半宽，交错记录可以按样品分开连线，各自采样位置不同的曲线可以保留不同的 X 和点数。选图台提供三份可改动的模拟示例。
+新增[一级反应的 Arrhenius 分析](docs/arrhenius.md)。在页面核对原始温度、速率常数、温区和换算结果。原生工程保留可编辑列公式与 FitLinear，另附中文报告、逐行残差和 JSON 明细。
 
 选一份 UTF-8 CSV 或一块 XLSX 工作表区域，核对坐标和单位，在浏览器比较三种风格。装有受支持版本 Origin 的 Windows 用户，还可以让 Studio 创建原生工作簿和图页，导出图件，并在副本上验证保存后仍能编辑。
 
 | 想做什么 | 入口 | 成果 |
 |---|---|---|
 | 预览一列 X 和一至三列 Y | Studio 默认模式，Python 3.12 标准库 | 浏览器草图、数据行与计划 |
+| [分析一级反应的温度和速率](docs/arrhenius.md) | 图型分析 → Arrhenius | 逐行换算、活化能、残差与可编辑拟合 |
 | [比较多个样品](docs/samples.md) | 原表结构 → 共用 X、按样品列分组或独立 X / Y | 每组原行、单独配对的误差棒或独立坐标 |
 | [制作 16∶9 演示页](docs/presentation.md) | 可配任意内置风格 | 可编辑宽屏工程、2400 × 1350 PNG 或矢量 PDF |
 | [分段绘图](docs/ordered.md)或[线性校准](docs/calibration.md) | Studio，可加 `--native` | 段内原序，或仅选定标准的拟合参数与残差 |

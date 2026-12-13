@@ -5,6 +5,7 @@ const galleries={
  dual:{preset:'clean',desc:'两个样品各有一列半宽 · 原坐标重合处保留两组端点'},
  widths:{preset:'clean',desc:'两段点线和给定半宽 · 清晰'},
  calibration:{preset:'clean',desc:'标准点和线性拟合 · 清晰'},
+ energy:{preset:'clean',desc:'1/T 与对数速率 · 仅沿用配色，模型另选'},
  scatter:{preset:'clean',desc:'原始散点 · 清晰'},
  mono:{preset:'mono',desc:'分段点线 · 单色和空心三角'},
  talk:{preset:'talk',desc:'三路共轴 · 汇报点形'},
@@ -65,6 +66,7 @@ function clearWorkspace(){
  $('quickFiles').value=formats='both';$('quickPage').value='origin_default';++historyEpoch
 }
 function applyDraft(seed){
+ Object.assign(actionNames,{reaction_order:'一级动力学依据',temperature_range_k:'指定温区',same_reaction:'同一反应',transform:'对数与倒数变换',all_temperatures:'温区范围'});
  const c=copyValue(seed.choice);
  if(c.data_kind)$('dataKind').value=c.data_kind;
  selectAxes(c);
@@ -80,6 +82,7 @@ function applyDraft(seed){
   })
  }
  $('reason').value=c.connect_reason||'';$('connect').checked=c.connect===true;
+ if(c.fit==='arrhenius')loadKinetics(c);
  if(c.standards_only||c.fit==='calibration'){
   $('analysis').value=c.standards_only?'standards':'calibration';
   $('fitScope').value=c.all_standards?'all':(c.role_column||c.standard_value||c.standards_only?'role':'');
@@ -387,7 +390,7 @@ function beginRefresh(c){
   const next=localFrame(c);
   if(next){
    sketch=next;$('chart').removeAttribute('hidden');$('empty').hidden=true;
-   set('chartTitle',next.y.quantity+' 与 '+next.x.quantity+'　·　'+(refStyle?refName:label[style]));
+   set('chartTitle',chartHeading(next,refStyle?refName:label[style]));
    set('detail','正在核对设置，图形为临时预览。');set('summary','本表草图 · '+formatName(formats));
    if(anchor)compareCaption(next);preview();timingEnd()
   }
@@ -409,7 +412,7 @@ async function checkedPicture(c){
  const p=await api(action,payload);
  if(p.reuse_rows){
   if(!displayCache||sourceKey!==pictureKey(c)||core(p).join()!==core(displayCache).join())throw Error('数据核对已过期，请重新选择。');
-  for(const k of ['rows','cell_refs','calibration','standards','error_bindings','error_rows','traces'])if(k in displayCache)p[k]=displayCache[k]
+  for(const k of ['rows','cell_refs','calibration','standards','error_bindings','error_rows','traces','source_rows','arrhenius'])if(k in displayCache)p[k]=displayCache[k]
  }
  if(anchor&&(p.token||anchor.key.join()!==core(p).join()))throw Error('两份图的来源或分析不一致，已停止比较。');
  return p
@@ -423,13 +426,14 @@ function chartFacts(p){
  }
  const count=observedCount(p);
  const extra=(pos.size<count?'　·　'+pos.size+' 组不同坐标，重合点均保留':'')+(unique.size<p.rows.length?'　·　重复 X 已保留':'');
- const info=(p.traces?p.traces.length+' 个样品':p.segments?.length?p.segments.length+' 个阶段':seriesCount+' 个系列 × '+p.rows.length+' 行')+'　·　'+count+' 点'+extra;
+ const info=(p.arrhenius?'温区内':p.traces?p.traces.length+' 个样品':p.segments?.length?p.segments.length+' 个阶段':seriesCount+' 个系列 × '+p.rows.length+' 行')+'　·　'+count+' 点'+extra;
  cachedStats={rows:p.rows,text:info};return info
 }
 function recordPicture(p){
  const {token,run,target,...readonly}=p;
  displayCache=readonly;sketch=null;
- let evidence=p.traces?p.traces.map(t=>t.label+' · '+evidenceFor(t)).join('　／　'):columnName(p.x)+' → '+(p.ys||[p.y]).map(columnName).join('、');
+ let evidence=p.arrhenius?columnName(p.temperature)+' → K　／　'+columnName(p.rate)+' → s⁻¹ · 原行 '+rowList(p.arrhenius.included_rows):
+  p.traces?p.traces.map(t=>t.label+' · '+evidenceFor(t)).join('　／　'):columnName(p.x)+' → '+(p.ys||[p.y]).map(columnName).join('、');
  if(p.errors)evidence=p.errors.map((e,i)=>p.legend[i].label+'　'+columnName(p.ys[i])+' ± '+columnName(e)).join('　／　');
  if(p.segments?.length)evidence=p.segments.map(s=>s.label+' '+s.start+'–'+s.end).join(' · ')+' · '+(p.connect?(p.rows.length-p.segments.length)+' 对段内连线':'未连线');
  if(p.standards||p.calibration)evidence='标准原行 '+rowList((p.standards||p.calibration).standard_rows);
@@ -501,6 +505,7 @@ function presentResult(r){
  $('publishedImage').hidden=!native;
  $('revise').hidden=once;
  set('selectedFiles',native?'本次交付　'+entries.map(v=>v.name).join(' · '):'仅保存选图记录，未生成图件或工程。');
+ if(native&&r.files.some(f=>f.path==='arrhenius.txt'))$('selectedFiles').append(element('span','另有 arrhenius.txt 分析报告与 JSON 明细，可在本次目录查看。'));
  if(r.parent)$('selectedFiles').append(element('span','。基于 '+r.parent.run+'，'+
   (r.parent.changed.length?'已调整 '+r.parent.changed.map(k=>changeKey[k]||k).join('、'):'条件未变')+'。'));
  set('reviseHelp','任务编号 '+lastRun+'。'+(once?'在新会话用相同方式打开原件，从“本表历史版本”取回设置。':'可重核原件后另存，保留当前版本。')+(native?' 图件仍需目检。':' 原生交付需用本机 Origin 模式重新确认。'));

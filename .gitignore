@@ -41,6 +41,8 @@ wheelhouse/
 !examples/SIMULATED_dual_width.csv
 !examples/SIMULATED_interleaved.csv
 !examples/SIMULATED_independent_grids.csv
+!examples/SIMULATED_arrhenius.csv
+!examples/SIMULATED_arrhenius_si.csv
 /本机*.cmd
 /本机*.md
 /runs/

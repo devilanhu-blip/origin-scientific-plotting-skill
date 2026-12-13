@@ -1,14 +1,15 @@
 # Origin scientific plotting skill
 
-[简体中文](README.zh-CN.md) · **v0.9.0-alpha.1** · [Download](https://github.com/devilanhu-blip/origin-scientific-plotting-skill/releases/tag/v0.9.0-alpha.1) · [MIT](LICENSE) · [Validation](docs/validation.md)
+[简体中文](README.zh-CN.md) · **v0.10.0-alpha.1** · [Download](https://github.com/devilanhu-blip/origin-scientific-plotting-skill/releases/tag/v0.10.0-alpha.1) · [MIT](LICENSE) · [Validation](docs/validation.md)
 
-[Choose the table layout](docs/samples.md) before picking the pens. Bind two absolute Y half-width columns to their own responses, separate interleaved samples or keep two or three independent X/Y grids. Check original rows and sample labels before exporting an editable graph in Origin.
+[Review an Arrhenius fit](docs/arrhenius.md) for one first-order reaction. Check the temperature interval, units and every inclusion decision. Origin keeps source columns, linked conversions and the editable FitLinear operation. Read the activation energy, pre-exponential factor and residuals in the verified text and JSON reports.
 
 Open a local CSV or select an XLSX area, check the axes and compare three styles in a browser. With the optional Windows connector, Studio creates an editable Origin project, exports PNG and PDF, then reopens a copy to test a cell edit and an axis-title edit. All examples are simulated.
 
 | Goal | Entry point | Output |
 | --- | --- | --- |
 | Explore one X column and one to three Y columns | Studio, Python 3.12 standard library | Local preview, source rows and a saved plan |
+| [Fit first-order rate constants against temperature](docs/arrhenius.md) | Studio → 图型分析 → Arrhenius | Reviewed transformations, FitLinear, activation energy and an editable worksheet |
 | [Compare samples](docs/samples.md) | Shared X with two error columns, a grouping column or separate X/Y pairs | Per-sample source rows, error bindings or independent grids |
 | [Create a 16∶9 slide](docs/presentation.md) | Choose the page separately from the style | An editable widescreen graph, 2400 × 1350 PNG or vector PDF |
 | Compare [ordered phases](docs/ordered.md) or [fit a calibration](docs/calibration.md) | Studio, optionally with `--native` | Phase boundaries or retained standards and residuals |

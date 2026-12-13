@@ -26,12 +26,15 @@ CYCLE = ROOT / "examples/SIMULATED_cycle.csv"
 CALIBRATION = ROOT / "examples/SIMULATED_calibration.csv"
 WIDTHS = ROOT / "examples/SIMULATED_half_width.csv"
 EXPERIMENTS = {
+    "arrhenius": "SIMULATED_arrhenius",
+    "arrhenius-si": "SIMULATED_arrhenius_si",
     "dual": "SIMULATED_dual_width",
     "grouped": "SIMULATED_interleaved",
     "paired": "SIMULATED_independent_grids",
 }
 GALLERY = {
     "gallery/dual": "SIMULATED-dual-width.png",
+    "gallery/energy": "SIMULATED-arrhenius.png",
     "gallery/widths": "SIMULATED-cycle-widths.png",
     "gallery/calibration": "SIMULATED-linear-standards.png",
     "gallery/scatter": "SIMULATED-native-scatter.png",
@@ -102,7 +105,7 @@ def base_styles(offer, choices):
     for item in choices:
         key = item["id"]
         base = appearance(key, count, offer["kind"], bool(offer["segments"]))
-        if "calibration" in offer:
+        if "calibration" in offer or "arrhenius" in offer:
             base["fit_line"] = dict(color=EXTRA_COLORS[key][0], line="solid",
                                     line_width=2.5 if key == "talk" else 1.5)
         profiles[key] = base
@@ -170,7 +173,7 @@ def launch(folder, approved=None):
 def picker_page(token):
     """Only load the shipped interface resources, never a requested filename."""
     page = HTML.read_text("utf8")
-    for name in ("picker.css", "picker.js", "samples.js"):
+    for name in ("picker.css", "picker.js", "samples.js", "kinetics.js"):
         text = HTML.with_name(name).read_text("utf8")
         flag = "/*__" + name.upper().replace(".", "_") + "__*/"
         require(page.count(flag) == 1 and text.strip(), "选图台组件不完整")
@@ -224,6 +227,8 @@ class App:
             names = [("delivery/" + n, n) for n in receipt["files"]]
             if "calibration.json" in receipt["generated_sha256"]:
                 names.append(("calibration.json", "拟合参数与残差"))
+            if "arrhenius.json" in receipt["generated_sha256"]:
+                names.extend([("arrhenius.txt", "Arrhenius 分析报告"),("arrhenius.json", "换算与拟合明细")])
             if "layout.json" in receipt["generated_sha256"]:
                 names.append(("layout.json", "页面尺寸与字号"))
                 if "origin-original.pdf" in receipt["generated_sha256"]:
@@ -510,7 +515,8 @@ class App:
                     offer["native_issue"] = dependency_issue()
                 if known and known == [offer["digests"][k] for k in ("data_analysis", "chart_semantics")]:
                     # The page may already hold the plotted rows. Never accept values from a page cache.
-                    for field in ("rows", "cell_refs", "calibration", "standards", "error_bindings", "error_rows", "traces"):
+                    for field in ("rows", "cell_refs", "calibration", "standards", "error_bindings", "error_rows",
+                                  "traces","arrhenius","source_rows"):
                         offer.pop(field, None)
                     offer["reuse_rows"] = True
                 return offer
@@ -637,6 +643,7 @@ class Handler(BaseHTTPRequestHandler):
                 ".png": "image/png",
                 ".pdf": "application/pdf",
                 ".json": "application/json; charset=utf-8",
+                ".txt": "text/plain; charset=utf-8",
             }.get(file.suffix)
             return self.send(200, raw, kind or "application/octet-stream", None if kind else file.name)
         return self.send(404, {})

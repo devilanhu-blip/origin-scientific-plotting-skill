@@ -3,6 +3,7 @@ import hashlib
 import json
 import re
 import unicodedata
+from . import arrhenius
 
 from .calibration import FIELDS, MIN_STANDARDS, calibrate, filter_standards, validate_calibration
 from .half_width import FIELDS as ERROR_FIELDS, bind_error, validate_error, bind_dual, dual_options
@@ -34,13 +35,14 @@ UNSUPPORTED = {
     "error_bars": "请用 error_column、error_source 和 error_definition 指定绝对 Y 半宽",
     "branch_by": "请使用明确的原行分段范围",
     "sort": "本版仅保留原始行序",
-    "fit": "仅支持无拟合或显式标准曲线 fit=calibration",
+    "fit": "仅支持无拟合、显式标准曲线或一级 Arrhenius 分析",
     "model": "请使用 fit=calibration 明确选择标准曲线",
     "extrapolate": "标准曲线只覆盖选中标准的 X 范围",
     "inverse": "暂不支持未知样反算",
     "exclude": "不得从已选标准中删点",
 }
 ALLOWED = {
+    *arrhenius.FIELDS,
     *FIELDS,
     *ERROR_FIELDS,
     "error_columns",
@@ -85,13 +87,14 @@ def unsupported(key, location):
 
 
 def validate_options(request):
+    yield from arrhenius.options(request)
     yield from dual_options(request)
     yield from trace_options(request)
     for key, value in request.items():
         if key in ALLOWED:
             continue
         if key == "fit":
-            if value in ("none", "calibration") or value == {"model": "none"}:
+            if value in ("none", "calibration","arrhenius") or value == {"model": "none"}:
                 continue
             if isinstance(value, dict) and value:
                 for field, option in value.items():
@@ -181,15 +184,16 @@ def select_axis(source, request, role, diagnostics):
     if unit is None or unit.casefold() in UNKNOWN_UNITS:
         diagnostics.append(issue("UNIT_REQUIRED", location, "请确认单位，无量纲请明确填写 1。"))
         return
+    compare = arrhenius.canonical if request.get("fit")=="arrhenius" else unit_key
     if explicit is not None:
         for observed in column.get("header_units", []):
-            if unit_key(observed) != unit_key(explicit):
+            if compare(observed) != compare(explicit):
                 diagnostics.append(
                     issue("UNIT_CONFLICT", location,
                           f"表头单位 {observed} 与指定单位 {explicit} 冲突。请逐列核对或先按依据换算后另存。")
                 )
                 return
-    if any(unit_key(v) != unit_key(unit) for v in hints):
+    if any(compare(v) != compare(unit) for v in hints):
         diagnostics.append(issue("UNIT_UNCONFIRMED", location,
                                  f"标注「{'、'.join(hints)}」含义待核对，不能直接指定为 {unit}。"
                                  "若为样品或批号，请在列标题中写明后再选。"))
@@ -444,7 +448,11 @@ def compile_plan(snapshot, request, *, runs=None):
         ys, y = select_y_axes(source, request, x, diagnostics)
     kind = check_connection(request, diagnostics)
     segments = compile_segments(request, source["record_lines"], diagnostics)
-    diagnostics.extend(validate_calibration(request, source))
+    kinetic = request.get("fit")=="arrhenius"
+    if kinetic:
+        diagnostics.extend(arrhenius.validate_axes(x,y))
+    else:
+        diagnostics.extend(validate_calibration(request, source))
     error = None
     if any(key in request for key in ERROR_FIELDS):
         error = select_axis(source, request, "error", diagnostics)
@@ -477,14 +485,18 @@ def compile_plan(snapshot, request, *, runs=None):
             "X_QUANTITY_REQUIRED",
             "LABELS_REQUIRED",
             "GROUP_REQUIRED",
+            "ARRHENIUS_REQUIRED",
         }
         status = "NEEDS_CONFIRMATION" if all(d["code"] in pending for d in diagnostics) else "REJECTED"
         return status, None, diagnostics
 
-    calibration = standards = None
+    calibration = standards = analysis = None
     traces = []
     minimum = MIN_ROWS
-    if grouped(request):
+    if kinetic:
+        rows,source_rows,analysis=arrhenius.analyze(snapshot,request,x,y)
+        minimum=3
+    elif grouped(request):
         rows, source_rows, traces = collect_grouped(snapshot,request,x,y)
     elif paired(request):
         rows, source_rows, traces = collect_paired(snapshot,request,pairs)
@@ -567,10 +579,17 @@ def compile_plan(snapshot, request, *, runs=None):
         data.update(source_rows=source_rows, standards=standards)
         chart.update(standard_rows=standards["standard_rows"], source_rows=standards["standard_rows"],
                      row_range=[rows[0]["source_row"],rows[-1]["source_row"]] if rows else [])
+    if analysis:
+        data.update(model="linear",temperature=x,rate=y,source_rows=source_rows,arrhenius=analysis,
+                    transformations=["temperature_k","rate_s",arrhenius.TRANSFORM])
+        for axis,label,unit in (("x","1/T","K⁻¹"),("y","ln[k/(1 s⁻¹)]","1")):
+            data[axis]=dict(quantity=label,unit=unit,unit_source="derived",role_source="transform")
+        chart.update(fit_rows=analysis["included_rows"],row_range=[rows[0]["source_row"],rows[-1]["source_row"]])
     if calibration:
         data.update(model="linear", source_rows=source_rows, calibration=calibration)
         chart.update(standard_rows=calibration["standard_rows"],
                      row_range=[rows[0]["source_row"], rows[-1]["source_row"]] if rows else [])
+    if calibration or analysis:
         style["fit_line"] = dict(color=EXTRA_COLORS[style["preset"]][0], line="solid",
                                  line_width=2.5 if style["preset"] == "talk" else 1.5)
     if is_excel:
@@ -632,6 +651,8 @@ def compile_plan(snapshot, request, *, runs=None):
         version = "P9a"
     if traces:
         version = "P9b" if grouped(request) else "P9c"
+    if analysis:
+        version = "P10"
     execution = dict(
         target_engine="origin",
         capability_version=version,
@@ -642,9 +663,10 @@ def compile_plan(snapshot, request, *, runs=None):
         native_status="REQUIRES_OPT_IN_AND_CONFIRMATION",
         native_execution="NOT_EXECUTED",
     )
-    if calibration and calibration["r_squared"] is None:
+    fitted = calibration or analysis
+    if fitted and fitted["r_squared"] is None:
         execution["native_status"] = "OFFLINE_ONLY"
-        diagnostics.append(issue("R_SQUARED_UNDEFINED", "fit", calibration["r_squared_reason"]))
+        diagnostics.append(issue("R_SQUARED_UNDEFINED", "fit", fitted["r_squared_reason"]))
     schema = "studio.plan/" + version[1:]
     plan = dict(schema_version=schema, compiler_version=version, **groups, execution=execution)
     identity = digest(plan)

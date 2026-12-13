@@ -41,6 +41,12 @@ For a [16∶9 presentation](../../../docs/presentation.md), explicitly select `p
 
 Use [individual styles and saved editions](../../../docs/appearance.md) for a series-specific change. Confirm the target series by its label and column or phase. Compare data and chart digests before and after a style change. The lab library uses order and plot characteristics. Recheck new labels and units when reusing a version. The operator can select a [measured 85 mm PDF](../../../docs/pdf-width.md) under 图件格式. Review the unscaled Origin PDF and final PDF, and verify the measured page and text size in `layout.json`. Keep default sizing unless a width was requested.
 
+## First-order kinetics
+
+Use the [Arrhenius workflow](../../../docs/arrhenius.md) only with evidence for the same reaction, first-order rate constants and a stated temperature range or explicit full-table use. Ask for missing scientific choices. Do not select a window by fit quality. Supply raw temperature as `x` and raw rate as `y`. Verify units and the exact `1/T` and `ln[k/(1 s⁻¹)]` transforms. Retain duplicate temperature measurements. Check exclusions and residuals. A request for a raw scatter alone does not select this model.
+
+On native completion verify `arrhenius.txt` and `arrhenius.json` alongside the selected OPJU and graph files. Check the saved formulas, the two edited copies, the fit metadata, the energy and pre-exponential factor. Explain that reports and exports are snapshots. Changing the source scope or method requires a fresh plan.
+
 ## Linear standard curves
 
 When `SIMILAR_ROLES` is reported, show the exact membership and possible spelling or whitespace variants with physical row numbers. Never acknowledge a near match on someone else's behalf. Let the operator resolve it in the picker. Check the original scale of each selected column before combining concentrations. Typing a common unit cannot rescale any observations.

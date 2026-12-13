@@ -84,7 +84,7 @@ def _seed(studio, request):
             prepared["standards"] = deepcopy(offer["standards"])
         if "errors" in offer:
             prepared.update(errors=offer["errors"],error_bindings=offer["error_bindings"])
-        for key in ("traces","trace_mode","group_by","group_values"):
+        for key in ("traces","trace_mode","group_by","group_values","arrhenius","temperature","rate"):
             if key in offer:
                 prepared[key] = offer[key]
         if offer.get("pending_roles"):

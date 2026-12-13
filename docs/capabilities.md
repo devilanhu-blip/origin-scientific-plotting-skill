@@ -19,6 +19,7 @@
 | [Interleaved rows for two or three samples](samples.md) | Exact group selection | A separate plot per group in acquisition order | No |
 | [Independent X/Y pairs](samples.md) | Two or three grids, explicit blank pairs | One shared frame, per-sample ranges | No |
 | [Standard curve](calibration.md) with explicit inclusion | Linear plan and residuals | FitLinear report and linked line | No |
+| [First-order Arrhenius](arrhenius.md), one reaction | Explicit scope, raw and converted values, residuals and physical parameters | Editable columns, FitLinear, TXT and JSON reports | No |
 | [XLSX, one visible sheet and a literal rectangular range](workbooks.md) | Preview, header cells and source rows | Rechecks workbook bytes and selected cells | No |
 | [Edit individual slots and save lab editions](appearance.md) | Yes | Reopened styles checked | Separate style system |
 | [85 mm PDF page](pdf-width.md) | Plan only | Optional pinned pypdf and measured vector output | No |
