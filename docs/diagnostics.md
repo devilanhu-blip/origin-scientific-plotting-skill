@@ -17,6 +17,7 @@ python -I -B -X utf8 launch.py --doctor
 | `origin.build_status` | `TESTED` | 只在已验证的 2026b 文件版本 10.3.5.243 上运行原生连接 |
 | `origin.existing_session` | `false` | `true` 表示已有会话，须由使用者自行保存和关闭。未知状态也不能当作空闲 |
 | `layout_85mm.status` | `PRECHECK_OK` | 若只缺 pypdf，默认版面仍可使用。需要单栏测试时再核对 [PDF 依赖](../requirements-layout.txt) |
+| `layout_16_9.status` | `PRECHECK_OK` | 宽屏也需要量测原生 PDF，即使只选 PNG。实际尺寸、原生字体及可编辑性须在实绘后核对。 |
 
 诊断只读解释器与包元数据、注册程序和会话状态。不打开或附着 Origin，不修改注册表、许可、安装或用户工程，不显示许可密钥、工作目录、主机名或进程号。`license_checked=false` 和 `native_execution="NOT_EXECUTED"` 是预期结果。预检通过后仍须完成页面确认、真实绘图、工程重开和视觉检查。
 

@@ -212,3 +212,8 @@ html{scroll-padding-bottom:128px;scrollbar-gutter:stable}
  #work.comparing .panelhead .badge{font-size:11px}
  #work.comparing .panelhead{min-height:67px}
 }
+
+#work.wide:not(.comparing) .stage{max-width:min(100%,880px);margin-inline:auto;padding:0 12px}
+#work.wide:not(.comparing) .stage svg{height:auto!important;width:100%;aspect-ratio:16/9}
+#wideHelp{line-height:1.55}
+#wideHelp p{margin:5px 0 0}

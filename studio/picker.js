@@ -6,7 +6,8 @@ const galleries={
  calibration:{preset:'clean',desc:'标准点和线性拟合 · 清晰'},
  scatter:{preset:'clean',desc:'原始散点 · 清晰'},
  mono:{preset:'mono',desc:'分段点线 · 单色和空心三角'},
- talk:{preset:'talk',desc:'三路共轴 · 汇报点线风格'}
+ talk:{preset:'talk',desc:'三路共轴 · 汇报点形'},
+ slide:{preset:'talk',desc:'16∶9 · 原生图页与汇报配色'}
 };
 let galleryChoice='widths',galleryIntent='',inherited='',lastRun='',draftBook=null;
 let displayCache=null,anchor=null,originalLook=null,sketch=null,historyBefore=[],historyAfter=[],lastEdit='',lastAt=0;
@@ -43,7 +44,7 @@ function readMapping(){
  return mapped
 }
 const titles={clean:'清晰',mono:'黑白打印',talk:'汇报'};
-const layoutName=v=>v==='85mm'?'85 mm 单栏':'原生默认页';
+const layoutName=v=>v==='85mm'?'85 mm 单栏':v==='16:9'?'16∶9 演示宽屏':'原生默认页';
 const formatName=v=>v==='both'?'PNG + PDF':v.toUpperCase();
 const selectedLooks=()=>({style,formats,overrides:copyValue(overrides),refStyle:refStyle?{...refStyle}:null,refName,page:$('pageWidth').value});
 const fromFormats=v=>v?.length===1?v[0]:'both';
@@ -202,7 +203,7 @@ function applyGallery(){
   if(chartKind==='linesymbol')Object.assign(overrides[id],{line:'dash',line_width:2})
  }
  const info={widths:'分段、连线和半宽须按你的表另选。',calibration:'只借用标准点外观。模型与标准行须另选。',scatter:'请按原表指定变量。',mono:chartKind==='line'?'纯折线只沿用黑白线型。':slots>1?'第二组用空心三角。':'只有一条系列时不沿用回程点形。',talk:'只调整外观，页面和图件另选。'};
- announce('沿用样张的'+label[style]+'基准。'+info[inherited]+' 未导入示例数值和分析依据。')
+ announce('沿用样张的'+label[style]+'基准。'+(info[inherited]||'宽屏规格可在下方单独调整。')+' 未导入示例数值和分析依据。')
 }
 $('tryGallery').onclick=()=>{galleryIntent=galleryChoice;$('csvfile').value='';$('csvfile').click()};
 $('csvfile').oncancel=()=>{galleryIntent=''};
@@ -419,7 +420,7 @@ function recordPicture(p){
  if(p.segments?.length)evidence=p.segments.map(s=>s.label+' '+s.start+'–'+s.end).join(' · ')+' · '+(p.connect?(p.rows.length-p.segments.length)+' 对段内连线':'未连线');
  if(p.standards||p.calibration)evidence='标准原行 '+rowList((p.standards||p.calibration).standard_rows);
  if(refStyle)evidence+='　·　生效外观 '+signature(p).map(x=>x.name+' '+x.props).join('，');
- set('binding',evidence);
+ set('binding',(p.delivery.page==='16:9'?'16∶9 草图 · 正式版式以导出为准　':'')+evidence);
  const origin=st.proposal?.resumed_digests;
  if(origin&&!anchor)announce('已取回 '+st.proposal.resumed_from+'。'+changeSummary(origin,p.digests)+'。保存将另建目录，需要重新确认。');
  syncTools();if(anchor)compareCaption(p);
@@ -503,6 +504,7 @@ function acceptedSource(s,kind,file){
  if(file)inherited=galleryIntent;
  else if(kind==='range')inherited=galleryIntent;
  galleryIntent='';
+ if(inherited==='slide')$('pageWidth').value='16:9';
  if(inherited)applyGallery();
 }
 function syncLoaded(){

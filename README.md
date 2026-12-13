@@ -1,8 +1,8 @@
 # Origin scientific plotting skill
 
-[简体中文](README.zh-CN.md) · **v0.8.0-alpha.1** · [Download](https://github.com/devilanhu-blip/origin-scientific-plotting-skill/releases/tag/v0.8.0-alpha.1) · [MIT](LICENSE) · [Validation](docs/validation.md)
+[简体中文](README.zh-CN.md) · **v0.8.1-alpha.1** · [Download](https://github.com/devilanhu-blip/origin-scientific-plotting-skill/releases/tag/v0.8.1-alpha.1) · [MIT](LICENSE) · [Validation](docs/validation.md)
 
-Start with your own table, a gallery style or a [partial draft](docs/picker.md). Compare two views of the same data, change one series, undo or redo. Inspect standards without fitting. Reopen a verified local selection to create a separate revision. Existing Origin projects are preserved.
+Choose [16∶9 presentation](docs/presentation.md) independently from the marker and line preset. Studio lays out the editable Origin page, verifies a 2400 × 1350 PNG and checks the native PDF aspect ratio and embedded text. [Compare two looks or resume a verified choice](docs/picker.md).
 
 Open a local CSV or select an XLSX area, check the axes and compare three styles in a browser. With the optional Windows connector, Studio creates an editable Origin project, exports PNG and PDF, then reopens a copy to test a cell edit and an axis-title edit. All examples are simulated.
 
@@ -51,7 +51,7 @@ Choose `经过时间 [s]` and `相对压力 [kPa]`, check the units, then select
 
 *Native Origin export from a 12-row [simulated pressure table](examples/SIMULATED_independent_observations.csv). The two readings at three seconds remain distinct. No fit, interpolation or error bars.*
 
-For the optional single-column layout, also install the pinned dependency in [requirements-layout.txt](requirements-layout.txt) into the same environment. Select **图件格式 → PDF 页宽 → 85 mm**. [Measured example](docs/pdf-width.md)
+For the optional single-column layout, also install the pinned dependency in [requirements-layout.txt](requirements-layout.txt) into the same environment. Select **图件格式 → 图页规格 → 85 mm**. [Measured example](docs/pdf-width.md)
 
 ## Use the project from an agent
 

@@ -191,4 +191,5 @@ def doctor():
         native=dict(status="BLOCKED" if blockers else "PRECHECK_OK", blockers=blockers,
                     warnings=["仅核对元数据与会话状态。许可、执行权限、绘图结果和可编辑性需另行核验。"]),
         layout_85mm=dict(status="BLOCKED" if layout else "PRECHECK_OK", blockers=layout),
+        layout_16_9=dict(status="BLOCKED" if layout else "PRECHECK_OK", blockers=list(layout)),
     )

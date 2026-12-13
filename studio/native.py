@@ -140,7 +140,7 @@ def validate_xy(plan, out):
         task.update(mode="standards_only", standards=data["standards"])
     if "error" in data:
         task.update(error=data["error"], error_bindings=data["error_bindings"])
-    if plan["delivery"]["page"] == "85mm":
+    if plan["delivery"]["page"] in ("85mm", "16:9"):
         task["layout"] = plan["delivery"]["layout"]
     if data.get("format") == "xlsx":
         task.update(sheet=data["sheet"], cell_range=data["cell_range"], range_sha256=data["range_sha256"])
@@ -202,14 +202,15 @@ def axis_text(c):
     return c["quantity"] + " / " + unit
 
 
-def title_for(d):
+def title_for(d, wide=False):
     label = d["y"]["quantity"] + "与" + d["x"]["quantity"] + "的关系"
     if "calibration" in d:
         label = d["y"]["quantity"] + "标准曲线" if len(d["y"]["quantity"]) <= 18 else "线性标准曲线"
     elif "standards" in d:
         label = "标准样观测点（未拟合）"
     elif len(label) > 24:
-        label = "实验数据"
+        y = d["y"]["quantity"]
+        label = y if wide and len(y)<=22 else "实验数据"
     suffix = {"SIMULATED": "（模拟数据）", "PROCESSED": "（已处理数据）"}
     return label + suffix.get(d["data_kind"], "")
 
@@ -278,6 +279,7 @@ def build(s, plan):
     rows = d["rows"]
     s.calibration = "calibration" in d
     s.column_width = plan["delivery"]["page"] == "85mm"
+    s.wide_page = plan["delivery"]["page"] == "16:9"
     legend = display_legend(plan)
     s.half_width = "error" in d
     axes = input_axes(d)
@@ -309,6 +311,8 @@ def build(s, plan):
     }
     if s.column_width:
         info["PDF format"] = "85 mm page / vector scaling of original Origin PDF"
+    if s.wide_page:
+        info["Page format"] = "16:9 presentation / 2400 x 1350 PNG / native vector PDF"
     if workbook:
         info.update({"Worksheet": d["sheet"], "Cells": d["cell_range"], "Range SHA-256": d["range_sha256"],
                      "X column": "Excel " + x["header_cell"],
@@ -350,7 +354,7 @@ def style_graph(s, plan, graph):
     d = plan["data_analysis"]
     op = s.op
     x, y = d["x"], d["y"]
-    title, legend = title_for(d), display_legend(plan)
+    title, legend = title_for(d,s.wide_page), display_legend(plan)
     kind = plan["chart_semantics"]["kind"]
     styles = series_styles(plan)
     if s.calibration:
@@ -358,6 +362,8 @@ def style_graph(s, plan, graph):
     multi = len(styles) > 1
     graph.activate()
     layer = graph[0]
+    if s.wide_page:
+        page_layout.set_presentation_page(op)
     if s.calibration:
         layer.group(False)
         require(op.lt_exec("range stFit=[StudioGraph]1!2; set stFit -l 1;"), "Cannot draw the fitted line")
@@ -368,7 +374,10 @@ def style_graph(s, plan, graph):
     font = op.lt_float("font(微软雅黑)")
     require(font > 1, "需要本地中文字体")
     # The exported native page is larger than the requested PDF width. Enlarge labels first.
-    if s.column_width:
+    if s.wide_page:
+        left, top, width, height = 13, 15, (64 if multi else 82), 66
+        tick_pt, axis_pt, title_pt, legend_pt = 16, 18, 22, 16
+    elif s.column_width:
         left, top, width, height = 20, 16, (51 if multi else 73), 62
         tick_pt, axis_pt, title_pt, legend_pt = 24, 25, 28, 24
     else:
@@ -393,7 +402,7 @@ def style_graph(s, plan, graph):
     obj = layer.label("OA_Title")
     require(obj is not None, "Origin did not create a title")
     obj.text = title
-    if not s.column_width:
+    if not s.column_width and not s.wide_page:
         for key, position in [("x", 0.5), ("y", 1.05)]:
             low, high, _ = layer.axis(key).limits
             obj.set_float(key, low + (high - low) * position)
@@ -432,8 +441,8 @@ def style_graph(s, plan, graph):
             lo, hi, _ = layer.axis(k).limits
             box.set_float(k, lo + (hi - lo) * position)
     require(op.lt_exec("doc -uw;"), "刷新失败")
-    if s.column_width:
-        page_layout.position(op, layer, obj, box if multi else None, left, top, width, height)
+    if s.column_width or s.wide_page:
+        page_layout.position(op, layer, obj, box if multi else None, left, top, width, height, wide=s.wide_page)
     return graph
 
 
@@ -483,7 +492,9 @@ def observe(s):
         source_rows=sheet.to_list(sheet.cols-1),
         legend=legend,
     )
-    if s.column_width:
+    if s.wide_page:
+        result["page_geometry"] = page_layout.geometry(op)
+    if s.column_width or s.wide_page:
         result["page_fonts"] = {
             name: layer.label(name).get_float("fsize")
             for name in (["XB", "YL", "OA_Title", "Legend"] if count > 1 else ["XB", "YL", "OA_Title"])
@@ -561,7 +572,7 @@ def compare(o, plan, edit=None, h_edit=None):
     require(
         o["units"] == [axis["unit"] for axis in input_axes(data)]
         and o["titles"] == titles
-        and o["title"] == title_for(data),
+        and o["title"] == title_for(data,plan["delivery"]["page"]=="16:9"),
         "坐标、标题或单位不符",
     )
     require(o["source_rows"] == [r["source_row"] for r in rows], "原行映射不符")
@@ -600,10 +611,11 @@ def exercise(s, out, plan):
     project = s.save(out / "project.opju")
     sha = file_hash(project)
     generated = {"project.opju": sha}
-    if s.column_width:
-        expected = {"XB": 25, "YL": 25, "OA_Title": 28}
+    if s.column_width or s.wide_page:
+        expected = ({"XB": 18, "YL": 18, "OA_Title": 22} if s.wide_page else
+                    {"XB": 25, "YL": 25, "OA_Title": 28})
         if "plots" in before:
-            expected["Legend"] = 24
+            expected["Legend"] = 16 if s.wide_page else 24
         require(before["page_fonts"] == expected, f"Native font readback differs {before['page_fonts']}")
     for name in ("graph.png", page_layout.ORIGIN_PDF if s.column_width else "graph.pdf"):
         s.check("export " + name)
@@ -616,6 +628,8 @@ def exercise(s, out, plan):
         generated[name] = file_hash(out / name)
     if s.column_width:
         generated.update(page_layout.finish(out, generated[page_layout.ORIGIN_PDF]))
+    elif s.wide_page:
+        generated.update(page_layout.finish_wide(out, generated, before["page_geometry"]))
     del g
     probes = out / "reopen"
     probes.mkdir()
@@ -625,8 +639,10 @@ def exercise(s, out, plan):
     reopened = observe(s)
     persist(probes / "readback.json", reopened)
     compare(reopened, plan)
-    if s.column_width:
+    if s.column_width or s.wide_page:
         require(reopened["page_fonts"] == before["page_fonts"], "Reopening changed the label sizes")
+    if s.wide_page:
+        require(before["page_geometry"] == reopened["page_geometry"], "重新打开宽屏图页时布局改变")
     checks = {}
     if s.half_width:
         states = native_errors.prove_pairs(s, reopened["errors"])
@@ -672,6 +688,10 @@ def exercise(s, out, plan):
     check = observe(s)
     persist(probes / "edited.json", check)
     compare(check, plan, changed, changed_h)
+    if s.wide_page:
+        require(check["page_fonts"] == reopened["page_fonts"] and
+                check["page_geometry"]["ratio"] == reopened["page_geometry"]["ratio"],
+                "编辑副本后宽屏比例或字号发生变化")
     if s.half_width:
         checks["edited_pair_states"] = native_errors.prove_pairs(s, check["errors"])
         require(observe(s) == check, "The edited error copy changed during visibility verification")

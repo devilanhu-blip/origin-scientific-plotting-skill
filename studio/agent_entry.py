@@ -188,7 +188,7 @@ def parse_args(argv):
     parser.add_argument("--connect-reason", help="按原序连线的依据")
     parser.add_argument("--segments", help="原始起止行与图例标签组成的 JSON 数组，每段含 start、end、label")
     parser.add_argument("--formats", nargs="+", help="png pdf")
-    parser.add_argument("--page", help="PDF 页面目标宽度，当前可选 85mm；省略时使用原生默认页")
+    parser.add_argument("--page", help="可选 85mm 单栏（需 PDF）或 16:9 宽屏，省略时使用原生默认页")
     parser.add_argument("--request", help="完整 JSON 请求，单独使用")
     args = sys.argv[1:] if argv is None else argv
     seen = set()

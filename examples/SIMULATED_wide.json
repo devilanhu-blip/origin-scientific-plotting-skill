@@ -1,0 +1,10 @@
+{
+  "data_kind": "SIMULATED",
+  "x": "时间 [s]",
+  "y": ["通道 A [mV]", "通道 B [mV]", "通道 C [mV]"],
+  "labels": ["通道甲", "通道乙", "通道丙"],
+  "y_quantity": "电压",
+  "preset": "talk",
+  "page": "16:9",
+  "formats": ["png", "pdf"]
+}

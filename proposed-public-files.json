@@ -1,5 +1,5 @@
 {
-  "candidate": "v0.8.0-alpha.1",
+  "candidate": "v0.8.1-alpha.1",
   "authorization": "MAINTAINER_REQUESTED_STAGED_RELEASE",
   "scope": "Origin Studio and the offline two-series workflow. Only listed project files and simulated examples. Third-party software, workstations, experiments and private outcomes excluded.",
   "groups": [
@@ -229,6 +229,16 @@
         "tests/test_p8_standards.py",
         "tests/test_p8_versions.py",
         "tests/test_p8_web.py"
+      ]
+    },
+    {
+      "purpose": "v0.8.1-alpha.1 new files",
+      "rights_review": "Project-authored resources, simulated data or tests only.",
+      "files": [
+        "docs/gallery/SIMULATED-presentation-page.png",
+        "docs/presentation.md",
+        "examples/SIMULATED_wide.json",
+        "tests/test_p81_offline.py"
       ]
     }
   ]

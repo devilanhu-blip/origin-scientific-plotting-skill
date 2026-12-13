@@ -3,7 +3,9 @@ from copy import deepcopy
 from datetime import datetime
 import hashlib
 import json
+import math
 import re
+import struct
 
 from .agent_entry import _unique_fields
 from .artifacts import generated_names
@@ -43,6 +45,48 @@ def _read(file, expected=None):
     return body
 
 
+def _positive(value):
+    require(type(value) in (int,float) and math.isfinite(value) and value>0,
+            "宽屏尺寸、分辨率及字号必须是有限正数")
+    return value
+
+
+def _verify_wide(folder,profile,generated):
+    """Check the native export's own measurements, without loading a PDF engine."""
+    layout = _read(folder/"layout.json",generated["layout.json"])
+    original = folder/"origin-original.pdf"
+    require(layout["profile"]==profile and "original" not in layout and "scale" not in layout
+            and layout.get("engine","Origin native presentation page")=="Origin native presentation page"
+            and not original.exists() and not redirected(original),"宽屏须使用原生图页与同一份直接导出的 PDF")
+    final,png,page = layout["final"],layout["png"],layout["page"]
+    require(final["sha256"]==generated["graph.pdf"] and png["sha256"]==generated["graph.png"],
+            "宽屏量测与导出文件摘要不符")
+    with (folder/"graph.png").open("rb") as stream:
+        header = stream.read(33)
+    size = profile["width_px"],profile["height_px"]
+    require(len(header)==33 and header[:16]==b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR"
+            and struct.unpack(">II",header[16:24])==size==(png["width"],png["height"]),
+            "宽屏 PNG 不是核定像素尺寸")
+    target = size[0]/size[1]
+    pdf_ratio = _positive(final["width_mm"])/_positive(final["height_mm"])
+    require(abs(pdf_ratio/target-1)<=profile["pdf_ratio_tolerance"]+1e-12
+            and _positive(final["min_font_pt"])>=profile["min_font_pt"],
+            "历史 PDF 的宽高比或最小字号不符合宽屏要求")
+    if "text_margins_pt" in final:
+        require(all(_positive(final["text_margins_pt"][side])>=1 for side in ("left","right","top","bottom")),
+                "宽屏文字边距不符合要求")
+    width = _positive(page["width"])/_positive(page["resx"])
+    height = _positive(page["height"])/_positive(page["resy"])
+    ratio = _positive(width)/_positive(height)
+    require(abs(ratio/target-1)<=0.001+1e-12 and math.isclose(_positive(page["ratio"]),ratio),
+            "原生图页的实际宽高比与宽屏记录不符")
+    if "layer" in page:
+        layer = page["layer"]
+        left,top,w,h = (_positive(layer[k]) for k in ("left","top","width","height"))
+        require(_positive(layer["unit"])==1 and left>=7 and top>=8 and w>=47.9 and h>=50
+                and left+w<=98 and top+h<=87,"原生宽屏图层超出可用版心")
+
+
 def _verify_native(folder,plan,evidence,hashes,expected):
     delivery = plan["delivery"]
     files = delivery["files"]
@@ -61,7 +105,9 @@ def _verify_native(folder,plan,evidence,hashes,expected):
     for name in generated.keys()-set(files):
         require(hashes[name]==generated[name],"附属验收文件与发布记录不一致")
         expected.add(name)
-    if delivery["page"]=="85mm":
+    if delivery["page"]=="16:9":
+        _verify_wide(folder,delivery["layout"],generated)
+    elif delivery["page"]=="85mm":
         layout = _read(folder/"layout.json",generated["layout.json"])
         require(layout["profile"]==delivery["layout"]
                 and layout["original"]["sha256"]==generated["origin-original.pdf"]
@@ -147,6 +193,9 @@ def _recheck(studio,session,run_id,request,files):
             "恢复期间会话或历史目录已变化")
     if "style_ref" in request:
         studio.read_style(request["style_ref"])
+    if request.get("page")=="16:9":
+        original = folder/"origin-original.pdf"
+        require(not original.exists() and not redirected(original),"恢复期间出现额外的 PDF 原件")
     delivered = [name.split("/",1)[1] for name in files if name.startswith("delivery/")]
     if delivered:
         directory = folder/"delivery"

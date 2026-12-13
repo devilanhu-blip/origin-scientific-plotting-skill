@@ -1,5 +1,9 @@
 # Changes
 
+## v0.8.1-alpha.1 · Render an editable 16∶9 Origin page and verify both native exports
+
+Choose [16∶9 presentation](docs/presentation.md) independently from the marker and line preset. Studio lays out the editable Origin page, verifies a 2400 × 1350 PNG and checks the native PDF aspect ratio and embedded text. [Compare two looks or resume a verified choice](docs/picker.md).
+
 ## v0.8.0-alpha.1 · Compare two looks, review drafts and reopen a verified choice
 
 Start with your own table, a gallery style or a [partial draft](docs/picker.md). Compare two views of the same data, change one series, undo or redo. Inspect standards without fitting. Reopen a verified local selection to create a separate revision. Existing Origin projects are preserved.

@@ -239,7 +239,8 @@ dialog{width:min(580px,96vw);max-height:90vh;border:1px solid var(--line);paddin
      <button data-gallery="calibration" aria-pressed="false">标准曲线</button>
      <button data-gallery="scatter" aria-pressed="false">原序散点</button>
      <button data-gallery="mono" aria-pressed="false">黑白打印</button>
-     <button data-gallery="talk" aria-pressed="false">组会汇报</button>
+     <button data-gallery="talk" aria-pressed="false">汇报点形</button>
+     <button data-gallery="slide" aria-pressed="false">16∶9 宽屏</button>
     </div>
     <div class="galleryApply"><span id="galleryHint">两段点线和给定半宽 · 清晰</span><button id="tryGallery">用我的表试这个外观 →</button></div>
    </div>
@@ -319,7 +320,9 @@ dialog{width:min(580px,96vw);max-height:90vh;border:1px solid var(--line);paddin
 <p class="small">逐行绘制 Y ± h。零半宽保留原点。不推断 SD、SEM、置信区间或权重。</p>
 </div></div></section>
 <section hidden data-step="format"><h2><span>05</span>图件格式</h2><div class="toggle" id="formats"><button data-value="both">PNG + PDF</button><button data-value="png">PNG</button><button data-value="pdf">PDF</button></div><small>原生绘制时交付 OPJU 和所选图件，另保留两种图件供核验。</small>
-<div class="layoutGroup"><label>PDF 页宽<select id="pageWidth"><option value="origin_default">Origin 原生默认页</option><option value="85mm">85 mm · 单栏测试</option></select></label>
+<div class="layoutGroup"><label>图页规格<select id="pageWidth"><option value="origin_default">Origin 原生默认页</option><option value="85mm">85 mm · 单栏测试</option><option value="16:9">16∶9 · 演示宽屏</option></select></label>
+<div id="wideHelp" class="subform" hidden><b>演示宽屏 · 16∶9 原生图页</b>
+<p>在 Origin 中重排图层、坐标与图例。像素目标 2400 × 1350，PDF 保留矢量。所有格式都要核验图件和有效字号。</p></div>
 <div id="layoutHelp" class="subform" hidden><b>可见总页宽 85 ± 0.1 mm</b>
 <p>在 Origin 里放大标签，再等比缩放矢量 PDF。成品字号至少 7 pt，并保留原始导出。图形、点径和线宽随页面缩放。</p>
 <p>该规格仅针对 PDF，不改变 PNG 的物理页宽。请核对实际使用的排版要求。</p></div>
@@ -412,7 +415,7 @@ dialog{width:min(580px,96vw);max-height:90vh;border:1px solid var(--line);paddin
 <div class="sheet"><table id="fitTable"></table></div><p id="excluded"></p></details></div>
 <div class="submit"><div><p id="summary">等待核对</p><small id="detail">请选择坐标和单位。</small></div>
 <div class="quickSpec">
- <label>页面<select id="quickPage"><option value="origin_default">原生默认页</option><option value="85mm">85 mm 单栏</option></select></label>
+ <label>页面<select id="quickPage"><option value="origin_default">原生默认页</option><option value="85mm">85 mm 单栏</option><option value="16:9">16∶9 宽屏</option></select></label>
  <label>图件<select id="quickFiles"><option value="both">PNG + PDF</option><option value="pdf">PDF</option><option value="png">PNG</option></select></label>
 </div>
 <div class="buttons"><button id="save" disabled>保存计划</button><button id="draw" class="primary" disabled>用 Origin 绘制并保存 OPJU</button></div></div>
@@ -1098,7 +1101,7 @@ function choose(){
  if(chartKind!=='scatter')Object.assign(c,{kind:chartKind,connect:$('connect').checked,connect_reason:$('reason').value.trim()});
  const parts=segments();if(parts.length)c.segments=parts;
  applyAppearance(c);
- if($('pageWidth').value==='85mm')c.page='85mm';
+ if($('pageWidth').value!=='origin_default')c.page=$('pageWidth').value;
  if($('useWidth').checked){
   c.error_column=$('widthColumn').value;
   const hu=$('widthUnit').value.trim();
@@ -1136,8 +1139,10 @@ function update(delay=130){
  }
  marking();updateLabState();
  const sized=$('pageWidth').value==='85mm';$('layoutHelp').hidden=!sized;
- $('layoutHint').hidden=formats!=='png'&&!sized;
- set('layoutHint',sized?'实绘前需具备可选的 PDF 版式依赖。':'选择 PDF 或双格式后可指定页宽。');
+ const wide=$('pageWidth').value==='16:9';
+ $('work').classList.toggle('wide',wide);$('wideHelp').hidden=!wide;
+ $('layoutHint').hidden=formats!=='png'&&!sized&&!wide;
+ set('layoutHint',sized||wide?'实绘前需具备可选的 PDF 版式依赖。':'85 mm 仅限含 PDF 的交付。');
  $('pageWidth').options[1].disabled=formats==='png'&&!sized;
  $('save').disabled=$('draw').disabled=true;$('result').hidden=true;
  const c=choose();set('kindTag',c.data_kind==='MEASURED'?'实验测量':c.data_kind==='PROCESSED'?'已处理实验数据':c.data_kind==='SIMULATED'?'模拟数据':'类别待确认');
@@ -1166,7 +1171,7 @@ function update(delay=130){
    set('size',penEntries(p).length>1?penEntries(p).length+' 组外观 · 可按系列细调':penText(p.style,chartKind));
    set('facts',chartFacts(p));
    const outputs=['OPJU',...p.delivery.formats.map(v=>v.toUpperCase())].join(' + ');
-   set('summary',(st.native?outputs:'拟导出 '+p.delivery.formats.map(v=>v.toUpperCase()).join(' + ')+' · 本次仅保存计划')+(sized?'　·　85 mm':''));
+   set('summary',(st.native?outputs:'拟导出 '+p.delivery.formats.map(v=>v.toUpperCase()).join(' + ')+' · 本次仅保存计划')+(sized?'　·　85 mm':wide?'　·　16∶9 宽屏':''));
    set('detail',p.native_issue||(!st.native?'本次仅生成离线计划':'原生绘制后重开并检查可编辑性'));
    if(anchor){
     set('summary','比较中 · 采用一版后再确认');
@@ -1308,6 +1313,7 @@ async function load(kind,file,supplied=null){
 }
 for(const b of $('galleryNav').children)b.onclick=()=>{
  galleryChoice=b.dataset.gallery;set('galleryHint',galleries[galleryChoice].desc);
+ set('tryGallery',galleryChoice==='slide'?'用我的表试宽屏与汇报配色 →':'用我的表试这个外观 →');
  for(const other of $('galleryNav').children)other.setAttribute('aria-pressed',String(other===b));
  $('galleryGraph').src='gallery/'+b.dataset.gallery;
  $('galleryGraph').alt='Origin 导出的模拟'+b.textContent+'图'
@@ -1420,7 +1426,8 @@ $('draw').onclick=()=>{
   const part=p.segments?.[i];
   show.push([part?'阶段 '+(i+1):'Y'+(i+1),(part?'原行 '+part.start+'–'+part.end:columnName(item)+' '+item.header)+' → '+item.label+' · '+penText(marker,chartKind)]);
  }
- const layout=p.delivery.page==='85mm'?'PDF 总宽 85 mm · 矢量等比缩放 · 最小字号 7 pt':'Origin 原生默认页';
+ const layout=p.delivery.page==='85mm'?'PDF 总宽 85 mm · 矢量等比缩放 · 最小字号 7 pt':
+ p.delivery.page==='16:9'?'Origin 16∶9 · PNG 2400 × 1350 · 矢量 PDF · 文字至少 12 pt':'Origin 原生默认页';
  show.push(['输出',p.delivery.files.join('，')],['图幅',layout],['新目录',p.target]);
  $('review').replaceChildren();for(const [k,v] of show)$('review').append(element('dt',k),element('dd',v));$('confirmDialog').showModal()
 };

@@ -31,6 +31,7 @@ GALLERY = {
     "gallery/scatter": "SIMULATED-native-scatter.png",
     "gallery/mono": "SIMULATED-mono-cycle.png",
     "gallery/talk": "SIMULATED-talk-channels.png",
+    "gallery/slide": "SIMULATED-presentation-page.png",
 }
 
 
@@ -147,6 +148,9 @@ def launch(folder, approved=None):
     )
     for name in (*generated_names(plan), "rows.csv"):
         require(file_hash(folder / name) == receipt["sha256"][name], "原生输出或计算表已改变")
+    if plan["delivery"]["page"] == "16:9":
+        from .versions import _verify_wide
+        _verify_wide(folder,plan["delivery"]["layout"],receipt["generated_sha256"])
     for name in expected:
         require(
             file_hash(folder / "delivery" / name)
@@ -215,7 +219,9 @@ class App:
             if "calibration.json" in receipt["generated_sha256"]:
                 names.append(("calibration.json", "拟合参数与残差"))
             if "layout.json" in receipt["generated_sha256"]:
-                names.extend([("layout.json", "页面尺寸与字号"), ("origin-original.pdf", "查看 Origin 原始 PDF")])
+                names.append(("layout.json", "页面尺寸与字号"))
+                if "origin-original.pdf" in receipt["generated_sha256"]:
+                    names.append(("origin-original.pdf", "查看 Origin 原始 PDF"))
             names.extend(
                 (name, "查看验收 " + name[-3:].upper())
                 for name in ("graph.png", "graph.pdf")
@@ -461,7 +467,7 @@ class App:
                             "比较数据标识无效")
                 offer = s.preview(**params) if key == "preview" else s.offer(**params)
                 offer["baseline"] = base_styles(offer, s.state()["styles"])
-                if offer["delivery"]["page"] == "85mm" and not offer["native_issue"]:
+                if offer["delivery"]["page"] in ("85mm", "16:9") and not offer["native_issue"]:
                     offer["native_issue"] = dependency_issue()
                 if known and known == [offer["digests"][k] for k in ("data_analysis", "chart_semantics")]:
                     # The page may already hold the plotted rows. Never accept values from a page cache.
@@ -469,7 +475,7 @@ class App:
                         offer.pop(field, None)
                     offer["reuse_rows"] = True
                 return offer
-            if data["action"] == "native" and s.current and s.current["plan"]["delivery"]["page"] == "85mm":
+            if data["action"] == "native" and s.current and s.current["plan"]["delivery"]["page"] in ("85mm", "16:9"):
                 issue = dependency_issue()
                 require(not issue, issue)
             folder = s.confirm(**data)

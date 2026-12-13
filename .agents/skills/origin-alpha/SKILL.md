@@ -27,6 +27,8 @@ For two or three Y columns, confirm they represent the same quantity and unit. C
 
 ## Styles and page width
 
+For a [16∶9 presentation](../../../docs/presentation.md), explicitly select `page="16:9"`. The presentation preset alone changes only pens. Check `layout_16_9` before a native job and `layout.json` afterward. Inspect the original vector PDF and 2400 × 1350 PNG including at presentation size. Do not request 85 mm at the same time.
+
 Use [individual styles and saved editions](../../../docs/appearance.md) for a series-specific change. Confirm the target series by its label and column or phase. Compare data and chart digests before and after a style change. The lab library uses order and plot characteristics. Recheck new labels and units when reusing a version. The operator can select a [measured 85 mm PDF](../../../docs/pdf-width.md) under 图件格式. Review the unscaled Origin PDF and final PDF, and verify the measured page and text size in `layout.json`. Keep default sizing unless a width was requested.
 
 ## Linear standard curves

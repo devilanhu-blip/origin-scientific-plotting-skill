@@ -382,8 +382,23 @@ class UIContract(unittest.TestCase):
             originals += ("calibration.json",)
         if plan["delivery"]["page"] == "85mm":
             originals += ("origin-original.pdf", "layout.json")
+        if plan["delivery"]["page"] == "16:9":
+            originals += ("layout.json",)
         for name in originals:
             (folder / name).write_bytes(f"SIMULATED placeholder for {name}".encode())
+        if plan["delivery"]["page"] == "16:9":
+            import struct
+            pixels = (2400,1350 if self.scenario!="wrong_pixels" else 1250)
+            (folder/"graph.png").write_bytes(
+                b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR"+struct.pack(">II",*pixels)+b"SIMULATED")
+            fake = dict(profile=plan["delivery"]["layout"],engine="Origin native presentation page",
+                        final=dict(sha256=sha(folder/"graph.pdf"),height_mm=180,width_mm=320,
+                                   min_font_pt=15 if self.scenario!="small_type" else 9,
+                                   text_margins_pt=dict(left=8,right=8,top=9,bottom=10)),
+                        png=dict(width=2400,height=1350,sha256=sha(folder/"graph.png")),
+                        page=dict(width=8000,height=4500,resx=600,resy=600,ratio=16/9,
+                                  layer=dict(unit=1,left=13,top=15,width=67,height=66)))
+            (folder/"layout.json").write_text(json.dumps(fake),encoding="utf8")
         for name in files:
             shutil.copyfile(folder / name, folder / "delivery" / name)
         generated = {name: sha(folder / name) for name in originals}
@@ -963,6 +978,32 @@ class UIContract(unittest.TestCase):
             self.assertNotIn("proposal",json.loads(call("state")[1]))
             self.assertEqual(call("submit",submission(offer))[0],400)
         self.worker.assert_not_called()
+
+    def test_wide_delivery_with_only_png_and_bad_measurements(self):
+        self.worker.side_effect = self.fake_worker
+        self.studio.allow_native = True
+        with patch.object(web, "dependency_issue",return_value="missing PDF verification"):
+            offer = self.offer(page="16:9",formats=["png"])
+            self.assertIn("missing PDF",offer["native_issue"])
+            with self.assertRaises(selection.ChoiceError):
+                self.app.dispatch("submit",submission(offer,"native"))
+        for case in ("changed_measurements","wrong_generated:layout.json","small_type","wrong_pixels","normal"):
+            self.scenario=case
+            with patch.object(web, "dependency_issue",return_value=""):
+                offer=self.offer(page="16:9",formats=["png"])
+                self.app.dispatch("submit",submission(offer,"native"))
+                result=self.finish()
+            if case=="normal":
+                self.assertEqual(result["status"],"done")
+                names={item["path"] for item in result["files"]}
+                self.assertIn("layout.json",names)
+                self.assertIn("graph.pdf",names)
+                self.assertNotIn("origin-original.pdf",names)
+                self.assertEqual({p.name for p in (self.app.folder/"delivery").iterdir()},
+                                 {"graph.png","project.opju"})
+            else:
+                self.assertEqual(result["status"],"failed")
+                self.assertFalse(result["files"])
 
     def test_layout_delivery_and_offline_fallback(self):
         self.worker.side_effect = self.fake_worker

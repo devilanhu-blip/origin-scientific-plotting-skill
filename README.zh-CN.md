@@ -1,8 +1,8 @@
 # Origin 科研绘图 Skill
 
-[English](README.md) · **v0.8.0-alpha.1** · [下载](https://github.com/devilanhu-blip/origin-scientific-plotting-skill/releases/tag/v0.8.0-alpha.1) · [MIT 许可证](LICENSE) · [验收范围](docs/validation.md)
+[English](README.md) · **v0.8.1-alpha.1** · [下载](https://github.com/devilanhu-blip/origin-scientific-plotting-skill/releases/tag/v0.8.1-alpha.1) · [MIT 许可证](LICENSE) · [验收范围](docs/validation.md)
 
-[新版选图台](docs/picker.md)可以从表格、样张或 Agent 草稿起步。并排比较两版，微调一条曲线，撤销或重做。标准点可先筛选、不拟合。取回已核验的本机选择，另存新版并保留原工程。
+新增[16∶9 原生演示图页](docs/presentation.md)，可单独搭配清晰、黑白或汇报点线。验证 2400 × 1350 像素、矢量页面比例和字号，保留可编辑工程。[试用双图比较和同表改版](docs/picker.md)。
 
 选一份 UTF-8 CSV 或一块 XLSX 工作表区域，核对坐标和单位，在浏览器比较三种风格。装有受支持版本 Origin 的 Windows 用户，还可以让 Studio 创建原生工作簿和图页，导出图件，并在副本上验证保存后仍能编辑。
 
@@ -51,7 +51,7 @@ $py = (Resolve-Path '.venv/Scripts/python.exe').Path
 
 图为 [12 行模拟 CSV](examples/SIMULATED_independent_observations.csv) 的 Origin 原生导出，3 秒处保留两个压力读数。无拟合、连线和误差棒。
 
-需要单栏测试时，在同一环境另行安装 [PDF 依赖](requirements-layout.txt)。选“图件格式 → PDF 页宽 → 85 mm”。[查看测量方式和排版示例](docs/pdf-width.md)
+需要单栏测试时，在同一环境另行安装 [PDF 依赖](requirements-layout.txt)。选“图件格式 → 图页规格 → 85 mm”。[查看测量方式和排版示例](docs/pdf-width.md)
 
 ## 在 Agent 对话中使用
 

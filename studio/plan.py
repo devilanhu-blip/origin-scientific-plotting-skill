@@ -104,9 +104,9 @@ def validate_options(request):
     ):
         yield issue("FORMATS", "formats", "请选择 PNG、PDF 或两者，每种格式仅列一次。")
     elif "page" in request:
-        if request["page"] != "85mm":
-            yield issue("PAGE", "page", "指定 PDF 页宽时仅支持 85mm，使用原生默认页请省略此选项。")
-        elif "pdf" not in formats:
+        if request["page"] not in ("85mm","16:9"):
+            yield issue("PAGE", "page", "请选择 85mm 单栏或 16:9 宽屏，使用原生默认页请省略此选项。")
+        elif request["page"]=="85mm" and "pdf" not in formats:
             yield issue("PAGE_REQUIRES_PDF", "formats", "85 mm 为 PDF 页面宽度，请选择 PDF 或两种图件。")
     if "data_kind" in request and request["data_kind"] not in ("SIMULATED", "MEASURED", "PROCESSED"):
         yield issue("DATA_KIND", "data_kind", "数据类别应为 SIMULATED、MEASURED 或 PROCESSED。")
@@ -548,6 +548,12 @@ def compile_plan(snapshot, request, *, runs=None):
         delivery.update(
             page="85mm",
             layout=dict(width_mm=85, tolerance_mm=0.1, min_font_pt=7.0, purpose="tested single-column request"),
+        )
+    elif request.get("page") == "16:9":
+        delivery.update(
+            page="16:9",
+            layout=dict(width_px=2400, height_px=1350, pdf_ratio_tolerance=0.005,
+                        min_font_pt=12.0, purpose="presentation"),
         )
     scope = calibration or standards
     if scope and scope.get("acknowledge_similar_roles") is False:

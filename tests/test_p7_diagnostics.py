@@ -78,6 +78,7 @@ class MetadataOnly(unittest.TestCase):
         self.assertEqual(result["native_execution"],"NOT_EXECUTED")
         self.assertEqual(result["native"]["status"],"PRECHECK_OK" if native else "BLOCKED")
         self.assertEqual(result["layout_85mm"]["status"],"PRECHECK_OK" if layout else "BLOCKED")
+        self.assertEqual(result["layout_16_9"]["status"],"PRECHECK_OK" if layout else "BLOCKED")
         self.assertEqual(result["offline"]["status"],"AVAILABLE" if offline else "BLOCKED")
         for section in ("offline","native","layout_85mm"):
             reasons = result[section]["blockers"]

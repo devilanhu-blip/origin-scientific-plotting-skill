@@ -18,7 +18,7 @@ Studio preview and plan saving use Python 3.12 and the local browser. The origin
 
 ### Workbook and layout options
 
-The bounded XLSX reader and versioned style library use the Python standard library. For the optional 85 mm profile only, install the pinned [pypdf wheel](../requirements-layout.txt) in the same Python environment as the native worker. The default page, standard-library previews and workbook inspection do not use it. [Layout and measurements](pdf-width.md)
+The bounded XLSX reader and versioned style library use the Python standard library. The [85 mm](pdf-width.md) and [16∶9](presentation.md) native profiles need the pinned [pypdf wheel](../requirements-layout.txt) in the same Python environment as the native worker. The default page, standard-library previews and workbook inspection do not use it.
 
 ### Optional Windows automation
 

@@ -1,5 +1,9 @@
 # Validation record
 
+## v0.8.1-alpha.1 · Render an editable 16∶9 Origin page and verify both native exports
+
+Simulated checks on the tested Origin workstation included three series with long labels, fixed temperature with repeated positions, a two-phase graph with absolute half-widths, and a linear standard curve. Studio measures native page geometry with the device resolutions and checks it on reopen. The original PNG and vector PDF are checked irrespective of the formats selected for delivery. A 16∶9 page does not imply compatibility with arbitrary templates or other workstations.
+
 ## v0.8.0-alpha.1 · Compare two looks, review drafts and reopen a verified choice
 
 On one Windows workstation, a simulated Excel selection retained 18 points and two disjoint temperature ranges through a new session. Only the return marker changed. Other checks used a 51-point shared-time table and seven standard points without a fit operation. Browser previews are approximate. Background frame scheduling, dense-data latency, additional hosts and independent end-user adoption require separate evaluation.
