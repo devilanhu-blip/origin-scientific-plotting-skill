@@ -1,5 +1,5 @@
 {
-  "candidate": "v0.13.0-alpha.1",
+  "candidate": "v0.14.0-alpha.1",
   "authorization": "MAINTAINER_REQUESTED_STAGED_RELEASE",
   "scope": "Origin Studio and the offline two-series workflow. Only listed project files and simulated examples. Third-party software, workstations, experiments and private outcomes excluded.",
   "groups": [
@@ -369,6 +369,35 @@
         "tests/test_p13_history.py",
         "tests/test_p13_style_exchange.py",
         "tests/test_workspace_web.py"
+      ]
+    },
+    {
+      "purpose": "v0.14.0-alpha.1 new files",
+      "rights_review": "Project-authored resources, simulated data or tests only.",
+      "files": [
+        "docs/cycles.md",
+        "docs/repeats.md",
+        "examples/SIMULATED_partition.csv",
+        "examples/SIMULATED_partition.json",
+        "examples/SIMULATED_replicates_long.csv",
+        "examples/SIMULATED_replicates_long.json",
+        "examples/SIMULATED_replicates_wide.csv",
+        "examples/SIMULATED_replicates_wide.json",
+        "studio/native_replicates.py",
+        "studio/partitions.py",
+        "studio/replicates.py",
+        "studio/study.css",
+        "studio/study.js",
+        "tests/test_p14_partition.py",
+        "tests/test_p14_replicates.py",
+        "tests/test_study_web.py"
+      ]
+    },
+    {
+      "purpose": "v0.14.0-alpha.1 new files",
+      "rights_review": "Project-authored resources, simulated data or tests only.",
+      "files": [
+        "tests/native_study_contract.py"
       ]
     }
   ]

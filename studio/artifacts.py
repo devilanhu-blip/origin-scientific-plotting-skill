@@ -5,6 +5,8 @@ def generated_names(plan):
     extra = ("calibration.json",) if "calibration" in plan["data_analysis"] else ()
     if "arrhenius" in plan["data_analysis"]:
         extra += ("arrhenius.json","arrhenius.txt")
+    if "replicates" in plan["data_analysis"]:
+        extra += ("replicates.json","replicates.txt")
     job = plan["data_analysis"].get("job")
     if job:
         extra += ("job.json","job.txt")

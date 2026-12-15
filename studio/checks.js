@@ -3,11 +3,14 @@ function bindingKey(c){
  const job=c.job;
  return JSON.stringify([c.x,c.y,c.labels,c.segments,c.group_by,c.group_values,
    c.error_column,c.error_columns?.map(e=>e.header),job?.groups,job?.reading,job?.recipe,
-   job?.recipe_sheet,job?.recipe_range,job?.fraction,job?.baseline]);
+   job?.recipe_sheet,job?.recipe_range,job?.fraction,job?.baseline,c.partition,c.replicates]);
 }
 // Identity is private to one verified source, never a legend label or a library slot.
 function sampleKeys(c){
  const single=Array.isArray(c.y)?c.y:[c.y];
+ if(c.partition)return c.partition.groups.map(g=>JSON.stringify(['partition',c.x,c.y,
+   c.partition.sample_column,c.partition.condition_column,c.partition.cycle_column,g.sample,g.condition,g.cycle]));
+ if(c.replicates)return [JSON.stringify(['repeat',c.x,...[...single].sort(),c.replicates.level_column,c.replicates.unit_column])];
  if(c.job)return c.job.groups.map(g=>JSON.stringify(['job',c.job.recipe_sheet,c.job.recipe_range,
      c.job.reading.group,c.job.reading.sample,c.job.reading.absorbance,c.job.recipe.group,c.job.recipe.sample,g]));
  if(c.group_by)return (c.group_values||[]).map(g=>JSON.stringify(['group',c.group_by,g,c.x,c.y]));
@@ -72,7 +75,7 @@ function movePens(c,order,previous){
 function resolvePenMapping(c,previous){
  const box=$('moveTargets');box.replaceChildren();
  const targets=sampleKeys(c);
- const sourceNames=c.job?.groups||c.group_values||c.segments?.map(s=>s.label+' · '+s.start+'–'+s.end)||
+ const sourceNames=c.partition?.groups.map(item=>item.label)||c.job?.groups||c.group_values||c.segments?.map(s=>s.label+' · '+s.start+'–'+s.end)||
    (Array.isArray(c.y)?c.y:[c.y]);
  $('moveDecision').hidden=false;
  const complete=targets.length===previous.ids.length&&new Set(targets).size===targets.length&&sourceNames.every(Boolean);
@@ -134,6 +137,8 @@ function issueLocation(d){
 }
 function diagnosticTarget(d){
  const key=d.field||d.location||'';
+ if(/^partition/.test(key))return ['data','sampleKey'];
+ if(/^replicates/.test(key))return /reason|independent/.test(key)?['analysis','studyReason']:['data','dataShape'];
  if(key==='job.species_basis'||d.code==='JOB_SPECIES_REQUIRED')return ['data','jobSpecies'];
  const input=/^job\.(recipe|reading)\.(\w+)$/.exec(key);
  if(input)return ['data','cv-'+input[1]+'-'+input[2]];
@@ -230,6 +235,7 @@ function exchangeSeries(i){
 }
 function refreshReorder(c){
  const box=$(c.job?'jobReorder':'seriesReorder');
+ if(c.replicates||c.partition){box.hidden=true;return}
  const labels=c.job?.groups||c.group_values||(Array.isArray(c.y)?c.y:[]);
  const count=labels.length;
  box.hidden=count<2;

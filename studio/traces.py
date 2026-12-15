@@ -164,7 +164,8 @@ def concatenate(snapshot,request,parts):
     for i,(x,y,points,extra) in enumerate(parts):
         if not points:
             raise SourceError("EMPTY_TRACE",f"labels[{i}]","指定样品没有有效观测，请核对组值和列。")
-        if len(points)<2 and request.get("kind","scatter")!="scatter":
+        if (len(points)<2 and request.get("kind","scatter")!="scatter"
+                and not ("partition" in request and request.get("kind")=="linesymbol")):
             raise SourceError("SHORT_TRACE",f"labels[{i}]","每组至少两条观测才可连线。")
         first = len(rows)+1
         identifier = f"y{i+1}"

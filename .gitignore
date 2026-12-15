@@ -45,6 +45,8 @@ wheelhouse/
 !examples/SIMULATED_arrhenius_si.csv
 !examples/SIMULATED_job_readings.csv
 !examples/SIMULATED_job_recipes.csv
+!examples/SIMULATED_partition.csv
+!examples/SIMULATED_replicates*.csv
 /本机*.cmd
 /本机*.md
 /runs/

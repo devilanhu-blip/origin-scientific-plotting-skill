@@ -1,0 +1,33 @@
+/* Source keys precede style and analysis. */
+#work .studyBlock{border:1px solid #d5e6e2;border-radius:9px;padding:10px 12px;background:#f5f9f8;margin-top:10px}
+#routeOptions .keyColumns{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+#routeOptions select,#levelOptions select{padding-inline:6px}
+#routeNote,#repeatNote,#shapeHint{line-height:1.65;overflow-wrap:anywhere}
+#readSets{padding-inline:0;font-size:13px}
+#routeNames{max-height:365px;overflow-y:auto;padding-inline:2px}
+.routeKey{font-size:12px;color:#345552;border-top:1px solid var(--line);padding-bottom:6px;overflow-wrap:anywhere}
+.traceTools{display:flex;align-items:center;gap:4px}
+.traceTools small{flex:1;line-height:1.6;font-size:11.5px;color:#536764}
+.traceTools .link{font-size:12px;padding:5px;flex-shrink:0}
+#work.partitionLayout #modelSection,#work.repeatLayout #ordinaryPlot{display:none}
+#work.repeatLayout #yFields label input{font-size:12px}
+#independence textarea{resize:vertical;min-height:122px;width:100%;line-height:1.65}
+#work .stage svg [data-level-index]{cursor:crosshair}
+#levelCursor{margin:8px 16px;border-radius:8px;background:#ecf5f3;padding:7px 12px}
+#levelCursor label{flex:1;min-width:130px;margin:0;font-size:12px}
+#levelCursor select{min-width:0;width:100%;height:32px}
+#levelCursor p{font-size:12px;line-height:1.7;color:#315958;margin:4px 0 0;overflow-wrap:anywhere}
+#levelCursor .row{flex-wrap:wrap}#levelCursor button,.levelRecord>.link{font-size:12px;padding:3px 8px}
+#levelStats .levelRecord.focusedReading{outline:2px solid #bb5c1d;background:#fffaf1}
+#work.complete #levelCursor{display:none}
+#studyReview{margin:12px 20px;padding:12px 15px;background:#f2f8f6;border:1px solid #cce2dc;border-radius:10px;line-height:1.7;color:#2d514e;font-size:13px;overflow-wrap:anywhere}
+#studyReview summary,#traceDetails summary{cursor:pointer;font-weight:620;color:#075e57}
+#studyReview summary{padding-top:7px}
+#studyReview .levelRecord{box-shadow:none;border:1px solid #dbeae6;padding:12px;background:#fff;border-radius:8px}
+#levelStats{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(270px,100%),1fr));gap:8px;margin-block:10px}
+#levelStats b{font-size:14px}
+.levelCondition{display:block;color:#627472}
+.observationLinks{display:flex;flex-wrap:wrap;gap:5px;margin-top:5px}
+.observationLinks button{font-size:12px!important;text-align:left;overflow-wrap:anywhere;padding:3px 6px;color:#086150;max-width:100%;background:#eff7f4}
+#work .studyBlock[hidden],#studyReview[hidden],#regularModel[hidden],#repeatOptions[hidden]{display:none!important}
+@media(max-width:520px){#routeOptions .keyColumns{grid-template-columns:1fr}#studyReview{margin:10px 12px}}

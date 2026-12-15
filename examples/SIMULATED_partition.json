@@ -1,0 +1,34 @@
+{
+  "data_kind": "SIMULATED",
+  "x": "时间 [s]",
+  "y": "电压 [mV]",
+  "kind": "linesymbol",
+  "connect": true,
+  "connect_reason": "各样品只在同圈内按采集顺序连接，不跨圈",
+  "partition": {
+    "sample_column": "样品",
+    "cycle_column": "循环",
+    "groups": [
+      {
+        "sample": "甲",
+        "cycle": "1",
+        "label": "甲一圈"
+      },
+      {
+        "sample": "乙",
+        "cycle": "1",
+        "label": "乙一圈"
+      },
+      {
+        "sample": "甲",
+        "cycle": "2",
+        "label": "甲二圈"
+      },
+      {
+        "sample": "乙",
+        "cycle": "2",
+        "label": "乙二圈"
+      }
+    ]
+  }
+}

@@ -187,6 +187,10 @@ def _title(plan):
         return "job",direction+(" · 原始与校正双图" if corrected else " · 仅原始图")
     if "arrhenius" in data:
         return "arrhenius","一级反应 · Arrhenius 拟合"
+    if "replicates" in data:
+        mode=data["replicates"]["mode"]
+        return "replicates",{"raw":"原始观测与计数","mean_sd":"独立重复 · 均值与样本 SD",
+                             "mean_sem":"独立重复 · 均值与 SEM"}[mode]
     if "calibration" in data:
         return "calibration","标准曲线 · 线性拟合"
     if "standards" in data:
@@ -194,6 +198,8 @@ def _title(plan):
     if chart.get("segments"):
         return "segments","分段绘图"
     if chart.get("traces"):
+        if chart["trace_mode"]=="partitioned":
+            return "partitioned","样品与条件分组"
         return chart["trace_mode"],"交错分组" if chart["trace_mode"]=="grouped" else "独立坐标"
     if data.get("errors") or data.get("error"):
         return "half_width","逐点绝对半宽"
@@ -222,7 +228,8 @@ def _visible_pens(plan):
     kind=chart["kind"]
     count=chart["series"]
     actual=style.get("series",[style])
-    require(type(count) is int and 1<=count<=3 and type(actual) is list and len(actual)==count,
+    limit=6 if chart.get("trace_mode")=="partitioned" else 3
+    require(type(count) is int and 1<=count<=limit and type(actual) is list and len(actual)==count,
             "系列画笔数量不匹配")
     pens=[checked_values({k:slot[k] for k in FIELDS[kind]},kind,"pens",complete=True)
           for slot in actual]
@@ -277,7 +284,7 @@ def description(plan,marker,run_id,*,folder=None):
     method,title=_title(plan)
     summary=_pens(plan)
     data=plan["data_analysis"]
-    if data.get("error") or data.get("errors"):
+    if "replicates" not in data and (data.get("error") or data.get("errors")):
         summary+=" · 含半宽"
     pens=_visible_pens(plan)
     changed_pens=[]

@@ -1,0 +1,13 @@
+{
+  "data_kind": "SIMULATED",
+  "x": "浓度 [mg/L]",
+  "y": "电压 [mV]",
+  "replicates": {
+    "layout": "long",
+    "mode": "mean_sem",
+    "level_column": "水平",
+    "unit_column": "独立编号",
+    "independent": true,
+    "reason": "每个水平内各编号代表独立制备的样品，每份测一次。"
+  }
+}

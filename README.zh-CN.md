@@ -1,8 +1,8 @@
 # Origin 科研绘图 Skill
 
-[English](README.md) · **v0.13.0-alpha.1** · [下载](https://github.com/devilanhu-blip/origin-scientific-plotting-skill/releases/tag/v0.13.0-alpha.1) · [MIT 许可证](LICENSE) · [验收范围](docs/validation.md)
+[English](README.md) · **v0.14.0-alpha.1** · [下载](https://github.com/devilanhu-blip/origin-scientific-plotting-skill/releases/tag/v0.14.0-alpha.1) · [MIT 许可证](LICENSE) · [验收范围](docs/validation.md)
 
-双击 [Start-Studio.cmd](Start-Studio.cmd) 检查环境、选择工作区。从[最近工作](docs/start.md)查找已验工程，重新关联同内容的原件，或单独交换外观。一次性任务结束后，可在结果目录打开本机索引。
+先用[两样品两圈](docs/cycles.md)核对每组原行和断点。另有[宽表与长表的重复读数](docs/repeats.md)，可查看原值与 n，或确认独立性后选择均值与样本 SD 或 SEM。点选靠近的均值可回查全部原始记录。
 
 选入 UTF-8 CSV 或 XLSX，核对坐标和单位，在浏览器比较三种风格。装有受支持版本 Origin 的 Windows 用户，可以让 Studio 创建原生工作簿和图页、导出图件，并在副本上验证保存后仍能编辑。所有公开样例均为模拟数据。
 
@@ -15,6 +15,9 @@
 | 想做什么 | 入口 | 成果 |
 |---|---|---|
 | 预览一列 X 和一至三列 Y | Studio 默认模式，Python 3.12 标准库 | 浏览器草图、数据行与计划 |
+| [找回上次选择](docs/start.md) | 启动向导或最近工作 | 重新选择同内容的原件，保留原结果 |
+| [按样品、条件和循环分轨迹](docs/cycles.md) | 两样品两圈，或原表结构 → 分轨迹 | 2–6 个原文组合、各组原行与连接清单 |
+| [核对平行读数](docs/repeats.md) | 重复宽表或重复长表 | 原始点与计数，或均值和样本 SD、SEM 二选一 |
 | [配对读数表和配方表](docs/continuous.md) | 连续变化法，或选择 XLSX 的两个选区 | 一份工程、一或两张图、逐行计算与来源记录 |
 | [分析一级反应的温度和速率](docs/arrhenius.md) | 图型分析 → Arrhenius | 逐行换算、活化能、残差与可编辑拟合 |
 | [比较多个样品](docs/samples.md) | 原表结构 → 共用 X、按样品列分组或独立 X / Y | 每组原行、单独配对的误差棒或独立坐标 |

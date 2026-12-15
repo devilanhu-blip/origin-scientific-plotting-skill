@@ -1,6 +1,6 @@
 ---
 name: origin-alpha
-description: Plot experimental CSV or XLSX data with Origin Studio. 核对实验变量、选择风格与格式，按需用本机 Origin 绘制可编辑 OPJU 和 PNG/PDF。支持双表连续变化法、Arrhenius、标准曲线、分段、多样品与对称 Y 误差棒。
+description: Plot experimental CSV or XLSX data with Origin Studio. 核对实验变量、选择风格与格式，按需用本机 Origin 绘制可编辑 OPJU 和 PNG/PDF。支持双表连续变化法、Arrhenius、标准曲线、分段、多样品分圈、独立重复及对称 Y 误差棒。
 ---
 
 # Origin scientific plotting
@@ -8,6 +8,8 @@ description: Plot experimental CSV or XLSX data with Origin Studio. 核对实验
 Run from the root of the complete checkout using the operator's Python. Check [available profiles](../../../docs/capabilities.md) when a task is ambiguous. Keep all source and output files local. Use SIMULATED for synthetic examples, MEASURED for acquired readings and PROCESSED for previously calculated real columns. Never infer upstream measurements, units, errors or a model.
 
 ## Handoff to the local picker
+
+For [interleaved cycles](../../../docs/cycles.md), check the complete sample, condition and cycle keys. Preserve order inside each key and stop at its boundary. For [replicates](../../../docs/repeats.md), trace individual readings and counts before offering any summary. Ask which units were independently prepared or allocated. Only compute means with sample SD or SEM when the operator has specified the statistic and verified independence. Keep repeated X values distinct unless the experimental design assigns them to the same level.
 
 Follow [workspaces and recent results](../../../docs/start.md) for a chosen output directory and an optional read-only archive. Treat job IDs as identifiers, never as paths. Check the static index digest and return local file links with their roles. Changing the source path or input method requires deliberate re-selection and confirmation.
 

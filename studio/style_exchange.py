@@ -33,7 +33,7 @@ def _body(item):
 def _local_pens(item):
     """Local immutable style editions use canonical floats for pen measurements."""
     body=deepcopy(item)
-    require(type(body["slots"]) is list and 1<=len(body["slots"])<=3,"画笔数组无效")
+    require(type(body["slots"]) is list and 1<=len(body["slots"])<=6,"画笔数组无效")
     for pen in [*body["slots"],body.get("fit_line",{})]:
         require(type(pen) is dict,"画笔需要属性对象")
         for field in ("symbol_size","line_width"):

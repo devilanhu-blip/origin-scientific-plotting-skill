@@ -1,5 +1,9 @@
 # Validation record
 
+## v0.14.0-alpha.1 · Separate experimental cycles and inspect independent replicate measurements
+
+Synthetic checks cover two to six groups, order reversals, isolated observations, exact identifiers, repeated X values, uneven counts, zero variance and conflicting measurement conditions. Summaries require 2–12 observations per level. The native checks compare worksheets and plots after reopening, editing a reading and restoring a copy. Reports describe the generated version. Independence and the suitability of the selected statistic require operator review. Native validation is limited to one supported Windows host.
+
 ## v0.13.0-alpha.1 · Find verified work, reopen a choice and keep results outside the release
 
 Simulated checks exercise separate writable and read-only roots, same-byte renames, transfer of visual settings, result hashes and stale confirmations. The offline entry does not install software or validate a license. Static result links are relative to the complete local job. User-edited projects are not merged. Native tests are limited to the supported one-host profile.

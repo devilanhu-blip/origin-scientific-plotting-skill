@@ -14,6 +14,12 @@ A local agent with filesystem and process access can prepare the picker, wait fo
 
 > 使用模拟升降温表。以温度为 X、电压为 Y，按采集顺序分别连线，不要跨段。误差列是逐行给定的电压对称绝对半宽。黑白打印，回程用空心三角和虚线。先给我看方案。
 
+> 用[两样品两圈](cycles.md)的模拟表，按样品和循环拆成四条轨迹。每圈内按原行顺序连接。先核对七对相邻点，再比较黑白和汇报风格。
+
+> 用[平行读数](repeats.md)的长表示例。先显示原始点和各水平 n。把 01、1 作为两个水平，核对每项的原行和独立编号。确认独立制备的依据后，画均值和样本标准差。
+
+分圈用 `partition`，平行读数用 `replicates`。选择其中一条路径。导入表头、重复 X 或试验编号本身都不能证明观测彼此独立，缺少依据时保留原始值。
+
 ## Reusing work
 
 Use the [local workspace guide](start.md). Keep a private result directory separate from downloaded software. Give a local link to the result index and to each selected file after checking the terminal receipt. Never invoke the worker directly, reconstruct choices from unverified task paths or grant a new run from a saved confirmation.

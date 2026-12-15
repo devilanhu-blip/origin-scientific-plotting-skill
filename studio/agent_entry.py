@@ -9,6 +9,7 @@ from .plan import compile_plan, digest, validate_kind, validate_options
 from .source import SourceError, inspect_csv, issue
 from .xlsx_loader import inspect_xlsx
 from .continuous import original_request
+from .replicates import original as replicate_request
 
 
 def _receipt(status, diagnostics, source=None, plan=None):
@@ -88,7 +89,16 @@ def revise_plan(plan, choice, *, runs=None):
                 request[key] = plan["appearance"][key]
         chart = plan["chart_semantics"]
         original_x=data["x"]
-        if "job" in data:
+        if "replicates" in data:
+            spec=data["replicates"]
+            request["replicates"]=replicate_request(spec)
+            first_y=spec["axes"][0]
+            request["y"]=[c["header"] for c in spec["axes"]] if spec["layout"]=="wide" else first_y["header"]
+            if data["y"]["quantity_source"]=="request":
+                request["y_quantity"]=data["y"]["quantity"]
+            if "labels" in spec:
+                request["labels"]=spec["labels"]
+        elif "job" in data:
             request.pop("x")
             request["job"]=original_request(data["job"])
             first_y=data["y"]
@@ -118,7 +128,9 @@ def revise_plan(plan, choice, *, runs=None):
         for key, axis in (("x", original_x), ("y", first_y)):
             if axis["unit_source"] == "request":
                 request[key + "_unit"] = axis["unit"]
-        if "traces" in chart:
+        if "partition" in data:
+            request["partition"]=data["partition"]
+        elif "traces" in chart:
             request["labels"]=[t["label"] for t in chart["traces"]]
             if "group_by" in data:
                 request.update(group_by=data["group_by"],group_values=data["group_values"])
@@ -129,7 +141,7 @@ def revise_plan(plan, choice, *, runs=None):
                 if item["unit_source"]=="request":
                     spec["unit"]=item.get("input_unit",item["unit"])
                 request["error_columns"].append(spec)
-        if "error" in data:
+        if "error" in data and "replicates" not in data:
             error = data["error"]
             request.update(error_column=error["header"], error_source=error["source"],
                            error_definition=error["definition"])
@@ -248,6 +260,8 @@ def parse_args(argv):
     parser.add_argument("--page", help="可选 85mm 单栏（需 PDF）或 16:9 宽屏，省略时使用原生默认页")
     parser.add_argument("--request", help="完整 JSON 请求，单独使用")
     parser.add_argument("--job",help="连续变化法的读数与配方双表映射 JSON 对象")
+    parser.add_argument("--partition",help="长表样品、条件或循环列与全部组合的 JSON 对象")
+    parser.add_argument("--replicates",help="重复读数布局、水平与统计口径 JSON 对象")
     args = sys.argv[1:] if argv is None else argv
     seen = set()
     for argument in args:
@@ -273,13 +287,13 @@ def parse_args(argv):
         if len(order)==1 and order[0].startswith("["):
             options["style_order"]=json.loads(order[0])
         else:
-            if not all(re.fullmatch("[1-3]",x) for x in order):
+            if not all(re.fullmatch("[1-6]",x) for x in order):
                 parser.error("画笔位置必须为从 1 起的整数。")
             options["style_order"]=list(map(int,order))
     for role in ("x","y"):
         if role in options and len(options[role])==1:
             options[role]=options[role][0]
-    for field in ("segments", "style_overrides", "style_ref", "error_columns","job"):
+    for field in ("segments", "style_overrides", "style_ref", "error_columns","job","partition","replicates"):
         if field in options:
             options[field] = json.loads(options[field], object_pairs_hook=_unique_fields)
     if "request" in options:

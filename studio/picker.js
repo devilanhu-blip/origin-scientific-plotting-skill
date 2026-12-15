@@ -126,6 +126,11 @@ function bindSuggestion(c){
 }
 function suggestTable(auto){
  $('guideEvidence').replaceChildren();
+ if(studyMode()){
+  guideVisible(false);
+  if(!auto){showPanel('data');$('dataShape').scrollIntoView({block:'center'});$('dataShape').focus({preventScroll:true})}
+  return
+ }
  if(jobMode()){
   guideVisible(false);showPanel('data');$('jobInputs').scrollIntoView({block:'nearest'});return
  }
@@ -154,6 +159,8 @@ function suggestTable(auto){
  }
  const knownX=given.x||$('x').value||c.x;
  const selectedY=given.y;
+ if(!plan&&!st.proposal&&!selectedY&&!hasScreen()&&!$('useWidth').checked&&!segments().length&&
+    !refStyle&&!Object.keys(overrides).length&&chartKind==='scatter')suggestReadings(src,buttons,why);
  for(const group of (s.groups||[])){
   if(selectedY||hasScreen()||$('useWidth').checked||segments().length||group.choice.y.includes(knownX))continue;
   const opt=group.choice;
@@ -206,7 +213,7 @@ function suggestTable(auto){
  }
  if(auto)guideVisible(true)
 }
-$('suggest').onclick=()=>{if(jobMode()){suggestTable(false);return}if($('guide').hidden){suggestTable(true);$('guide').scrollIntoView({block:'nearest'})}else guideVisible(false)};
+$('suggest').onclick=()=>{if(jobMode()||studyMode()){suggestTable(false);return}if($('guide').hidden){suggestTable(true);$('guide').scrollIntoView({block:'nearest'})}else guideVisible(false)};
 $('hideGuide').onclick=()=>{guideVisible(false);showPanel('data')};
 $('detailsButton').onclick=()=>viewSourcePage(1);
 function applyGallery(){
@@ -423,7 +430,7 @@ async function checkedPicture(c){
  const p=await api(action,payload);
  if(p.reuse_rows){
   if(!displayCache||sourceKey!==pictureKey(c)||core(p).join()!==core(displayCache).join())throw Error('数据核对已过期，请重新选择。');
-  for(const k of ['rows','cell_refs','calibration','standards','error_bindings','error_rows','traces','source_rows','arrhenius','job','job_rows','corrected_rows','selection_guide'])if(k in displayCache)p[k]=displayCache[k]
+  for(const k of ['rows','cell_refs','calibration','standards','error_bindings','error_rows','traces','source_rows','arrhenius','job','job_rows','corrected_rows','selection_guide','replicates'])if(k in displayCache)p[k]=displayCache[k]
  }
  if(anchor&&(p.token||anchor.key.join()!==core(p).join()))throw Error('两份图的来源或分析不一致，已停止比较。');
  return p
@@ -444,7 +451,9 @@ function chartFacts(p){
  const count=observedCount(p);
  const extra=(pos.size<count?'　·　'+pos.size+' 组不同坐标，重合点均保留':'')+(unique.size<p.rows.length?'　·　重复 X 已保留':'');
  const info=(p.arrhenius?'温区内':p.traces?p.traces.length+' 个样品':p.segments?.length?p.segments.length+' 个阶段':seriesCount+' 个系列 × '+p.rows.length+' 行')+'　·　'+count+' 点'+extra;
- cachedStats={rows:p.rows,text:info,overlaps:count-pos.size};return info
+ const text=p.partition?info.replace('个样品','条轨迹'):p.replicates?
+    statName(p.replicates.mode)+'　·　'+p.replicates.levels.length+' 个水平　·　'+count+' 点'+extra:info;
+ cachedStats={rows:p.rows,text,overlaps:count-pos.size};return text
 }
 function recordPicture(p){
  $('overlapRecords').hidden=!cachedStats?.overlaps;
@@ -458,6 +467,7 @@ function recordPicture(p){
  if(p.errors)evidence=p.errors.map((e,i)=>p.legend[i].label+'　'+columnName(p.ys[i])+' ± '+columnName(e)).join('　／　');
  if(p.segments?.length)evidence=p.segments.map(s=>s.label+' '+s.start+'–'+s.end).join(' · ')+' · '+(p.connect?(p.rows.length-p.segments.length)+' 对段内连线':'未连线');
  if(p.standards||p.calibration)evidence='标准原行 '+rowList((p.standards||p.calibration).standard_rows);
+ if(p.replicates)evidence=columnName(p.x)+' → '+p.replicates.axes.map(columnName).join('、')+'　·　按水平核对原始记录';
  if(refStyle)evidence+='　·　生效外观 '+signature(p).map(x=>x.name+' '+x.props).join('，');
  set('binding',(p.delivery.page==='16:9'?'16∶9 草图 · 正式版式以导出为准　':'')+evidence);
  if(!$('guide').hidden&&!p.job&&!anchor){

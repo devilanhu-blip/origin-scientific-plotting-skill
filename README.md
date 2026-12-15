@@ -1,8 +1,8 @@
 # Origin scientific plotting skill
 
-[简体中文](README.zh-CN.md) · **v0.13.0-alpha.1** · [Download](https://github.com/devilanhu-blip/origin-scientific-plotting-skill/releases/tag/v0.13.0-alpha.1) · [MIT](LICENSE) · [Validation](docs/validation.md)
+[简体中文](README.zh-CN.md) · **v0.14.0-alpha.1** · [Download](https://github.com/devilanhu-blip/origin-scientific-plotting-skill/releases/tag/v0.14.0-alpha.1) · [MIT](LICENSE) · [Validation](docs/validation.md)
 
-[Open Studio and continue a previous task](docs/start.md). The Windows starter checks local capabilities and lets you choose a workspace. Locate verified output by method, page and appearance. Rebind identical source bytes with a new confirmation, carry an isolated style or keep a portable local result index.
+[Split interleaved samples by condition and cycle](docs/cycles.md), preserving the acquisition order of every trace. [Inspect individual readings and counts](docs/repeats.md) in wide or long tables. With an explicit independent design, compare the mean with sample SD or SEM and trace each point to its source cells. Origin projects contain editable input cells, linked row formulas and error plots.
 
 Open a local CSV or select an XLSX area, check the axes and compare three styles in a browser. With the optional Windows connector, Studio creates an editable Origin project, exports PNG and PDF, then reopens a copy to test a cell edit and an axis-title edit. All examples are simulated.
 
@@ -15,6 +15,9 @@ These are native Origin exports from one project. Try **连续变化法** on the
 | Goal | Entry point | Output |
 | --- | --- | --- |
 | Explore one X column and one to three Y columns | Studio, Python 3.12 standard library | Local preview, source rows and a saved plan |
+| [Continue a previous task](docs/start.md) | Windows starter or recent work | Recheck a source and save a new edition |
+| [Separate conditions and cycles](docs/cycles.md) | Sample and condition or cycle keys | Two to six traces with independent row order |
+| [Inspect replicate measurements](docs/repeats.md) | Wide or long table | Raw observations and counts, or means with sample SD or SEM |
 | [Pair measurements and recipes](docs/continuous.md) | Two selected worksheets | Raw and optional corrected graphs, cell mapping and an endpoint report |
 | [Fit first-order rate constants against temperature](docs/arrhenius.md) | Studio → 图型分析 → Arrhenius | Reviewed transformations, FitLinear, activation energy and an editable worksheet |
 | [Compare samples](docs/samples.md) | Shared X with two error columns, a grouping column or separate X/Y pairs | Per-sample source rows, error bindings or independent grids |

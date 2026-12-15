@@ -3,7 +3,7 @@ from __future__ import annotations
 import csv, json, shutil, math
 from contextlib import contextmanager
 
-from . import native_fit, native_errors, native_kinetics, page_layout
+from . import native_fit, native_errors, native_kinetics, native_replicates, page_layout
 from .artifacts import generated_names
 from .selection import file_hash, persist, require, revalidate
 from .source import unit_key
@@ -23,12 +23,15 @@ def bindings(plan):
     chart=plan["chart_semantics"]
     if "traces" in chart:
         items = chart["traces"]
-        require(2 <= len(items) <= 3 and chart["series"] == len(items), "Unexpected sample count")
+        partitioned=chart.get("trace_mode")=="partitioned"
+        require(2 <= len(items) <= (6 if partitioned else 3) and chart["series"] == len(items),
+                "Unexpected sample count")
         start, result = 1, []
         for i, (part, legend, pen) in enumerate(zip(items, chart["legend"], series_styles(plan), strict=True), 1):
             end = part["last"]
             require(part["first"] == start <= end <= len(d["rows"]) and
-                    (chart["kind"] == "scatter" or start < end), "Invalid sample range")
+                    (chart["kind"] == "scatter" or start < end or
+                     (partitioned and chart["kind"]=="linesymbol")), "Invalid sample range")
             require(part["id"] == legend["id"] == pen["id"] == f"y{i}" and
                     part["label"] == legend["label"] and part["y"]["column"] == legend["column"] and
                     part["y"]["header"] == legend["header"], "Sample identity or source changed")
@@ -99,7 +102,8 @@ def checked_source(data, out):
         snap = inspect_xlsx(book, data["sheet"], data["cell_range"])
         fields = ("sha256", "headers", "sheet", "cell_range", "header_row", "column_letters", "range_sha256")
         require(all(snap.source[key] == data[key] for key in fields), "Worksheet selection changed")
-        for axis in input_axes(data):
+        axes = ([data["x"],*data["replicates"]["axes"]] if "replicates" in data else input_axes(data))
+        for axis in axes:
             if "column" not in axis:  # Individual X/Y headers are checked per sample below.
                 continue
             letter = data["column_letters"][axis["column"]-1]
@@ -117,7 +121,8 @@ def validate_traces(plan, out):
     data, chart = plan["data_analysis"], plan["chart_semantics"]
     mode = chart["trace_mode"]
     grouped = mode == "grouped"
-    require(mode in ("grouped", "paired") and chart["order"] == "source_within_trace" and
+    partitioned = mode == "partitioned"
+    require(mode in ("grouped", "paired", "partitioned") and chart["order"] == "source_within_trace" and
             data["model"] == "none" and not data["transformations"] and not data["error_bindings"] and
             not chart.get("segments") and not set(data).intersection(
                 ("calibration", "standards", "error", "errors", "ys")) and
@@ -136,7 +141,22 @@ def validate_traces(plan, out):
                     f"Source text changed at row {line}")
         require(next(reader, None) is None, "Unaccounted source observations")
     samples = chart["traces"]
-    if grouped:
+    if partitioned:
+        spec = data["partition"]
+        roles = [k for k in ("sample","condition","cycle") if k+"_column" in spec]
+        keys = {k:headers.index(spec[k+"_column"]) for k in roles}
+        require("sample" in keys and 2 <= len(keys) <= 3 and len(set(keys.values()))==len(keys)
+                and (chart["kind"]!="line" or len(samples)<=3)
+                and len(samples)==len(spec["groups"]) and chart["y_column"]==data["y"]["column"]
+                and chart["x_column"]==data["x"]["column"], "Invalid partition or axis binding")
+        signatures = [tuple(t["key"][k] for k in roles) for t in samples]
+        original = {tuple(r["cells"][i] for i in keys.values()) for r in data["source_rows"]}
+        require(len(set(signatures))==len(signatures) and original==set(signatures),
+                "Some sample, condition or cycle is missing or repeated")
+        for t,g in zip(samples,spec["groups"],strict=True):
+            require({**t["key"],"label":t["label"]}==g and set(t["key"])==set(keys)
+                    and all(t["key"][k].strip() for k in keys), "Trace label or exact identity changed")
+    elif grouped:
         key = data["group_column"] - 1
         groups = data["group_values"]
         require(chart["x_column"] == data["x"]["column"] and chart["y_column"] == data["y"]["column"] and
@@ -162,7 +182,9 @@ def validate_traces(plan, out):
                     letter = data["column_letters"][index]
                     require(axis["excel_column"] == letter and axis["header_cell"] == letter+str(data["header_row"]),
                             "Wrong source column in workbook")
-                if grouped:
+                if partitioned:
+                    require(axis==data[name] and index not in keys.values(), "Partition columns overlap axes")
+                elif grouped:
                     require(axis == data[name] and index != key, "Shared axes changed")
                 else:
                     require(index not in used, "Repeated X or Y column")
@@ -173,10 +195,12 @@ def validate_traces(plan, out):
             position, seen, blanks = start-1, [], []
             for r in data["source_rows"]:
                 line, cells = r["source_row"], r["cells"]
+                if partitioned and any(cells[i]!=trace["key"][k] for k,i in keys.items()):
+                    continue
                 if grouped and cells[key] != trace["group_value"]:
                     continue
                 a, b = cells[x], cells[y]
-                if not grouped and a == b == "":
+                if mode=="paired" and a == b == "":
                     blanks.append(line)
                     continue
                 require(a.strip() and b.strip() and position < end, f"Incomplete observation at {line}")
@@ -193,7 +217,10 @@ def validate_traces(plan, out):
                 seen.append(line)
                 position += 1
             require(seen == trace["source_rows"] and position == end and
-                    (grouped or blanks == trace["blank_rows"]), "Trace membership changed")
+                    (mode!="paired" or blanks == trace["blank_rows"]), "Trace membership changed")
+            if partitioned:
+                edges=[[first,last] for first,last in zip(seen,seen[1:])] if chart["connect"] else []
+                require(trace["edges"]==edges, "A connection skips a row or crosses a trace boundary")
         require(next(saved, None) is None, "Unexpected observations in trace table")
     task = dict(schema_version="studio.xy/3", name="Studio XY", mode=mode, data_kind=data["data_kind"],
                 source_sha256=data["sha256"], data_file="rows.csv", x="x", y=["y"], chart=chart,
@@ -202,6 +229,8 @@ def validate_traces(plan, out):
         task.update(sheet=data["sheet"], cell_range=data["cell_range"], range_sha256=data["range_sha256"])
     if grouped:
         task.update(group_by=data["group_by"], group_column=data["group_column"])
+    if partitioned:
+        task.update(partition=spec)
     if "layout" in plan["delivery"]:
         task["layout"] = plan["delivery"]["layout"]
     persist(out / "task.json", task)
@@ -217,6 +246,8 @@ def validate_xy(plan, out):
         return validate(plan,out)
     if "arrhenius" in plan["data_analysis"]:
         return native_kinetics.validate(plan, out, checked_source)
+    if "replicates" in plan["data_analysis"]:
+        return native_replicates.validate(plan,out,checked_source)
     if "traces" in plan["chart_semantics"]:
         return validate_traces(plan, out)
     data = plan["data_analysis"]
@@ -351,7 +382,9 @@ def title_for(d, wide=False):
         from .native_job import title
         return title(d)
     label = d["y"]["quantity"] + "与" + d["x"]["quantity"] + "的关系"
-    if "arrhenius" in d:
+    if "replicates" in d:
+        label = native_replicates.LABELS[d["replicates"]["mode"]]
+    elif "arrhenius" in d:
         label = "Arrhenius 线性拟合"
     elif "calibration" in d:
         label = d["y"]["quantity"] + "标准曲线" if len(d["y"]["quantity"]) <= 18 else "线性标准曲线"
@@ -387,6 +420,9 @@ def checked_session(folder, plan):
                 self.y_override = None
                 self.h_override = None
                 self.kinetic_edits = None
+                if hasattr(self,"stats_base"):
+                    self.stats_edit=None
+                    self.stats_expected=self.stats_base
                 self.restore_values = False
             super()._adopt(path)
 
@@ -396,18 +432,19 @@ def checked_session(folder, plan):
                 return
             sheet = self.op.find_sheet("w", XY)
             data = plan["data_analysis"]
-            require(
-                sheet.cols == len(self.expected) + 1 and sheet.rows == len(data["rows"]),
-                "已登记工作表的范围发生变化",
-            )
-            if "arrhenius" in data:
-                native_kinetics.inspect_sheet(sheet,data,self.kinetic_edits)
+            if "replicates" in data:
+                native_replicates.inspect_sheet(self,sheet)
             else:
-                self._check_values(sheet,data)
-            if "error" in data or "errors" in data:
-                native_errors.check_columns(self.op, sheet, "errors" in data)
-            units = [c["unit"] for c in input_axes(data)]
-            require(sheet.get_labels("U")[: len(units)] == units, "工作表单位变化")
+                require(sheet.cols == len(self.expected) + 1 and sheet.rows == len(data["rows"]),
+                        "已登记工作表的范围发生变化")
+                if "arrhenius" in data:
+                    native_kinetics.inspect_sheet(sheet,data,self.kinetic_edits)
+                else:
+                    self._check_values(sheet,data)
+                if "error" in data or "errors" in data:
+                    native_errors.check_columns(self.op, sheet, "errors" in data)
+                units = [c["unit"] for c in input_axes(data)]
+                require(sheet.get_labels("U")[: len(units)] == units, "工作表单位变化")
             if self.notes is not None:
                 notes = self.op.find_sheet("w", "[StudioData]Provenance")
                 require(
@@ -448,9 +485,13 @@ def build(s, plan):
     legend = display_legend(plan)
     s.dual_errors = "errors" in d
     s.half_width = "error" in d or s.dual_errors
-    axes = input_axes(d)
+    s.repeated = "replicates" in d
+    axes = [] if s.repeated else input_axes(d)
     sheet = s.workbook()
-    sheet.cols = len(axes) + 1
+    if s.repeated:
+        native_replicates.configure(s,sheet,d)
+    else:
+        sheet.cols = len(axes) + 1
     for index, axis in enumerate(axes):
         text=axis["quantity"]
         if s.arrhenius:
@@ -465,20 +506,24 @@ def build(s, plan):
         )
     workbook = d.get("format") == "xlsx"
     origin_label = "Excel row" if workbook else "CSV source row"
-    sheet.from_list(len(axes), [r["source_row"] for r in rows], lname=origin_label, axis="N")
+    if not s.repeated:
+        sheet.from_list(len(axes), [r["source_row"] for r in rows], lname=origin_label, axis="N")
     if s.arrhenius:
         native_kinetics.configure(s,sheet,d)
-    if s.half_width:
+    if s.half_width and not s.repeated:
         native_errors.designate(op, sheet, s.dual_errors)
     s.protected = True
     s.check("xy-written")
     notes = s.provenance()
     notes.cols = 2
     traces = plan["chart_semantics"].get("traces", [])
+    s.partitioned = "partition" in d
     xcols = [t["x"] for t in traces] if traces else [x]
     ycols = [t["y"] for t in traces] if traces else y_columns(d)
     if s.arrhenius:
         xcols,ycols=[d["temperature"]],[d["rate"]]
+    if s.repeated:
+        ycols=d["replicates"]["axes"]
     info = {
         "Data kind": d["data_kind"],
         "SHA-256": d["sha256"],
@@ -498,6 +543,8 @@ def build(s, plan):
                      "Y columns": "Excel " + ", ".join(c["header_cell"] for c in ycols)})
     if s.arrhenius:
         info.update(native_kinetics.metadata(d))
+    elif s.repeated:
+        info.update(native_replicates.metadata(d))
     elif s.linear_fit:
         fit = d["calibration"]
         info["Method"] = "Origin FitLinear / unweighted / free intercept"
@@ -505,12 +552,20 @@ def build(s, plan):
         info["Residual"] = "Observed Y minus fitted Y"
     elif traces:
         info["Method"] = plan["chart_semantics"]["kind"] + " / source order per sample / no fit"
+        if s.partitioned:
+            info["Method"] = plan["chart_semantics"]["kind"] + " / sample and condition or cycle / source order inside each key"
+            for role, header in d["partition"].items():
+                if role.endswith("_column"):
+                    info[role]="Exact header "+header
         if "group_by" in d:
             info["Group column"] = d["group_by"] + " / exact match"
         for i, t in enumerate(traces, 1):
             origin = [str(c["header_cell"] if workbook else c["column"]) for c in (t["x"],t["y"])]
             info[f"Series {i}"] = f"{t['label']} / XYData rows {t['first']}–{t['last']} / X,Y " + ", ".join(origin)
-            if "group_value" in t:
+            if "key" in t:
+                info[f"Identity {i}"] = "Key " + json.dumps(t["key"],ensure_ascii=False)
+                info[f"Adjacency {i}"] = f"{len(t['edges'])} pairs inside this trace / no cross-group line"
+            elif "group_value" in t:
                 info[f"Group {i}"] = "Exact value " + json.dumps(t["group_value"], ensure_ascii=False)
             else:
                 info[f"Blank pairs {i}"] = str(len(t["blank_rows"])) + " / no interpolation"
@@ -525,7 +580,7 @@ def build(s, plan):
             info[prefix+" column"]="Excel "+e["header_cell"] if workbook else "CSV "+str(e["column"])
             info[prefix+" source"]=e["source"]
             info[prefix+" meaning"]=e["definition"]
-    elif s.half_width:
+    elif s.half_width and not s.repeated:
         info["Y error column"] = ("Excel " + d["error"]["header_cell"] if workbook else
                                   "CSV " + str(d["error"]["column"]))
         info["Y error semantics"] = "Symmetric absolute half-width / not a fitting weight"
@@ -542,7 +597,8 @@ def build(s, plan):
         graph = native_fit.create(s, sheet)
         s.plot_bindings.append((1, 1, native_fit.SAMPLES))
     else:
-        graph = s.plot_xy(sheet, kind, s.plot_bindings, half_width=s.half_width)
+        options={"partitioned":True} if "partition" in d else {}
+        graph = s.plot_xy(sheet, kind, s.plot_bindings, half_width=s.half_width, **options)
         if s.half_width:
             native_errors.ensure_extent(graph[0], native_errors.verify_rows(d))
     return style_graph(s, plan, graph)
@@ -702,8 +758,11 @@ def observe(s):
             name: layer.label(name).get_float("fsize")
             for name in (["XB", "YL", "OA_Title", "Legend"] if count > 1 else ["XB", "YL", "OA_Title"])
         }
+    if getattr(s,"repeated",False):
+        result["statistics"]=native_replicates.inspect_sheet(s,sheet)
     if s.half_width:
-        result["errors"] = native_errors.read(op, layer, sheet, s.dual_errors)
+        result["errors"] = native_errors.read(op, layer, sheet, s.dual_errors,
+                                              statistics=getattr(s,"repeated",False))
         result["y_limits"] = list(layer.axis("y").limits[:2])
     if s.linear_fit:
         result["fit"] = native_fit.observe(s)
@@ -717,6 +776,15 @@ def observe(s):
         result.update(bound[0])
     else:
         result["plots"] = bound
+    if getattr(s,"partitioned",False):
+        routes=[]
+        for observed in bound:
+            first,last=observed["range"]
+            numbers=result["source_rows"][first-1:last]
+            joined=observed.get("connect")==1 and observed.get("sort_x")==0
+            routes.append(dict(source_rows=numbers,edges=[
+                [a,b] for a,b in zip(numbers,numbers[1:])] if joined else []))
+        result["routes"]=routes
     return result
 
 
@@ -766,6 +834,9 @@ def read_plot(op, layer, p, i, col, source=XY, *, graph_name=GRAPH):
 
 def compare(o, plan, edit=None, h_edit=None, *, temperature_swap=False):
     data = plan["data_analysis"]
+    repeated = "replicates" in data
+    if repeated:
+        data=native_replicates.verified_values(o,data,edit is not None)
     rows = data["rows"]
     ys = y_columns(data)
     styles = series_styles(plan)
@@ -787,12 +858,17 @@ def compare(o, plan, edit=None, h_edit=None, *, temperature_swap=False):
     if edit is not None:
         titles[0] = "Studio edit check"
     require(
-        o["units"] == [axis["unit"] for axis in input_axes(data)]
+        o["units"] == (native_replicates.layout(data)[1][:-1] if repeated else
+                       [axis["unit"] for axis in input_axes(data)])
         and o["titles"] == titles
         and o["title"] == title_for(data,plan["delivery"]["page"]=="16:9"),
         "坐标、标题或单位不符",
     )
     require(o["source_rows"] == [r["source_row"] for r in rows], "原行映射不符")
+    if "partition" in data:
+        require(o["routes"]==[dict(source_rows=t["source_rows"],edges=t["edges"])
+                              for t in plan["chart_semantics"]["traces"]],
+                "重读的样品、条件或循环连接与确认选择不符")
     legend = display_legend(plan)
     if legend:
         require(o["legend"] == legend_text(legend), "图例和系列顺序不符")
@@ -948,18 +1024,22 @@ def exercise(s, out, plan):
     sheet = op.find_sheet("w", XY)
     s.check("edit-copy")
     sheet.activate()
-    if s.arrhenius:
+    changed_h = None
+    if s.repeated:
+        changed,changed_h=native_replicates.edit_input(s,sheet)
+        checks["raw_input_edit"]=s.stats_edit
+    elif s.arrhenius:
         changed=native_kinetics.edit_rate(s,sheet,plan["data_analysis"])
     else:
         require(op.lt_exec(f"col(B)[1]={changed};"), "副本数值编辑失败")
         s.y_override = changed
-    changed_h = None
     if s.half_width:
         s.check("edit-half-width-copy")
         first_h = reopened["errors"][0]["h"][0]
-        changed_h = 0.125 if first_h != 0.125 else 0.25
-        require(op.lt_exec(f"col(C)[1]={changed_h};"), "副本半宽编辑失败")
-        s.h_override = changed_h
+        if not s.repeated:
+            changed_h = 0.125 if first_h != 0.125 else 0.25
+            require(op.lt_exec(f"col(C)[1]={changed_h};"), "副本半宽编辑失败")
+            s.h_override = changed_h
         checks["modified_first_h"] = [first_h, changed_h]
         s.check("adjust-edited-extent")
         graph.activate()
@@ -977,6 +1057,14 @@ def exercise(s, out, plan):
     check = observe(s)
     persist(probes / "edited.json", check)
     compare(check, plan, changed, changed_h)
+    if s.repeated:
+        require(check["y"][1:]==reopened["y"][1:] and check["y"][0]!=first and
+                check["statistics"]["mapping"]==reopened["statistics"]["mapping"],
+                "修改原始读数影响了其他水平或原始映射")
+        if s.half_width:
+            require(check["errors"][0]["h"][1:]==reopened["errors"][0]["h"][1:]
+                    and check["errors"][0]["h"][0]!=reopened["errors"][0]["h"][0],
+                    "修改后统计误差未按独立水平更新")
     if s.wide_page:
         require(check["page_fonts"] == reopened["page_fonts"] and
                 check["page_geometry"]["ratio"] == reopened["page_geometry"]["ratio"],
@@ -1007,7 +1095,9 @@ def exercise(s, out, plan):
     persist(probes / "restored.json", restored)
     compare(restored, plan)
     require(reopened == restored and file_hash(copy) == sha == file_hash(project), "原工程或核验副本变化")
-    if s.arrhenius:
+    if s.repeated:
+        generated.update(native_replicates.reports(plan,restored,check,out))
+    elif s.arrhenius:
         report=native_kinetics.summary(plan["data_analysis"],restored,probe,checks)
         persist(out / "arrhenius.json", report)
         generated["arrhenius.json"] = file_hash(out / "arrhenius.json")

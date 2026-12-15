@@ -99,7 +99,7 @@ def check_distinct(slots, kind, field):
 
 def valid_order(order,count=None):
     """A one-based permutation of logical data slots, excluding error bars and fits."""
-    return (type(order) is list and 1<=len(order)<=3
+    return (type(order) is list and 1<=len(order)<=6
             and (count is None or len(order)==count)
             and all(type(n) is int for n in order)
             and sorted(order)==list(range(1,len(order)+1)))
@@ -179,7 +179,8 @@ def validate_file(body, identifier, version):
           and type(body["version"]) is int and body["version"] == version,
           "style_ref", "预设名称、身份或版本不一致。")
     check(body["preset"] in ("clean", "mono", "talk") and isinstance(body["kind"], str)
-          and body["kind"] in FIELDS and type(body["count"]) is int and 1 <= body["count"] <= 3
+          and body["kind"] in FIELDS and type(body["count"]) is int and 1 <= body["count"] <= 6
+          and (body["count"]<=3 or (body["kind"]!="line" and not body["has_error"]))
           and type(body["has_fit"]) is bool and type(body["has_error"]) is bool,
           "style_ref", "预设兼容信息无效。")
     check(not body["has_fit"] or (body["count"] == 1 and body["kind"] == "scatter" and not body["has_error"]),

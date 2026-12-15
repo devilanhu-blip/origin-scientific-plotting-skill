@@ -1,5 +1,9 @@
 # Changes
 
+## v0.14.0-alpha.1 · Separate experimental cycles and inspect independent replicate measurements
+
+[Split interleaved samples by condition and cycle](docs/cycles.md), preserving the acquisition order of every trace. [Inspect individual readings and counts](docs/repeats.md) in wide or long tables. With an explicit independent design, compare the mean with sample SD or SEM and trace each point to its source cells. Origin projects contain editable input cells, linked row formulas and error plots.
+
 ## v0.13.0-alpha.1 · Find verified work, reopen a choice and keep results outside the release
 
 [Open Studio and continue a previous task](docs/start.md). The Windows starter checks local capabilities and lets you choose a workspace. Locate verified output by method, page and appearance. Rebind identical source bytes with a new confirmation, carry an isolated style or keep a portable local result index.

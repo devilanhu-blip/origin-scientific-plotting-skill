@@ -2,7 +2,7 @@
 const kinetic=()=>$('analysis').value==='arrhenius';
 const arrTransform='ln_k_over_1s_vs_1_over_T';
 function chartHeading(p,appearance){
- return (p.arrhenius?'Arrhenius 线性拟合':p.y.quantity+' 与 '+p.x.quantity)+'　·　'+appearance
+ return (p.replicates?statName(p.replicates.mode):p.arrhenius?'Arrhenius 线性拟合':p.y.quantity+' 与 '+p.x.quantity)+'　·　'+appearance
 }
 function resetKinetics(){
  $('thermalChange').hidden=true;

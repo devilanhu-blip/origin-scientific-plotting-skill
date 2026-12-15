@@ -215,6 +215,10 @@ def _style(studio, choice):
         count = len(choice["x"])
     if "job" in choice:
         count = 2
+    if "partition" in choice and "groups" in choice["partition"]:
+        count=len(choice["partition"]["groups"])
+    if "replicates" in choice:
+        count=1
     if not segments and ys is None and not {"job","group_values","x_quantity"}&choice.keys():
         if saved:
             count = saved["count"]
@@ -224,7 +228,8 @@ def _style(studio, choice):
     style = appearance(preset,count,kind,bool(segments))
     if choice.get("fit") in ("calibration","arrhenius"):
         style["fit_line"] = dict(color="#D55E00",line="solid",line_width=1.5)
-    if set(choice).intersection(ERRORS) or "error_columns" in choice:
+    if (set(choice).intersection(ERRORS) or "error_columns" in choice or
+            choice.get("replicates",{}).get("mode") in ("mean_sd","mean_sem")):
         style["error_color"] = style["color"]
     apply_style(style,dict(kind=kind,series=count),choice,saved)
     return saved
@@ -258,7 +263,7 @@ def _draft(studio, request):
     if problem := validate_kind(source,choice):
         problems.append(problem)
     check_connection(choice,problems)
-    problems = [p for p in problems if p["code"] not in {"CONNECT_REQUIRED","REASON_REQUIRED","ARRHENIUS_REQUIRED","JOB_REQUIRED"}]
+    problems = [p for p in problems if p["code"] not in {"CONNECT_REQUIRED","REASON_REQUIRED","ARRHENIUS_REQUIRED","JOB_REQUIRED","PARTITION_REQUIRED","REPLICATE_REQUIRED"}]
     if problems:
         for item in problems:
             if item["code"]=="PAGE_REQUIRES_PDF":
@@ -334,7 +339,7 @@ def _draft(studio, request):
         elif code=="UNIT_REQUIRED":
             # A worksheet cell address may precede the request field.
             field = re.search(r"(x_unit|y_unit|error_unit) column\[",loc)[1]
-        if code=="JOB_REQUIRED":
+        if code in ("JOB_REQUIRED","PARTITION_REQUIRED","REPLICATE_REQUIRED"):
             seed["missing"].append(loc)
         elif code=="JOB_SPECIES_REQUIRED":
             seed["missing"].append("job.species_basis")

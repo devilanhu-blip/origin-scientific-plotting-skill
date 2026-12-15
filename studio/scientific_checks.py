@@ -506,6 +506,9 @@ def job_checks(snapshot,job,recipe):
 
 def check_selection(snapshot,request,recipe=None):
     """Return additional scientific contradictions; structural validation still belongs to prepare()."""
+    if isinstance(request.get("partition"),dict):
+        from .partitions import conditions
+        return list(conditions(snapshot,request))
     if isinstance(request.get("job"),dict):
         return list(job_checks(snapshot,request["job"],recipe))
     result=[]

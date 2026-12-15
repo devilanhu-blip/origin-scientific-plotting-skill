@@ -3,7 +3,7 @@ import hashlib
 import json
 import re
 import unicodedata
-from . import arrhenius, continuous
+from . import arrhenius, continuous, partitions, replicates
 from .scientific_checks import check_selection
 
 from .calibration import FIELDS, MIN_STANDARDS, calibrate, filter_standards, validate_calibration
@@ -17,11 +17,12 @@ VERSION = "P3"
 MIN_ROWS = 2
 PRESETS = {"clean": ("#0072B2", 5.0), "mono": ("#000000", 5.0), "talk": ("#174C80", 8.0)}
 EXTRA_COLORS = {
-    "clean": ("#D55E00", "#009E73"),
-    "mono": ("#000000", "#000000"),
-    "talk": ("#B54E12", "#49753A"),
+    "clean": ("#D55E00", "#009E73","#AA4499","#8C6D31","#336633"),
+    "mono": ("#000000",)*5,
+    "talk": ("#B54E12", "#49753A","#763D8D","#945126","#166A72"),
 }
-MARKERS = (("circle", "solid"), ("square", "open"), ("triangle", "solid"))
+MARKERS = (("circle", "solid"), ("square", "open"), ("triangle", "solid"),
+           ("circle","open"),("square","solid"),("triangle","open"))
 KINDS = ("scatter", "line", "linesymbol")
 LINE_PATTERNS = ("solid", "dash", "dot")
 UNSUPPORTED = {
@@ -43,6 +44,8 @@ UNSUPPORTED = {
     "exclude": "不得从已选标准中删点",
 }
 ALLOWED = {
+    "replicates",
+    "partition",
     "job",
     *arrhenius.FIELDS,
     *FIELDS,
@@ -90,7 +93,10 @@ def unsupported(key, location):
 
 
 def validate_options(request):
-    if "style_order" in request and not valid_order(request["style_order"]):
+    yield from replicates.options(request)
+    yield from partitions.options(request,check_label)
+    if "style_order" in request and (not valid_order(request["style_order"])
+            or ("partition" not in request and len(request["style_order"])>3)):
         yield issue("STYLE_ORDER","style_order","画笔顺序须为从 1 起的完整整数排列，不得重复或遗漏。")
     yield from continuous.options(request,check_label)
     yield from arrhenius.options(request)
@@ -420,7 +426,7 @@ def appearance(preset, count, kind, segmented):
         width = 2.5 if preset == "talk" else 1.5
         style.update(line=LINE_PATTERNS[0], line_width=width)
         for index, slot in enumerate(style.get("series", [])):
-            slot.update(line=LINE_PATTERNS[index], line_width=width)
+            slot.update(line=LINE_PATTERNS[index%len(LINE_PATTERNS)], line_width=width)
     return style
 
 
@@ -445,7 +451,13 @@ def compile_plan(snapshot, request, *, runs=None):
         diagnostics.append(problem)
     if "job" in request:
         return compile_job(snapshot,request,diagnostics,runs)
-    if grouped(request):
+    stats="replicates" in request
+    if stats:
+        if any(d["code"].startswith("REPLICATE_") for d in diagnostics):
+            pending=all(d["code"] in ("DATA_KIND_REQUIRED","REPLICATE_REQUIRED") for d in diagnostics)
+            return "NEEDS_CONFIRMATION" if pending else "REJECTED",None,diagnostics
+        x,y,ys=replicates.axes(snapshot,request,diagnostics,select_axis,valid_label)
+    elif grouped(request):
         x,y = grouped_axes(source,request,diagnostics,select_axis,check_label)
         ys = [y]
     elif paired(request):
@@ -496,6 +508,7 @@ def compile_plan(snapshot, request, *, runs=None):
             "LABELS_REQUIRED",
             "GROUP_REQUIRED",
             "ARRHENIUS_REQUIRED",
+            "PARTITION_REQUIRED",
         }
         status = "NEEDS_CONFIRMATION" if all(d["code"] in pending for d in diagnostics) else "REJECTED"
         return status, None, diagnostics
@@ -503,9 +516,13 @@ def compile_plan(snapshot, request, *, runs=None):
     calibration = standards = analysis = None
     traces = []
     minimum = MIN_ROWS
-    if kinetic:
+    if stats:
+        specification,rows,source_rows=replicates.calculate(snapshot,request,x,y,ys)
+    elif kinetic:
         rows,source_rows,analysis=arrhenius.analyze(snapshot,request,x,y)
         minimum=3
+    elif "partition" in request:
+        rows,source_rows,traces=partitions.collect(snapshot,request,x,y)
     elif grouped(request):
         rows, source_rows, traces = collect_grouped(snapshot,request,x,y)
     elif paired(request):
@@ -543,7 +560,11 @@ def compile_plan(snapshot, request, *, runs=None):
         x_scale="linear",
         y_scale="linear",
     )
-    if traces:
+    if stats:
+        replicates.attach(data,chart,specification,source_rows)
+    elif "partition" in request:
+        partitions.attach(data,chart,source_rows,traces,request)
+    elif traces:
         map_traces(request,data,chart,source_rows,traces)
     elif len(ys) == 1:
         chart["y_column"] = y["column"]
@@ -574,7 +595,7 @@ def compile_plan(snapshot, request, *, runs=None):
         bind_error(snapshot, request, error, data, chart)
     if dual:
         bind_dual(snapshot,request,dual,data,chart)
-    if error or dual:
+    if "error" in data or dual:
         style["error_color"] = style["color"]
         for slot in style.get("series", []):
             slot["error_color"] = slot["color"]
@@ -604,6 +625,8 @@ def compile_plan(snapshot, request, *, runs=None):
     apply_style(style, chart, request, saved)
     style["preset_sha256"] = digest(style)
     delivery = delivery_for(request)
+    if stats:
+        delivery["attachments"].extend(["replicates.json","replicates.txt"])
     scope = calibration or standards
     if scope and scope.get("acknowledge_similar_roles") is False:
         # The picker may display the choices, but this partial state has no fit,
@@ -638,6 +661,10 @@ def compile_plan(snapshot, request, *, runs=None):
         version = "P9b" if grouped(request) else "P9c"
     if analysis:
         version = "P10"
+    if "partition" in request:
+        version = "P14a"
+    if stats:
+        version = "P14b"
     execution = dict(
         target_engine="origin",
         capability_version=version,

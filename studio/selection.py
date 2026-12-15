@@ -27,7 +27,7 @@ STYLES = {"clean": "清晰", "mono": "单色", "talk": "汇报"}
 KEYS = {"x", "y", "x_unit", "y_unit", "y_quantity", "labels", "data_kind", "formats", "preset",
         "kind", "connect", "connect_reason", "segments", "fit", *FIELDS, *ERROR_FIELDS,
         "style_ref", "style_overrides", "style_order", "page", "error_columns","group_by","group_values","x_quantity",
-        "same_reaction","reaction_order","transform","all_temperatures","temperature_range_k","job"}
+        "same_reaction","reaction_order","transform","all_temperatures","temperature_range_k","job","partition","replicates"}
 
 
 class ChoiceError(ValueError):
@@ -69,7 +69,7 @@ def persist(path, obj):
 def request_for(source, choice):
     require(type(choice) is dict and not set(choice) - KEYS, "请求含未登记的选项，请重新选择")
     for k, v in choice.items():
-        if k in ("style_ref", "style_overrides","job"):
+        if k in ("style_ref", "style_overrides","job","partition","replicates"):
             require(type(v) is dict, f"{k} 需要明确的字段对象")
         elif k=="style_order":
             require(isinstance(v,list),"画笔位置需要由整数构成的列表")
@@ -163,6 +163,14 @@ def write_rows(plan, stream):
     data = plan["data_analysis"]
     stream.write("\ufeff")
     writer = csv.writer(stream)
+    if "replicates" in data:
+        width="error" in data
+        writer.writerow(["source_row","x","y",*(["h"] if width else []),"level","n","df","unit_id","column","source_rows"])
+        for row in data["rows"]:
+            writer.writerow([row["source_row"],row["x_text"],row["y_text"],*([row["h_text"]] if width else []),
+                             row["level"],row["n"],row["df"],row.get("unit_id",""),row.get("column",""),
+                             " ".join(map(str,row["source_rows"]))])
+        return
     if "job" in data:
         fields=["trace_id","recipe_row","group","sample","metal_mol","ligand_mol","total_mol","baseline","corrected"]
         writer.writerow(["source_row","x","y",*fields])
@@ -349,6 +357,10 @@ class Studio:
             return deepcopy(dict(response,reuse_rows=True))
         if "traces" in chart:
             response.update(trace_mode=chart["trace_mode"],traces=chart["traces"])
+        if "partition" in data:
+            response["partition"]=data["partition"]
+        if "replicates" in data:
+            response["replicates"]=data["replicates"]
         if "group_by" in data:
             response.update(group_by=data["group_by"],group_values=data["group_values"])
         if data.get("format") == "xlsx":

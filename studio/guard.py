@@ -344,9 +344,17 @@ class GuardedSession:
         self.check("bind-provenance")
         return sheet
 
-    def plot_xy(self, sheet, kind, bindings, *, half_width=False, corrected=False):
+    def plot_xy(self, sheet, kind, bindings, *, half_width=False, corrected=False, partitioned=False):
         count=len(bindings)
-        _check(kind in {"scatter","line","linesymbol"} and 1<=count<=3,"Unsupported XY graph")
+        _check(kind in {"scatter","line","linesymbol"} and 1<=count<=(6 if partitioned else 3),
+               "Unsupported XY graph")
+        if partitioned:
+            _check(not half_width and not corrected and count>=2 and (count<=3 or kind!="line")
+                   and bindings[0][1]==1 and bindings[-1][2]==sheet.rows
+                   and all(col==1 and first<=last and (kind!="line" or first<last)
+                           for col,first,last in bindings)
+                   and all(a[2]+1==b[1] for a,b in zip(bindings,bindings[1:])),
+                   "Invalid sample or cycle boundaries")
         if corrected:
             _check(self.graph and self.series_count == 2 and not half_width and kind == "scatter"
                    and self.corrected_count is None and count == 2 and all(v[0]==3 for v in bindings),

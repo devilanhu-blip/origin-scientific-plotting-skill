@@ -1,0 +1,16 @@
+{
+  "data_kind": "SIMULATED",
+  "x": "浓度 [mg/L]",
+  "y": [
+    "重复 1 [mV]",
+    "重复 2 [mV]",
+    "重复 3 [mV]"
+  ],
+  "y_quantity": "电压",
+  "replicates": {
+    "layout": "wide",
+    "mode": "mean_sd",
+    "independent": true,
+    "reason": "各浓度水平分别独立制备三份样品，每份测一次。"
+  }
+}

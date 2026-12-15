@@ -1,7 +1,8 @@
 /* Purpose presets only supply visual and delivery preferences. */
 const purposes=designCatalog.purposes;
 const tasksForPicker={
- compare:['比较样品','先确认时间等横轴，再核对样品来自不同列、分组记录还是独立 X / Y。'],
+ compare:['比较样品','先确认横轴和各响应列。多圈测量请在原表结构选“样品 × 条件或循环”。'],
+ replicate:['重复与误差','请在原表结构选择平行读数宽表或长表。先看原值与 n，确认独立性后再选择 SD 或 SEM。'],
  scan:['往返与扫描','请先看重复点、原行和圈界。需要连线时，在图型分析中确认采集顺序。'],
  calibration:['标准曲线','先查标准、质控和未知样。可在图型分析中仅看标准点，再决定是否拟合。'],
  arrhenius:['求活化能','请提供同一反应的温度与一级速率常数。图型分析中另核单位、模型和适用温区。'],
@@ -247,7 +248,7 @@ function frameNotes(p){
  if(!anchor&&$('pageWidth').value==='origin_default')return;
  const note=$('frameNote');if(note.hidden)return;
  const flags=[];
- if(!!p.errors||p.error)flags.push('短半宽可能被点形遮挡');
+ if(!!p.errors||p.error)flags.push(p.replicates?'小误差棒可能被点形遮挡':'短半宽可能被点形遮挡');
  if(p.rows.length>2400)flags.push('数据密集，请放大并核对重合记录');
  const labels=[axisCaption(p.x),axisCaption(p.y),...penEntries(p).map(e=>e.name)];
  if(labels.some(v=>countUnits(v)>9))flags.push('有长标签，请放大核对文字和留白');
@@ -291,6 +292,9 @@ $('inkReset').onclick=()=>{
 };
 for(const id of ['chart','refChart','correctedChart']){
  $(id).addEventListener('click',event=>{
+  if(event.target.dataset.levelIndex!==undefined){
+   selectLevel(Number(event.target.dataset.levelIndex));return
+  }
   const row=Number(event.target.dataset.recordLine);
   if(!row||!plan||busy)return;
   const index=st.source.record_lines.indexOf(row);
@@ -321,8 +325,14 @@ function sameCoordinates(p){
  return entries.map(([k,ix])=>{
   const i=Math.floor(ix/n),j=ix%n,row=pages[k][j],sample=p.job_rows?.[j];
   const page=p.job?(k?'ΔA · ':'A · '):'';
+  const reading=p.replicates?.mode==='raw'?p.replicates.axes[j%p.replicates.axes.length]:null;
+  if(p.replicates&&p.error){
+   const group=p.replicates.levels[j];
+   return {label:levelName(p.replicates,group),x:row[1],y:row[2],index:j,
+           fullRows:group.source_rows.join('、'),origin:' · n = '+group.n}
+  }
   return {label:page+words[i],x:row[1],y:row[p.ys?i+2:2],row:row[0],
-   origin:sample?' · 样号 '+sample.sample+' · 配方行 '+sample.recipe_row:''}
+   origin:sample?' · 样号 '+sample.sample+' · 配方行 '+sample.recipe_row:reading?' · 原列 '+reading.column:''}
  })
 }
 function showOverlaps(){
@@ -336,10 +346,11 @@ function showOverlaps(){
   for(const item of records.slice(page*size,(page+1)*size)){
    const row=element('tr','');
    for(const v of [item.label,item.x,item.y])row.append(element('td',String(v)));
-   const loc=element('td',''),link=element('button','原行 '+item.row);
+   const loc=element('td',''),link=element('button','原行 '+(item.fullRows||item.row));
    link.className='link';
-   link.setAttribute('aria-label',item.label+' · 原行 '+item.row);
+   link.setAttribute('aria-label',item.label+' · 原行 '+(item.fullRows||item.row));
    link.onclick=()=>{
+    if(item.fullRows){dialog.close();if(p===plan){selectLevel(item.index);seekLevel?.(item.index)}return}
     const at=st.source?.record_lines?.indexOf(item.row)??-1;
     if(plan!==p||session!==st.session||at<0){dialog.close();return}
     viewSourcePage(Math.floor(at/40)+1,item.row)

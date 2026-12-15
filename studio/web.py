@@ -13,7 +13,7 @@ import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import quote, unquote
-from .source import CSV_LIMIT, inspect_csv
+from .source import CSV_LIMIT, SourceError, inspect_csv
 from .artifacts import generated_names
 from . import preferences
 from .result_index import document as result_index
@@ -30,6 +30,9 @@ CYCLE = ROOT / "examples/SIMULATED_cycle.csv"
 CALIBRATION = ROOT / "examples/SIMULATED_calibration.csv"
 WIDTHS = ROOT / "examples/SIMULATED_half_width.csv"
 EXPERIMENTS = {
+    "cycles": "SIMULATED_partition",
+    "repeat-wide": "SIMULATED_replicates_wide",
+    "repeat-long": "SIMULATED_replicates_long",
     "arrhenius": "SIMULATED_arrhenius",
     "arrhenius-si": "SIMULATED_arrhenius_si",
     "dual": "SIMULATED_dual_width",
@@ -191,7 +194,7 @@ def picker_page(token):
     from .choices import catalog
     page = HTML.read_text("utf8")
     for name in ("picker.css", "picker.js", "samples.js", "kinetics.js", "continuous.js", "checks.js",
-                 "composition.css", "composition.js", "workspace.css", "workspace.js"):
+                 "composition.css", "composition.js", "workspace.css", "workspace.js", "study.css", "study.js"):
         text = HTML.with_name(name).read_text("utf8")
         flag = "/*__" + name.upper().replace(".", "_") + "__*/"
         require(page.count(flag) == 1 and text.strip(), "选图台组件不完整")
@@ -271,6 +274,8 @@ class App:
             names = [("delivery/" + n, n) for n in receipt["files"]]
             if "calibration.json" in receipt["generated_sha256"]:
                 names.append(("calibration.json", "拟合参数与残差"))
+            if "replicates.json" in receipt["generated_sha256"]:
+                names.extend([("replicates.txt","重复与统计报告"),("replicates.json","原始记录与各水平明细")])
             if "arrhenius.json" in receipt["generated_sha256"]:
                 names.extend([("arrhenius.txt", "Arrhenius 分析报告"),("arrhenius.json", "换算与拟合明细")])
             if "job.json" in receipt["generated_sha256"]:
@@ -481,6 +486,7 @@ class App:
             "range": {"session", "sheet", "cell_range"},
             "source-page": {"session", "page"},
             "group-options": {"session", "header"},
+            "partition-options": {"session","sample_column","condition_column","cycle_column"},
             **{name: set() for name in EXPERIMENTS},
             "offer": {"session", "choice"},
             "preview": {"session", "choice", "known"},
@@ -496,7 +502,7 @@ class App:
             **{name: fields.copy() for name,fields in workspace_api.ACTIONS.items()},
         }
         with self.lock:
-            if key in ("submit", "range", "source-page", "group-options", "recipe-area", "resume", "versions", "relink") and self.studio.browser_import:
+            if key in ("submit", "range", "source-page", "group-options", "partition-options", "recipe-area", "resume", "versions", "relink") and self.studio.browser_import:
                 keys[key].add("browser_sha256")
             require(key in keys and set(data) == keys[key], "不支持的请求")
             require(not self.closing and not self.complete, "当前选择会话已结束")
@@ -521,6 +527,16 @@ class App:
                 return self.source_page(**data)
             if key == "group-options":
                 return self.group_options(**data)
+            if key == "partition-options":
+                from .partitions import enumerate_groups
+                snap = self.source_snapshot(data["session"], data.get("browser_sha256"))
+                fields={k:data[k] for k in ("sample_column","condition_column","cycle_column")}
+                require(all(v is None or isinstance(v,str) and 0 < len(v) <= 500 for v in fields.values()),
+                        "请使用样品、条件与循环的原始列名")
+                try:
+                    return dict(groups=enumerate_groups(snap,**fields))
+                except SourceError as exc:
+                    raise ChoiceError(exc.diagnostic["reason"], diagnostics=[exc.diagnostic]) from exc
             if key == "recipe-area":
                 from .xlsx_loader import inspect_xlsx
                 self.source_snapshot(data["session"],data.get("browser_sha256"))
@@ -642,7 +658,7 @@ class App:
                 if known and known == [offer["digests"][k] for k in ("data_analysis", "chart_semantics")]:
                     # The page may already hold the plotted rows. Never accept values from a page cache.
                     for field in ("rows", "cell_refs", "calibration", "standards", "error_bindings", "error_rows",
-                                  "traces","arrhenius","source_rows","job","job_rows","corrected_rows"):
+                                  "traces","arrhenius","source_rows","job","job_rows","corrected_rows","replicates"):
                         offer.pop(field, None)
                     offer["reuse_rows"] = True
                 else:

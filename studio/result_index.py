@@ -18,7 +18,11 @@ FILE = re.compile(r"(?:delivery/)?[a-z0-9][a-z0-9_-]*\.(?:opju|png|pdf|csv|json|
 def caption(plan):
     data, chart=plan["data_analysis"],plan["chart_semantics"]
     result=KINDS.get(chart["kind"],"选图记录")
-    if "job" in data:
+    if "partition" in data:
+        result="样品与条件 · "+str(chart["series"])+" 条轨迹 · "+result
+    elif "replicates" in data:
+        result={"raw":"原始重复与计数","mean_sd":"均值与样本 SD","mean_sem":"均值与 SEM"}[data["replicates"]["mode"]]
+    elif "job" in data:
         what="配体" if data["job"]["fraction"]=="ligand" else "金属"
         result="连续变化法 · "+what+"物质的量分数"+(" · 原始与校正" if data["job"]["baseline"]=="endpoints" else " · 原始")
     elif "arrhenius" in data:
@@ -29,7 +33,7 @@ def caption(plan):
         result="仅标准点 · 未拟合"
     elif "segments" in chart:
         result="分阶段"+result
-    if "errors" in data or "error" in data:
+    if "replicates" not in data and ("errors" in data or "error" in data):
         result+=" · Y 半宽"
     return result
 
@@ -79,6 +83,20 @@ def document(folder, action, plan_id, written, docs):
     snapshot=snapshot_name(d)
     data_section=f'<p>横轴　{escape(x)}　　纵轴　{escape(y)}</p>'+(
         f'<p>系列　{escape(labels)}</p>' if labels else '')
+    if "replicates" in d:
+        levels=d["replicates"]["levels"]
+        counts=[len(g["observations"]) for g in levels]
+        scope=(f'n = {counts[0]}' if min(counts)==max(counts) else f'n 为 {min(counts)}–{max(counts)}')
+        summary=f'{len(counts)} 个水平，共 {sum(counts)} 个读数。每水平 {scope}。'
+        if d["replicates"]["mode"]=="raw":
+            summary+="仅保留原始观测与计数。"
+        else:
+            summary+=f'{len(counts)} 个均值点。相同 X 的水平分别计算。'
+        data_section+=f'<p>{summary}</p>'
+    if "partition" in d:
+        routes=plan["chart_semantics"]["traces"]
+        n=sum(len(t["edges"]) for t in routes)
+        data_section+=f'<p>{len(d["rows"])} 个观测，{n} 对组内连接。不同组合之间断开。</p>'
     return f"""<!doctype html>
 <html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' file:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">

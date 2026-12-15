@@ -28,9 +28,10 @@ OFFLINE_FILES = (
     "choices.py", "composition.js", "composition.css", "quick_look.py", "preferences.py",
     "history.py", "style_exchange.py", "result_index.py", "workspace.py",
     "workspace_api.py", "workspace.js", "workspace.css",
+    "partitions.py", "replicates.py", "study.js", "study.css",
 )
 NATIVE_FILES = ("native.py", "native_fit.py", "native_errors.py", "guard.py", "guard_windows.py",
-                "native_kinetics.py", "native_job.py")
+                "native_kinetics.py", "native_job.py", "native_replicates.py")
 VERSION = re.compile(r"[0-9]{1,5}(?:\.[0-9]{1,5}){1,3}(?:(?:a|b|rc|\.post|\.dev)[0-9]{1,4})?")
 
 

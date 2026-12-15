@@ -127,9 +127,15 @@ def child(node, name):
     raise ValueError("Missing ErrorBar2D setting " + name)
 
 
-def read(op, layer, sheet, dual=False):
+def read(op, layer, sheet, dual=False, *, statistics=False):
     """Match each error object by its dataset ID, role and row range."""
-    check_columns(op, sheet, dual)
+    if statistics:
+        require(not dual and sheet.cols>=9 and
+                [sheet.obj[i].GetType() for i in range(sheet.cols)]==
+                [op.po.COLTYPE_X,op.po.COLTYPE_Y,op.po.COLTYPE_ERROR]+[op.po.COLTYPE_NONE]*(sheet.cols-3),
+                "统计工作表的均值和误差列未绑定")
+    else:
+        check_columns(op, sheet, dual)
     names = [sheet.obj[i].GetDatasetName() for i in range(sheet.cols)]
     require(all(names) and len(set(names)) == len(names), "Ambiguous worksheet datasets")
     plots = slots(layer)
