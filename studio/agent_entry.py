@@ -10,6 +10,7 @@ from .source import SourceError, inspect_csv, issue
 from .xlsx_loader import inspect_xlsx
 from .continuous import original_request
 from .replicates import original as replicate_request
+from .inverse import original as inverse_request
 
 
 def _receipt(status, diagnostics, source=None, plan=None):
@@ -52,7 +53,7 @@ def prepare(path, request=None, *, runs=None):
                 issues.append(issue("SOURCE_CHANGED", "expected_sha256", "工作簿内容已改变，请重新读取。"))
             if "expected_range_sha256" in request:
                 issues.append(issue("RANGE_CHANGED", "expected_range_sha256", "请先重新选择原工作表和区域。"))
-            if issues and not all(i["code"]=="JOB_REQUIRED" for i in issues):
+            if issues and not all(i["code"] in ("JOB_REQUIRED","INVERSE_REQUIRED") for i in issues):
                 return _receipt("REJECTED", issues, source)
             return _receipt("NEEDS_CONFIRMATION", [
                 issue("RANGE_REQUIRED", "sheet/cell_range", "请选择可见工作表和包含表头的矩形区域。"),*issues
@@ -155,6 +156,8 @@ def revise_plan(plan, choice, *, runs=None):
         if "calibration" in data:
             fit = data["calibration"]
             request.update(fit="calibration", fit_reason=fit["reason"])
+            if "inverse" in data:
+                request["inverse"]=inverse_request(data["inverse"])
             if fit["all_standards"]:
                 request["all_standards"] = True
             else:
@@ -262,6 +265,7 @@ def parse_args(argv):
     parser.add_argument("--job",help="连续变化法的读数与配方双表映射 JSON 对象")
     parser.add_argument("--partition",help="长表样品、条件或循环列与全部组合的 JSON 对象")
     parser.add_argument("--replicates",help="重复读数布局、水平与统计口径 JSON 对象")
+    parser.add_argument("--inverse",help="明确指定线性校准反算的身份、条件、报告范围和稀释规则 JSON 对象")
     args = sys.argv[1:] if argv is None else argv
     seen = set()
     for argument in args:
@@ -293,7 +297,7 @@ def parse_args(argv):
     for role in ("x","y"):
         if role in options and len(options[role])==1:
             options[role]=options[role][0]
-    for field in ("segments", "style_overrides", "style_ref", "error_columns","job","partition","replicates"):
+    for field in ("segments", "style_overrides", "style_ref", "error_columns","job","partition","replicates","inverse"):
         if field in options:
             options[field] = json.loads(options[field], object_pairs_hook=_unique_fields)
     if "request" in options:

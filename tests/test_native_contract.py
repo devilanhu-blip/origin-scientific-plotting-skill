@@ -6,6 +6,13 @@ import unittest
 
 
 class NativeWorkerTests(unittest.TestCase):
+    def test_isolated_inverse_contract(self):
+        worker = Path(__file__).with_name("native_inverse_contract.py")
+        subprocess.run(
+            [sys.executable, "-I", "-B", "-X", "utf8", str(worker), "-v"],
+            check=True, timeout=60,
+        )
+
     def test_isolated_study_contract(self):
         worker = Path(__file__).with_name("native_study_contract.py")
         subprocess.run(

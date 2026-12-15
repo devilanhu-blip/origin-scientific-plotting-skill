@@ -47,6 +47,7 @@ function guideVisible(on){
  $('guide').hidden=!on;$('work').classList.toggle('showGuide',on)
 }
 function clearWorkspace(){
+ clearSavedInverse();
  clearBindings();resetConflictView();
  displayCache=null;sketch=null;sourceKey='';cachedStats=null;boundSlots='';lastRun='';inherited='';
  savedMap=null;$('labMap').replaceChildren();$('labSwatches').replaceChildren();
@@ -78,6 +79,7 @@ function applyDraft(seed){
   $('analysis').value=c.standards_only?'standards':'calibration';
   $('fitScope').value=c.all_standards?'all':(c.role_column||c.standard_value||c.standards_only?'role':'');
   $('roleColumn').value=c.role_column||'';$('standardValue').value=c.standard_value||'';$('fitReason').value=c.fit_reason||''
+  if(c.inverse)restoreInverse(c.inverse)
  }
  if(['error_column','error_source','error_definition','error_unit'].some(key=>key in c)){
   $('useWidth').checked=true;$('widthColumn').value=c.error_column||'';
@@ -159,8 +161,13 @@ function suggestTable(auto){
  }
  const knownX=given.x||$('x').value||c.x;
  const selectedY=given.y;
- if(!plan&&!st.proposal&&!selectedY&&!hasScreen()&&!$('useWidth').checked&&!segments().length&&
-    !refStyle&&!Object.keys(overrides).length&&chartKind==='scatter')suggestReadings(src,buttons,why);
+ let mixed=false;
+ if(!plan&&(!st.proposal||st.proposal.draft&&!Object.keys(given).some(k=>!['formats','page','preset','data_kind'].includes(k)))&&
+    !selectedY&&!hasScreen()&&!$('useWidth').checked&&!segments().length&&
+    !refStyle&&!Object.keys(overrides).length&&chartKind==='scatter'){
+  suggestReadings(src,buttons,why);
+  if(seriesCount===1&&!$('x').value&&!$('y').value)mixed=inverseSuggestion(src,s,buttons,why)
+ }
  for(const group of (s.groups||[])){
   if(selectedY||hasScreen()||$('useWidth').checked||segments().length||group.choice.y.includes(knownX))continue;
   const opt=group.choice;
@@ -191,7 +198,7 @@ function suggestTable(auto){
  }
  const roleCol=src.columns.find(a=>a.quantity==='角色'&&src.preview.some(row=>row[a.column-1]==='标准'));
  const concentration=src.columns.find(a=>a.quantity==='浓度'),absorbance=src.columns.find(a=>a.quantity==='吸光度');
- if(roleCol&&concentration&&absorbance&&!given.x&&!given.y&&!given.fit&&!given.standards_only&&chartKind==='scatter'&&!$('useWidth').checked){
+ if(!mixed&&roleCol&&concentration&&absorbance&&!given.x&&!given.y&&!given.fit&&!given.standards_only&&chartKind==='scatter'&&!$('useWidth').checked){
   add('仅看标准点 · 不拟合',{x:concentration.header,y:absorbance.header,standards:roleCol.header});
   why.push('依据“角色”列选择原文为“标准”的行。用于预览，未指定拟合方法。')
  }
@@ -208,8 +215,8 @@ function suggestTable(auto){
   set('guideTitle','核对本次选择');
   set('guideText',$('binding').textContent+'。如需换列或改分析，请回到数据设置。')
  }else if(!st.proposal?.draft){
-  set('guideTitle',ok?'根据原表选一组坐标':'请选择坐标和用途');
-  set('guideText',ok?'下列为候选。核对变量和单位后再采用，默认不连线或拟合。':'暂时没有唯一建议。请对照下方原行，手动选择变量和单位。')
+  set('guideTitle',mixed?'标准样和未知样如何处理':ok?'根据原表选一组坐标':'请选择坐标和用途');
+  set('guideText',mixed?'先核对角色与变量。只有明确选择反算并补齐方法时才计算未知样。':ok?'下列为候选。核对变量和单位后再采用，默认不连线或拟合。':'暂时没有唯一建议。请对照下方原行，手动选择变量和单位。')
  }
  if(auto)guideVisible(true)
 }
@@ -430,7 +437,7 @@ async function checkedPicture(c){
  const p=await api(action,payload);
  if(p.reuse_rows){
   if(!displayCache||sourceKey!==pictureKey(c)||core(p).join()!==core(displayCache).join())throw Error('数据核对已过期，请重新选择。');
-  for(const k of ['rows','cell_refs','calibration','standards','error_bindings','error_rows','traces','source_rows','arrhenius','job','job_rows','corrected_rows','selection_guide','replicates'])if(k in displayCache)p[k]=displayCache[k]
+  for(const k of ['rows','cell_refs','calibration','standards','error_bindings','error_rows','traces','source_rows','arrhenius','job','job_rows','corrected_rows','selection_guide','replicates','inverse'])if(k in displayCache)p[k]=displayCache[k]
  }
  if(anchor&&(p.token||anchor.key.join()!==core(p).join()))throw Error('两份图的来源或分析不一致，已停止比较。');
  return p
@@ -451,7 +458,7 @@ function chartFacts(p){
  const count=observedCount(p);
  const extra=(pos.size<count?'　·　'+pos.size+' 组不同坐标，重合点均保留':'')+(unique.size<p.rows.length?'　·　重复 X 已保留':'');
  const info=(p.arrhenius?'温区内':p.traces?p.traces.length+' 个样品':p.segments?.length?p.segments.length+' 个阶段':seriesCount+' 个系列 × '+p.rows.length+' 行')+'　·　'+count+' 点'+extra;
- const text=p.partition?info.replace('个样品','条轨迹'):p.replicates?
+ const text=p.inverse?p.calibration.n+' 个标准点拟合 · '+p.inverse.unknowns.length+' 份未知样另列'+extra:p.partition?info.replace('个样品','条轨迹'):p.replicates?
     statName(p.replicates.mode)+'　·　'+p.replicates.levels.length+' 个水平　·　'+count+' 点'+extra:info;
  cachedStats={rows:p.rows,text,overlaps:count-pos.size};return text
 }
@@ -549,6 +556,7 @@ function presentResult(r){
  set('selectedFiles',native?'本次交付　'+entries.map(v=>v.name).join(' · '):'仅保存选图记录，未生成图件或工程。');
  showCorrectedResult(r);
  if(native&&r.files.some(f=>f.path==='arrhenius.txt'))$('selectedFiles').append(element('span','另有 arrhenius.txt 分析报告与 JSON 明细，可在本次目录查看。'));
+ if(native&&r.files.some(f=>f.path==='inverse.txt'))$('selectedFiles').append(element('span','未知样结果与限制见 inverse.txt。请结合质控与原行复核。'));
  if(r.parent)$('selectedFiles').append(element('span','基于 '+r.parent.run+'，'+
    (r.parent.changed.length?'差异为 '+r.parent.changed.map(k=>k==='data_analysis'&&r.source_metadata_only?'来源位置或名称（数据与分析相同）':changeKey[k]||k).join('、'):'条件未变')+'。'));
  set('reviseHelp','任务编号 '+lastRun+'。'+(once?'本次会话已结束。下次从“最近工作”查找这一版。':'可重核原件后另存，保留当前版本。')+(native?' 图件仍需目检。':' 原生交付需用本机 Origin 模式重新确认。'));

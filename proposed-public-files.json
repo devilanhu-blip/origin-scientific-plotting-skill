@@ -1,5 +1,5 @@
 {
-  "candidate": "v0.14.0-alpha.1",
+  "candidate": "v0.15.0-alpha.1",
   "authorization": "MAINTAINER_REQUESTED_STAGED_RELEASE",
   "scope": "Origin Studio and the offline two-series workflow. Only listed project files and simulated examples. Third-party software, workstations, experiments and private outcomes excluded.",
   "groups": [
@@ -398,6 +398,22 @@
       "rights_review": "Project-authored resources, simulated data or tests only.",
       "files": [
         "tests/native_study_contract.py"
+      ]
+    },
+    {
+      "purpose": "v0.15.0-alpha.1 new files",
+      "rights_review": "Project-authored resources, simulated data or tests only.",
+      "files": [
+        "docs/inverse.md",
+        "examples/SIMULATED_inverse.csv",
+        "examples/SIMULATED_inverse.json",
+        "studio/inverse.css",
+        "studio/inverse.js",
+        "studio/inverse.py",
+        "studio/native_inverse.py",
+        "tests/native_inverse_contract.py",
+        "tests/test_inverse_web.py",
+        "tests/test_p15_inverse.py"
       ]
     }
   ]

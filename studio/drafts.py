@@ -4,10 +4,11 @@ import re
 
 from .agent_entry import prepare
 from .calibration import ROLE_ACK
-from .choices import column_kind, purpose_defaults, quantity_title
+from .choices import _number, column_kind, purpose_defaults, quantity_title
 from .half_width import FIELDS as ERRORS
+from .inverse import IDENTIFIERS
 from .plan import appearance, check_connection, check_label, validate_options, validate_kind, valid_label
-from .scientific_checks import QUANTITIES, norm
+from .scientific_checks import QUANTITIES, STANDARD, key as field_key, norm
 from .selection import ChoiceError, KEYS, request_for, require
 from .source import SourceError, describe
 from .style_presets import apply_style
@@ -15,6 +16,10 @@ from .xlsx_loader import rectangle
 
 VOLTAGE = re.compile(r"电压|电势|电位|voltage", re.I)
 BINDINGS = {"expected_sha256","expected_range_sha256","cell_range","sheet"}
+CALIBRATION_SIGNALS={"响应","响应信号","信号响应","响应值","峰面积","峰高","响应电压","电压响应","响应电流","电流响应","信号电压","信号电流",
+                     "response","responsevalue","peakarea","peakheight","responsesignal",
+                     "responsevoltage","voltageresponse","responsecurrent","currentresponse",
+                     "signalvoltage","signalcurrent"}
 
 
 def _evidence(col,kind,lines,reason,**extra):
@@ -85,6 +90,82 @@ def _facts(source,selected,given,included):
                             checked_rows=fact["checked_rows"],truncated=fact["truncated"])
 
 
+def _calibration_hint(source,given,result):
+    """Use bounded role evidence, never an inferred coordinate or analysis binding."""
+    explicit="inverse" in given
+    if not explicit:
+        if (given.get("fit") not in (None,"calibration") or
+                any(k in given for k in ("replicates","partition","group_by","segments"))):
+            return False
+        names={field_key(quantity_title(c["quantity"])) for c in source.get("columns",[])}
+        if not (names & (IDENTIFIERS-{"id","编号"}) and
+                any(n.endswith(("浓度","concentration")) for n in names) and
+                any(n.endswith(("吸光度","absorbance")) or n in CALIBRATION_SIGNALS for n in names)):
+            return False
+    for fact in source.get("selection_facts",[]):
+        if fact["role"]!="role":
+            continue
+        col=source["columns"][fact["column"]-1]
+        if given.get("role_column") and given["role_column"]!=col["header"]:
+            continue
+        standard=next((i for i in fact["items"] if STANDARD.fullmatch(field_key(i["value"]))
+                       or field_key(i["value"]) in ("标液","标准样品","标准溶液","standardsample","standardsolution")),None)
+        unknown=next((i for i in fact["items"] if re.fullmatch(
+            r"未知(?:样|样品|液|样本)?|待测(?:样|样品|液)?|unknown(?:sample)?",field_key(i["value"]))),None)
+        if not standard or not unknown:
+            continue
+        items=(standard,unknown)
+        lines=sorted(i["source_rows"][0] for i in items)
+        note="仅所检样本。" if fact["truncated"] else ""
+        note+="、".join(f"原行 {i['source_rows'][0]}「{i['value']}」" for i in items)+"。"
+        if explicit:
+            note+="已请求反算。仅标准点参与拟合，未知样逐一核对样号、响应、范围和稀释倍数。"
+        elif given.get("standards_only") or given.get("fit")=="calibration":
+            note+="仅纳入角色原文匹配的标准点，未知样不参与拟合。"
+        else:
+            prompt="请选择仅画标准点、线性拟合或反算未知样。反算前请核对编号与范围。"
+            note+=prompt
+            result["decisions"].append(dict(field="fit",reason=prompt))
+        result["evidence"].append(_evidence(col,"calibration_scope",lines,note,
+                                             checked_rows=fact["checked_rows"],truncated=fact["truncated"]))
+        return True
+    # Even if a chosen role uses custom codes or lies beyond the scan limit,
+    # an explicit inverse request never needs generic full-column XY guesses.
+    return explicit
+
+
+def _rank_scan(source,given,columns,ordered):
+    """Only reorder existing X alternatives with evidence for both variation and constancy."""
+    if "x" in given or "y" in given or given.get("fit") or given.get("standards_only"):
+        return
+    names={c["column"]:field_key(quantity_title(c["quantity"])) for c in columns}
+    if not any(n.endswith(("吸光度","absorbance")) for n in names.values()):
+        return
+    waves=[i for i,n in names.items() if n.endswith(("波长","wavelength"))]
+    if len(waves)!=1 or sum(n.endswith(("浓度","concentration")) for n in names.values())!=1:
+        return
+    count=source.get("row_count",0)
+    constants={f["column"] for f in source.get("selection_facts",[])
+               if f["role"]=="axis" and not f["truncated"] and f["checked_rows"]==count
+               and names.get(f["column"],"").endswith(("浓度","concentration"))
+               and any(item["count"]==count for item in f["items"])}
+    if not constants:
+        return
+    wave=waves[0]
+    preview=[(_number(row[wave-1]),line) for row,line in
+             zip(source.get("preview",[]),source.get("preview_rows",[]))]
+    observed={value:line for value,line in preview if value is not None}
+    if len(observed)<2:
+        return
+    i=next(i for i,c in enumerate(ordered) if c["column"]==wave)
+    first=next(i for i,c in enumerate(ordered) if c["column"] in constants)
+    if first<i:
+        candidate=ordered.pop(i)
+        a,b=list(observed.values())[:2]
+        candidate["reason"]=f"原行 {a} 和 {b} 的波长不同，浓度列恒定。请核对是否按波长作图。"
+        ordered.insert(first,candidate)
+
+
 def suggestions(source, given=None, *, included=None):
     """Return alternatives only. Column order, monotonicity and filenames are not intent."""
     given=given or {}
@@ -103,6 +184,8 @@ def suggestions(source, given=None, *, included=None):
             if col["header"]==reading.get("wavelength"):
                 result["evidence"].append(_evidence(col,"condition",source.get("preview_rows",[])[:3],
                     "波长为本次测量条件，请核对各组原始读数。"))
+        return result
+    if _calibration_hint(source,given,result):
         return result
     numeric = set(source.get("numeric_columns", []))
     candidates = []
@@ -158,6 +241,7 @@ def suggestions(source, given=None, *, included=None):
                 groups.setdefault(col["unit_key"],[]).append(col)
     driver_headers = {d["header"] for d in drivers}
     result["x"].sort(key=lambda c: c["header"] not in driver_headers)
+    _rank_scan(source,given,candidates,result["x"])
     if selected and len(result["y"])==1 and not bound_y:
         result["choice"]["y"] = result["y"][0]["header"]
     for key, cols in groups.items():
@@ -263,7 +347,7 @@ def _draft(studio, request):
     if problem := validate_kind(source,choice):
         problems.append(problem)
     check_connection(choice,problems)
-    problems = [p for p in problems if p["code"] not in {"CONNECT_REQUIRED","REASON_REQUIRED","ARRHENIUS_REQUIRED","JOB_REQUIRED","PARTITION_REQUIRED","REPLICATE_REQUIRED"}]
+    problems = [p for p in problems if p["code"] not in {"CONNECT_REQUIRED","REASON_REQUIRED","ARRHENIUS_REQUIRED","JOB_REQUIRED","PARTITION_REQUIRED","REPLICATE_REQUIRED","INVERSE_REQUIRED"}]
     if problems:
         for item in problems:
             if item["code"]=="PAGE_REQUIRES_PDF":
@@ -339,7 +423,7 @@ def _draft(studio, request):
         elif code=="UNIT_REQUIRED":
             # A worksheet cell address may precede the request field.
             field = re.search(r"(x_unit|y_unit|error_unit) column\[",loc)[1]
-        if code in ("JOB_REQUIRED","PARTITION_REQUIRED","REPLICATE_REQUIRED"):
+        if code in ("JOB_REQUIRED","PARTITION_REQUIRED","REPLICATE_REQUIRED","INVERSE_REQUIRED"):
             seed["missing"].append(loc)
         elif code=="JOB_SPECIES_REQUIRED":
             seed["missing"].append("job.species_basis")

@@ -138,6 +138,7 @@ function issueLocation(d){
 function diagnosticTarget(d){
  const key=d.field||d.location||'';
  if(/^partition/.test(key))return ['data','sampleKey'];
+ if(/^inverse\./.test(key))return ['analysis',inverseFields[key.slice(8)]||'inverseLow'];
  if(/^replicates/.test(key))return /reason|independent/.test(key)?['analysis','studyReason']:['data','dataShape'];
  if(key==='job.species_basis'||d.code==='JOB_SPECIES_REQUIRED')return ['data','jobSpecies'];
  const input=/^job\.(recipe|reading)\.(\w+)$/.exec(key);

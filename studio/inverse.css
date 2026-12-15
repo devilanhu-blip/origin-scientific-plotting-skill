@@ -1,0 +1,44 @@
+#inverseFields{padding-bottom:5px}
+#inverseFields p,#inverseResult p{margin:6px 0;line-height:1.65}
+#inverseFields fieldset{border:1px solid #cfe0db;background:#f7faf9;border-radius:8px;min-width:0;margin:14px 0 0;padding:4px 12px 12px}
+#inverseFields legend{font-size:13px;font-weight:650;color:#135751;padding:0 5px}
+#inverseFields .interval{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+#inverseFields .checks{align-items:start;line-height:1.5}
+#inverseReason,#fitReason{display:block;width:100%;max-width:100%;resize:vertical;line-height:1.7;min-height:88px;font:inherit;border:1px solid #c9d9d5;border-radius:8px;color:var(--ink);padding:9px;margin-top:5px}
+#toInverse{display:block;margin:12px 0 0;width:100%;color:#055a4e;border-color:#94beb2;background:#e3f3ec}
+#inverseResult{scroll-margin:74px;container-type:inline-size}
+#inverseResult:focus-visible{outline:2px solid #006f60;outline-offset:2px}
+#inverseResult{background:#fff;border:1px solid #cfe2dd;border-radius:10px;color:#173e3b;font-size:13px;line-height:1.55;overflow-wrap:anywhere;margin:12px 20px 14px;padding:13px 15px}
+#inverseResult h3{font-size:15px;line-height:1.6;margin:0}
+:is(#inverseResult,#savedInverse) .outcome{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+:is(#inverseResult,#savedInverse) .outcome span{font-size:12px;border-radius:6px;padding:4px 8px;background:#e5f4ed;color:#065949}
+:is(#inverseResult,#savedInverse) .outcome .hold,:is(#inverseResult,#savedInverse) td.hold{color:#81370e;background:#fff1df}
+:is(#inverseResult,#savedInverse) .sheet{margin-block:8px;max-height:324px}
+:is(#inverseResult,#savedInverse) table{table-layout:auto}
+:is(#inverseResult,#savedInverse) td,:is(#inverseResult,#savedInverse) th{padding:8px 6px;font-variant-numeric:tabular-nums;white-space:nowrap}
+:is(#inverseResult,#savedInverse) th{background:#f4f8f6;position:sticky;top:0;z-index:1}
+:is(#inverseResult,#savedInverse) .sourceId{font-weight:650;white-space:pre-wrap;overflow-wrap:anywhere;min-width:66px;max-width:186px}
+:is(#inverseResult,#savedInverse) .link{text-decoration:underline;text-underline-offset:3px;padding:0 3px;font-size:13px}
+:is(#inverseResult,#savedInverse) .basis{color:#526868;font-size:12px}
+:is(#inverseResult,#savedInverse) details{background:#f4f8f7;padding:9px 12px;border-radius:7px;margin-top:12px}
+:is(#inverseResult,#savedInverse) summary{font-weight:600;color:#056154;cursor:pointer}
+:is(#inverseResult,#savedInverse) .row{gap:8px;flex-wrap:wrap;align-items:center}
+:is(#inverseResult,#savedInverse):not([hidden]) .unit{color:#527073;font-size:12px}
+#work.comparing #inverseResult,#work.complete #inverseResult{display:none}
+@media(max-width:580px){#inverseResult{margin:10px 12px;padding:12px}#inverseFields .interval{grid-template-columns:1fr}}
+@container (max-width:665px){
+ :is(#inverseResult,#savedInverse) .sheet{border:0;max-height:480px;padding:1px 3px 4px 1px}
+ :is(#inverseResult,#savedInverse) table{display:block;width:100%;min-width:0;border:0}
+ :is(#inverseResult,#savedInverse) tr:first-child{position:absolute;height:1px;width:1px;clip-path:inset(100%);overflow:hidden}
+ :is(#inverseResult,#savedInverse) tr:not(:first-child){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0;border:1px solid #d5e5e0;border-radius:8px;overflow:hidden;margin-bottom:9px;background:#fff}
+ :is(#inverseResult,#savedInverse) tr:not(:first-child) td{display:block;min-width:0;max-width:none;text-align:left;width:100%;border:0;border-bottom:1px solid #eef2f0;padding:6px 9px;white-space:normal;overflow-wrap:anywhere;line-height:1.45}
+ :is(#inverseResult,#savedInverse) td::before{content:attr(data-title);display:block;color:#536964;font-size:11px}
+ :is(#inverseResult,#savedInverse) td:nth-child(-n+2){background:#edf5f2;color:#174c43}
+ :is(#inverseResult,#savedInverse) td:last-child{grid-column:1/-1;border:0!important}
+ :is(#inverseResult,#savedInverse) td:last-child::before{display:inline;margin-right:12px}
+}
+
+#savedInverse{margin-block:12px;background:#f2f8f6;border-radius:9px;padding:11px 14px;color:#244943;font-size:13px;line-height:1.6;overflow-wrap:anywhere;container-type:inline-size}
+#savedInverse>summary{font-size:14px;font-weight:650;padding-block:4px}
+#savedInverse p{margin:10px 0}
+#work.complete #toInverse{display:none}

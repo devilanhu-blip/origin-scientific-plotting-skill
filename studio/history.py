@@ -191,6 +191,8 @@ def _title(plan):
         mode=data["replicates"]["mode"]
         return "replicates",{"raw":"原始观测与计数","mean_sd":"独立重复 · 均值与样本 SD",
                              "mean_sem":"独立重复 · 均值与 SEM"}[mode]
+    if "inverse" in data:
+        return "inverse","标准曲线 · 线性校准反算"
     if "calibration" in data:
         return "calibration","标准曲线 · 线性拟合"
     if "standards" in data:

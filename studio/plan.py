@@ -3,7 +3,7 @@ import hashlib
 import json
 import re
 import unicodedata
-from . import arrhenius, continuous, partitions, replicates
+from . import arrhenius, continuous, inverse, partitions, replicates
 from .scientific_checks import check_selection
 
 from .calibration import FIELDS, MIN_STANDARDS, calibrate, filter_standards, validate_calibration
@@ -40,10 +40,10 @@ UNSUPPORTED = {
     "fit": "仅支持无拟合、显式标准曲线或一级 Arrhenius 分析",
     "model": "请使用 fit=calibration 明确选择标准曲线",
     "extrapolate": "标准曲线只覆盖选中标准的 X 范围",
-    "inverse": "暂不支持未知样反算",
     "exclude": "不得从已选标准中删点",
 }
 ALLOWED = {
+    "inverse",
     "replicates",
     "partition",
     "job",
@@ -93,6 +93,7 @@ def unsupported(key, location):
 
 
 def validate_options(request):
+    yield from inverse.options(request)
     yield from replicates.options(request)
     yield from partitions.options(request,check_label)
     if "style_order" in request and (not valid_order(request["style_order"])
@@ -509,6 +510,7 @@ def compile_plan(snapshot, request, *, runs=None):
             "GROUP_REQUIRED",
             "ARRHENIUS_REQUIRED",
             "PARTITION_REQUIRED",
+            "INVERSE_REQUIRED",
         }
         status = "NEEDS_CONFIRMATION" if all(d["code"] in pending for d in diagnostics) else "REJECTED"
         return status, None, diagnostics
@@ -528,6 +530,8 @@ def compile_plan(snapshot, request, *, runs=None):
     elif paired(request):
         rows, source_rows, traces = collect_paired(snapshot,request,pairs)
     elif request.get("fit") == "calibration":
+        if "inverse" in request:
+            observations=inverse.read_table(snapshot,request,x,y)
         rows, source_rows, calibration = calibrate(snapshot, request, x, y)
         minimum = MIN_STANDARDS
     elif request.get("standards_only"):
@@ -611,6 +615,9 @@ def compile_plan(snapshot, request, *, runs=None):
         chart.update(fit_rows=analysis["included_rows"],row_range=[rows[0]["source_row"],rows[-1]["source_row"]])
     if calibration:
         data.update(model="linear", source_rows=source_rows, calibration=calibration)
+        if "inverse" in request:
+            data["inverse"]=inverse.calculate(request,observations,data)
+            chart["inverse"]=True
         chart.update(standard_rows=calibration["standard_rows"],
                      row_range=[rows[0]["source_row"], rows[-1]["source_row"]] if rows else [])
     if calibration or analysis:
@@ -627,6 +634,8 @@ def compile_plan(snapshot, request, *, runs=None):
     delivery = delivery_for(request)
     if stats:
         delivery["attachments"].extend(["replicates.json","replicates.txt"])
+    if "inverse" in data:
+        delivery["attachments"].extend(["calibration.json","inverse.json","inverse.txt"])
     scope = calibration or standards
     if scope and scope.get("acknowledge_similar_roles") is False:
         # The picker may display the choices, but this partial state has no fit,
@@ -665,6 +674,8 @@ def compile_plan(snapshot, request, *, runs=None):
         version = "P14a"
     if stats:
         version = "P14b"
+    if "inverse" in data:
+        version = "P15"
     execution = dict(
         target_engine="origin",
         capability_version=version,

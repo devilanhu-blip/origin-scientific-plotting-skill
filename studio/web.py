@@ -33,6 +33,7 @@ EXPERIMENTS = {
     "cycles": "SIMULATED_partition",
     "repeat-wide": "SIMULATED_replicates_wide",
     "repeat-long": "SIMULATED_replicates_long",
+    "inverse": "SIMULATED_inverse",
     "arrhenius": "SIMULATED_arrhenius",
     "arrhenius-si": "SIMULATED_arrhenius_si",
     "dual": "SIMULATED_dual_width",
@@ -194,7 +195,8 @@ def picker_page(token):
     from .choices import catalog
     page = HTML.read_text("utf8")
     for name in ("picker.css", "picker.js", "samples.js", "kinetics.js", "continuous.js", "checks.js",
-                 "composition.css", "composition.js", "workspace.css", "workspace.js", "study.css", "study.js"):
+                 "composition.css", "composition.js", "workspace.css", "workspace.js", "study.css", "study.js",
+                 "inverse.css", "inverse.js"):
         text = HTML.with_name(name).read_text("utf8")
         flag = "/*__" + name.upper().replace(".", "_") + "__*/"
         require(page.count(flag) == 1 and text.strip(), "选图台组件不完整")
@@ -274,6 +276,8 @@ class App:
             names = [("delivery/" + n, n) for n in receipt["files"]]
             if "calibration.json" in receipt["generated_sha256"]:
                 names.append(("calibration.json", "拟合参数与残差"))
+            if "inverse.json" in receipt["generated_sha256"]:
+                names.extend([("inverse.txt","未知样反算和质控结果"),("inverse.json","标准、未知样和条件明细")])
             if "replicates.json" in receipt["generated_sha256"]:
                 names.extend([("replicates.txt","重复与统计报告"),("replicates.json","原始记录与各水平明细")])
             if "arrhenius.json" in receipt["generated_sha256"]:
@@ -658,7 +662,7 @@ class App:
                 if known and known == [offer["digests"][k] for k in ("data_analysis", "chart_semantics")]:
                     # The page may already hold the plotted rows. Never accept values from a page cache.
                     for field in ("rows", "cell_refs", "calibration", "standards", "error_bindings", "error_rows",
-                                  "traces","arrhenius","source_rows","job","job_rows","corrected_rows","replicates"):
+                                  "traces","arrhenius","source_rows","job","job_rows","corrected_rows","replicates","inverse"):
                         offer.pop(field, None)
                     offer["reuse_rows"] = True
                 else:

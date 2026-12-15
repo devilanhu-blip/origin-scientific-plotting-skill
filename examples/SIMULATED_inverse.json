@@ -1,0 +1,26 @@
+{
+  "data_kind": "SIMULATED",
+  "x": "浓度 [mg/L]",
+  "y": "吸光度 [1]",
+  "fit": "calibration",
+  "fit_reason": "模拟方案规定标准浓度范围内按自由截距直线校准。",
+  "role_column": "角色",
+  "standard_value": "标准",
+  "inverse": {
+    "id_column": "样号",
+    "unknown_value": "未知样",
+    "blank": "none",
+    "blank_value": "空白",
+    "qc_value": "质控",
+    "qc_tolerance": 0.05,
+    "dilution_column": "稀释倍数",
+    "x_range": [
+      0,
+      4
+    ],
+    "min_abs_slope": 0.01,
+    "independent": true,
+    "homoscedastic": true,
+    "reason": "模拟方法规定单次独立同方差测量，无需扣空白，按表中稀释倍数还原。"
+  }
+}

@@ -1,8 +1,8 @@
 # Origin scientific plotting skill
 
-[简体中文](README.zh-CN.md) · **v0.14.0-alpha.1** · [Download](https://github.com/devilanhu-blip/origin-scientific-plotting-skill/releases/tag/v0.14.0-alpha.1) · [MIT](LICENSE) · [Validation](docs/validation.md)
+[简体中文](README.zh-CN.md) · **v0.15.0-alpha.1** · [Download](https://github.com/devilanhu-blip/origin-scientific-plotting-skill/releases/tag/v0.15.0-alpha.1) · [MIT](LICENSE) · [Validation](docs/validation.md)
 
-[Split interleaved samples by condition and cycle](docs/cycles.md), preserving the acquisition order of every trace. [Inspect individual readings and counts](docs/repeats.md) in wide or long tables. With an explicit independent design, compare the mean with sample SD or SEM and trace each point to its source cells. Origin projects contain editable input cells, linked row formulas and error plots.
+[Review a mixed calibration table](docs/inverse.md) before estimating any unknown concentration. Choose a standards-only view, a linear fit, or an explicit inverse method. Trace each result through the measured interval, dilution, quality controls and response uncertainty. The optional Origin worker links an editable Prediction sheet to FitLinear.
 
 Open a local CSV or select an XLSX area, check the axes and compare three styles in a browser. With the optional Windows connector, Studio creates an editable Origin project, exports PNG and PDF, then reopens a copy to test a cell edit and an axis-title edit. All examples are simulated.
 
@@ -23,6 +23,7 @@ These are native Origin exports from one project. Try **连续变化法** on the
 | [Compare samples](docs/samples.md) | Shared X with two error columns, a grouping column or separate X/Y pairs | Per-sample source rows, error bindings or independent grids |
 | [Create a 16∶9 slide](docs/presentation.md) | Choose the page separately from the style | An editable widescreen graph, 2400 × 1350 PNG or vector PDF |
 | Compare [ordered phases](docs/ordered.md) or [fit a calibration](docs/calibration.md) | Studio, optionally with `--native` | Phase boundaries or retained standards and residuals |
+| [Estimate concentrations from a standard curve](docs/inverse.md) | Unknowns, controls and an explicit method | Reportable range, dilution, conditional standard uncertainty and editable calculations |
 | [Revise one series](docs/appearance.md) and reuse a version | Studio → 系列细调 / 实验室预设 | A local versioned appearance without research data |
 | [Request an 85 mm PDF](docs/pdf-width.md) | Studio with `--native` and [pypdf](requirements-layout.txt) | Original vector page, scaled PDF and measured size |
 | Edit a graph in Origin | Studio with `--native` on the [tested Windows build](docs/dependencies.md) | Editable OPJU and a choice of PNG, PDF or both |

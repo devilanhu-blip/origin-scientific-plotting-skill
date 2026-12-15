@@ -3,7 +3,7 @@ from __future__ import annotations
 import csv, json, shutil, math
 from contextlib import contextmanager
 
-from . import native_fit, native_errors, native_kinetics, native_replicates, page_layout
+from . import native_fit, native_errors, native_inverse, native_kinetics, native_replicates, page_layout
 from .artifacts import generated_names
 from .selection import file_hash, persist, require, revalidate
 from .source import unit_key
@@ -301,6 +301,8 @@ def validate_xy(plan, out):
     )
     if "calibration" in data:
         task.update(mode="standards", fit={"model":"linear", **data["calibration"]})
+        if "inverse" in data:
+            task.update(mode="inverse",inverse=data["inverse"])
     if "standards" in data:
         require("calibration" not in data and data["model"]=="none" and not data["error_bindings"],
                 "Screening standards cannot enable a fit or error bars")
@@ -361,7 +363,10 @@ def validate_xy(plan, out):
                 f"Source and canonical table differ at source row {line}",
             )
         require(next(reader, None) is None and next(saved, None) is None, "Extra observations in input")
-    persist(out / "validation.json", dict(passed=True, rows=len(data["rows"]), columns=names))
+    validation=dict(passed=True, rows=len(data["rows"]), columns=names)
+    if "inverse" in data:
+        validation["inverse_recheck"]=native_inverse.validate(plan,out,headers)
+    persist(out / "validation.json", validation)
 
 
 def axis_text(c):
@@ -420,6 +425,7 @@ def checked_session(folder, plan):
                 self.y_override = None
                 self.h_override = None
                 self.kinetic_edits = None
+                self.prediction_edit = None
                 if hasattr(self,"stats_base"):
                     self.stats_edit=None
                     self.stats_expected=self.stats_base
@@ -445,6 +451,8 @@ def checked_session(folder, plan):
                     native_errors.check_columns(self.op, sheet, "errors" in data)
                 units = [c["unit"] for c in input_axes(data)]
                 require(sheet.get_labels("U")[: len(units)] == units, "工作表单位变化")
+            if getattr(self,"prediction_ready",False):
+                native_inverse.inspect_sheet(self,source_only=True)
             if self.notes is not None:
                 notes = self.op.find_sheet("w", "[StudioData]Provenance")
                 require(
@@ -550,6 +558,8 @@ def build(s, plan):
         info["Method"] = "Origin FitLinear / unweighted / free intercept"
         info["Scope"] = f"{fit['n']} standards from {d['row_count']} records / no extrapolation"
         info["Residual"] = "Observed Y minus fitted Y"
+        if "inverse" in d:
+            info.update(native_inverse.metadata(d))
     elif traces:
         info["Method"] = plan["chart_semantics"]["kind"] + " / source order per sample / no fit"
         if s.partitioned:
@@ -596,6 +606,9 @@ def build(s, plan):
     if s.linear_fit:
         graph = native_fit.create(s, sheet)
         s.plot_bindings.append((1, 1, native_fit.SAMPLES))
+        if "inverse" in d:
+            native_inverse.configure(s,d)
+            graph.activate()
     else:
         options={"partitioned":True} if "partition" in d else {}
         graph = s.plot_xy(sheet, kind, s.plot_bindings, half_width=s.half_width, **options)
@@ -766,6 +779,8 @@ def observe(s):
         result["y_limits"] = list(layer.axis("y").limits[:2])
     if s.linear_fit:
         result["fit"] = native_fit.observe(s)
+        if getattr(s,"prediction_ready",False):
+            result["prediction"]=native_inverse.inspect_sheet(s)
     if s.arrhenius:
         result["kinetics"] = native_kinetics.inspect_sheet(sheet,s.kinetic_data,s.kinetic_edits)
         result["physical"] = native_kinetics.physical(result["fit"])
@@ -832,7 +847,7 @@ def read_plot(op, layer, p, i, col, source=XY, *, graph_name=GRAPH):
     )
 
 
-def compare(o, plan, edit=None, h_edit=None, *, temperature_swap=False):
+def compare(o, plan, edit=None, h_edit=None, *, temperature_swap=False, reading_edit=None):
     data = plan["data_analysis"]
     repeated = "replicates" in data
     if repeated:
@@ -849,6 +864,8 @@ def compare(o, plan, edit=None, h_edit=None, *, temperature_swap=False):
                     "Arrhenius physical result changed")
         native_fit.compare(o["fit"], line, data, plan["appearance"]["fit_line"], edit,
                            observed=o.get("kinetics"),changed_inputs=temperature_swap)
+        if "inverse" in data:
+            native_inverse.verify(o,data,edit,reading_edit)
     else:
         plots = o["plots"] if len(styles) > 1 else [o]
     if "error" in data or "errors" in data:
@@ -958,6 +975,34 @@ def check_temperature_edit(s, plan, probes, pristine, reopened):
                 unchanged_rates=True,edited_sha256=file_hash(target),physical=replay["physical"])
 
 
+def check_prediction_edit(s,plan,probes,pristine,reopened,*,qc=False):
+    """Edit a response without touching the standards, then restore from the immutable copy."""
+    inv=plan["data_analysis"]["inverse"]
+    test=native_inverse.change_response(s,inv,qc=qc)
+    name="qc" if qc else "unknown"
+    changed=s.save(probes/(name+".opju"))
+    s.reopen(changed)
+    state=observe(s)
+    persist(probes/(name+".json"),state)
+    compare(state,plan,reading_edit=test)
+    require(state["fit"]==reopened["fit"] and state["plots"]==reopened["plots"],
+            "A nonstandard sample changed the fit")
+    before=reopened["prediction"]["columns"]
+    after=state["prediction"]["columns"]
+    if qc:
+        require(set(after["E"])=={3} and all(v is None for k in "FGHI" for v in after[k]),
+                "A failing quality control left reportable unknown values")
+    else:
+        i=after["J"].index(test["source_row"])
+        require(after["F"][i] is not None and after["F"][i]!=before["F"][i]
+                and all(before[k][j]==after[k][j] for k in before for j in range(len(before[k])) if i!=j),
+                "Changing a sample failed to update its own result in isolation")
+    s.restore_values=True
+    s.reopen(pristine)
+    require(observe(s)==reopened,"Unmodified predictions failed to restore")
+    return dict(**test,sha256=file_hash(changed),checked=True)
+
+
 def exercise(s, out, plan):
     if "job" in plan["data_analysis"]:
         from .native_job import exercise as sample_exercise
@@ -1012,6 +1057,10 @@ def exercise(s, out, plan):
         checks["width_only_edit"] = check_width_edit(s,plan,probes,copy,reopened)
     if s.arrhenius:
         checks["temperature_edit"]=check_temperature_edit(s,plan,probes,copy,reopened)
+    if "inverse" in plan["data_analysis"]:
+        checks["inverse_unknown"]=check_prediction_edit(s,plan,probes,copy,reopened)
+        if plan["data_analysis"]["inverse"]["qc"]:
+            checks["inverse_qc"]=check_prediction_edit(s,plan,probes,copy,reopened,qc=True)
     s.check("probe")
     op = s.op
     graph = op.find_graph(GRAPH)
@@ -1021,6 +1070,8 @@ def exercise(s, out, plan):
         others = reopened["plots"][0]["y"][1:]
         if all(y == changed for y in others):
             changed = 0.25 if first != 0.25 else 0.5
+    if "inverse" in plan["data_analysis"]:
+        changed=native_inverse.changed_standard(plan["data_analysis"])
     sheet = op.find_sheet("w", XY)
     s.check("edit-copy")
     sheet.activate()
@@ -1048,6 +1099,8 @@ def exercise(s, out, plan):
         graph = style_graph(s, plan, graph)
     if s.linear_fit:
         native_fit.recalculate_copy(s)
+        if "inverse" in plan["data_analysis"]:
+            native_inverse.recalculate(s)
         # FitLinear owns the auto-generated legend. Re-apply the chosen style after running it.
         graph = style_graph(s, plan, op.find_graph(GRAPH))
     graph[0].axis("x").title = "Studio edit check"
@@ -1073,6 +1126,13 @@ def exercise(s, out, plan):
         checks["edited_pair_states"] = native_errors.prove_pairs(s, check["errors"])
         require(observe(s) == check, "The edited error copy changed during visibility verification")
     if s.linear_fit:
+        if "inverse" in plan["data_analysis"]:
+            prior=reopened["prediction"]["columns"]
+            after=check["prediction"]["columns"]
+            require(prior["C"]==after["C"] and (prior["R"]!=after["R"] or prior["S"]!=after["S"]),
+                    "Updating the standard did not refresh the inverse model")
+            checks["inverse_standard"]=dict(cell="XYData!B1",before=first,after=changed,
+                status_before=prior["E"],status_after=after["E"],checked=True)
         if s.arrhenius:
             a,b=reopened["kinetics"],check["kinetics"]
             require(a["x"]==b["x"] and a["temperature"]==b["temperature"] and
@@ -1107,6 +1167,8 @@ def exercise(s, out, plan):
     elif s.linear_fit:
         persist(out / "calibration.json", native_fit.summary(plan["data_analysis"], restored["fit"], probe))
         generated["calibration.json"] = file_hash(out / "calibration.json")
+        if "inverse" in plan["data_analysis"]:
+            generated.update(native_inverse.reports(plan,restored,checks,out))
     return dict(
         project_sha256=sha,
         generated_sha256=generated,

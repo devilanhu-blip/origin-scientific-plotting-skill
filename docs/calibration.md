@@ -4,6 +4,8 @@
 
 ## 先核对哪几行是标准
 
+只画标准点、拟合标准曲线和[反算未知样](inverse.md)是三项独立选择。反算须逐项给出样号、空白处理、有效范围、倍数、质控条件和统计依据。只请求线性拟合时，不会计算未知样浓度。
+
 **先看点。** 选择“仅看标准点”，给出角色列与原文。也可给 Agent 传 `standards_only: true`、`role_column` 和 `standard_value`，不要再传 `fit` 或拟合依据。先看[七个模拟标准点](../examples/SIMULATED_standards.json)的选择。标准数据表只包含纳入行，计划保留原始混表和排除理由。两条及以上有效标准可进入原生散点确认。单点仅作离线核对。随后若改为线性校准，再提供适用依据，重新检查名单并另行确认。
 
 **相近角色要先核对。** 例如 `标准` 与带尾空格的 `标准␠`，或 `STD` 与 `std`。界面列出逐字纳入的行和可能误排的原文。请先核对原表。只有确认这些行应保持排除时才勾选。需要更正时重新选择规则或选入经核对的新副本。更换来源、选区、轴、角色值或拟合依据须重新核对。绝不按拟合优度自动增删点。
@@ -32,7 +34,7 @@ python -I -B -X utf8 launch.py --native examples/SIMULATED_calibration.csv
 Studio minimizes the sum of squared vertical residuals over all declared standards. The intercept and slope are free. Residuals are observed Y minus fitted Y. Supply a traceable reason for choosing a line, such as a method section and the validated concentration interval. The program cannot infer experimental validity from the text.
 
 - At least three observations and two distinct X values are required. Preserve replicates and original order. A missing standard value, a recognized unresolved role such as “待确认” or a conflicting unit stops the plan. Review other role labels and the method text manually. A constant response has undefined R² and is restricted to offline inspection.
-- The role filter selects rows by exact text. Check every exclusion. No automatic blank subtraction, weighting, outlier removal, forced origin, extrapolation or inverse prediction is performed.
+- The role filter selects rows by exact text. Check every exclusion. This fit uses no blank subtraction, weighting, outlier removal, forced origin or extrapolation. [Bounded inverse calibration](inverse.md) requires a separate explicit request.
 - The fitted line covers the minimum to maximum included X. A point at zero is retained. A blank only participates if the operator has explicitly classified it as a standard under the experimental method.
 
 ## Agent request

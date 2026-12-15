@@ -1,5 +1,9 @@
 # Changes
 
+## v0.15.0-alpha.1 · Trace unknown concentrations to a bounded linear calibration
+
+[Review a mixed calibration table](docs/inverse.md) before estimating any unknown concentration. Choose a standards-only view, a linear fit, or an explicit inverse method. Trace each result through the measured interval, dilution, quality controls and response uncertainty. The optional Origin worker links an editable Prediction sheet to FitLinear.
+
 ## v0.14.0-alpha.1 · Separate experimental cycles and inspect independent replicate measurements
 
 [Split interleaved samples by condition and cycle](docs/cycles.md), preserving the acquisition order of every trace. [Inspect individual readings and counts](docs/repeats.md) in wide or long tables. With an explicit independent design, compare the mean with sample SD or SEM and trace each point to its source cells. Origin projects contain editable input cells, linked row formulas and error plots.

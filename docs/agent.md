@@ -61,6 +61,7 @@ With `--once`, an unavailable native environment or an invalid prefill can retur
 
 - [Shared X](shared-x.md) and [ordered phases](ordered.md) preserve selected order. A connecting line does not specify a fitted model.
 - [Standard curves](calibration.md) require a model rationale and explicit standards. [Error bars](half-width.md) require a separately supplied same-unit absolute half-width with its source and meaning.
+- [Inverse calibration](inverse.md) requires method evidence, exact roles and IDs, a declared working interval and slope threshold, blank treatment, dilution and any applicable quality controls. A fit alone never opts in to inverse prediction. Check the measurement and its uncertainty before reporting an original-sample concentration.
 - [Local styles](appearance.md) affect appearance. The optional [85 mm PDF](pdf-width.md) targets visible page width. Neither choice supplies experimental assumptions.
 
 An agent without access to the local process, filesystem or the installed application can explain the workflow or prepare options. Native delivery requires a suitable local host and a completed run.

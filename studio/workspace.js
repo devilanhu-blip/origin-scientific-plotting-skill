@@ -92,7 +92,9 @@ function shortFile(file){
   'delivery/corrected.pdf':'校正图 · PDF','rows.csv':'绘图数据 · CSV','plan.json':'计划 · JSON',
   'evidence.json':'验证记录','graph.png':'主图 PNG','graph.pdf':'主图 PDF',
   'corrected.png':'校正图 PNG','corrected.pdf':'校正图 PDF',
-  'calibration.json':'拟合参数与残差','job.txt':'连续变化法报告','arrhenius.txt':'活化能报告'};
+  'calibration.json':'拟合参数与残差','job.txt':'连续变化法报告','arrhenius.txt':'活化能报告',
+  'replicates.txt':'重复与统计报告','replicates.json':'原始记录与各水平明细',
+  'inverse.txt':'未知样反算和质控结果','inverse.json':'标准、未知样和条件明细'};
  return labels[file.path]||file.name||file.path
 }
 function groupFiles(out,files,active){

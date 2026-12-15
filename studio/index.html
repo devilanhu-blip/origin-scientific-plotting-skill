@@ -214,6 +214,7 @@ dialog{width:min(580px,96vw);max-height:90vh;border:1px solid var(--line);paddin
 /*__COMPOSITION_CSS__*/
 /*__WORKSPACE_CSS__*/
 /*__STUDY_CSS__*/
+/*__INVERSE_CSS__*/
 </style></head><body>
 <header><div><div class="logo"><svg viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" rx="10" fill="#075e57"/><path d="M8 8v20h21" stroke="#fff" stroke-width="1.6" fill="none"/><g fill="#a4efc9"><circle cx="13" cy="21" r="2.4"/><circle cx="19" cy="15" r="2.4"/><circle cx="25" cy="10" r="2.4"/><circle cx="26" cy="19" r="1.6"/></g></svg>Origin Studio<small>科研选图台</small></div>
 <div class="flow"><span class="badge green" id="mode">本机运行</span><button id="openWorkspace" class="link">最近工作</button><button id="environment" class="link">环境与目录</button><button id="close" class="quiet">结束会话</button></div></div></header>
@@ -266,7 +267,8 @@ dialog{width:min(580px,96vw);max-height:90vh;border:1px solid var(--line);paddin
    <button data-load="channels" aria-label="体验三系列"><b>三系列对比</b><span>共用 X 轴</span></button>
    <button data-load="cycle" aria-label="升降温示例"><b>升温与降温</b><span>分段点线图</span></button>
    <button data-load="widths" aria-label="误差棒示例"><b>对称误差棒</b><span>核对上下端点</span></button>
-   <button data-load="calibration" aria-label="标准曲线示例"><b>线性标准曲线</b><span>标准与未知样</span></button>
+   <button data-load="calibration" aria-label="标准曲线示例"><b>线性标准曲线</b><span>筛选与拟合标准点</span></button>
+   <button data-load="inverse"><b>未知样反算</b><span>量程、稀释与质控</span></button>
    <button data-load="workbook" aria-label="Excel 示例"><b>Excel 选区</b><span>三个工作表</span></button>
    <button data-load="dual"><b>两组误差棒</b><span>共用 X，各有半宽</span></button>
    <button data-load="cycles"><b>两样品两圈</b><span>核对每条轨迹的原行</span></button>
@@ -417,7 +419,7 @@ dialog{width:min(580px,96vw);max-height:90vh;border:1px solid var(--line);paddin
  </div>
 </div>
 <div id="regularModel">
-<label>分析方法<select id="analysis"><option value="">只绘图，不拟合</option><option value="standards">仅看标准点</option><option value="calibration">线性标准曲线</option><option value="arrhenius">Arrhenius · 一级反应</option></select></label>
+<label>分析方法<select id="analysis"><option value="">只绘图，不拟合</option><option value="standards">仅看标准点</option><option value="calibration">线性标准曲线</option><option value="inverse">标准曲线 · 反算未知样</option><option value="arrhenius">Arrhenius · 一级反应</option></select></label>
 <div id="fitHint" class="dim" hidden>线性校准适用于单系列、未分段的散点。</div>
 <div id="fitFields" hidden>
 <div id="kineticFields" hidden>
@@ -435,6 +437,37 @@ dialog{width:min(580px,96vw);max-height:90vh;border:1px solid var(--line);paddin
 <div id="fitReasonBox"><p id="thermalChange" class="small" hidden></p><label>线性拟合依据<textarea id="fitReason" rows="3" placeholder="请写明校准方法及适用范围" maxlength="300"></textarea></label>
 <p id="fitHintText" class="small">无权最小二乘，截距自由。仅在标准范围内画拟合线，不反算未知样。</p></div>
 <p class="small" id="pointsOnlyHint" hidden>只绘制精确匹配的标准点，不生成回归线或反算未知样。</p>
+<div id="inverseFields" hidden>
+ <fieldset><legend>样品身份</legend>
+  <label>样号列<select id="inverseId"></select></label>
+  <label>未知样的原文<input id="inverseUnknown" maxlength="160" placeholder="如 未知样"></label>
+  <p class="small">一份未知样只取一个响应，浓度列留空。所有角色按原文核对。</p>
+  <label>空白行的角色原文（可选）<input id="inverseBlankValue" maxlength="160" placeholder="没有空白行时留空"></label>
+  <label>空白处理<select id="inverseBlank"><option value="">按实验方法选择</option><option value="none">方法明确无需扣空白</option><option value="already_corrected">全表已在上游统一扣空白</option></select></label>
+  <p class="small">保留原始响应。若尚需扣空白，先按方法在数据副本中处理，不能在此重复扣除。</p>
+ </fieldset>
+ <fieldset><legend>测液浓度与稀释</legend>
+  <p id="inverseUnits" class="small"></p>
+  <div class="interval"><label>测液下限<input id="inverseLow" inputmode="decimal" placeholder="含下限" maxlength="42"></label>
+   <label>测液上限<input id="inverseHigh" inputmode="decimal" placeholder="含上限" maxlength="42"></label></div>
+  <label>方法允许的最小绝对斜率<input id="inverseSlope" inputmode="decimal" maxlength="42" placeholder="按校准方法给出正值"></label>
+  <label>稀释倍数来源<select id="inverseDSource"><option value="">请选择</option><option value="column">原表逐样给定</option><option value="common">全部未知样使用同一倍数</option></select></label>
+  <label id="inverseColBox" hidden>稀释倍数列<select id="inverseCol"></select></label>
+  <label id="inverseFactorBox" hidden>统一稀释倍数<input id="inverseFactor" maxlength="42" inputmode="decimal" placeholder="未稀释请填 1"></label>
+  <p class="small">先按测液判断是否在有效区间，再乘倍数 D。超限不计算原样浓度。</p>
+ </fieldset>
+ <fieldset><legend>质控与统计条件</legend>
+  <label>质控行的角色原文（可选）<input id="inverseQc" maxlength="160" placeholder="没有质控行时留空"></label>
+  <label id="inverseToleranceBox" hidden>质控允许的绝对偏差<input id="inverseTolerance" maxlength="42" inputmode="decimal" placeholder="与浓度同单位"></label>
+  <p class="small">质控行使用 X 列中的已知浓度。未通过时停止全部反算。</p>
+  <label>反算依据<textarea id="inverseReason" maxlength="500" rows="3" placeholder="说明单次测量、适用条件、空白和稀释处理"></textarea></label>
+  <label class="checks"><input type="checkbox" id="inverseIndependent">已核对各响应相互独立，每份未知样只测一次。</label>
+  <label class="checks"><input type="checkbox" id="inverseEqual">已核对该范围内的响应可采用同方差模型。</label>
+  <p class="small">只计响应波动的一阶标准不确定度。未计入标准配制、稀释和空白等其他来源。</p>
+ </fieldset>
+ <p id="inverseChange" class="small" role="status" hidden></p>
+ <button type="button" id="toInverse" hidden>查看反算结果与质控 ↑</button>
+</div>
 </div>
 <div id="widthBlock"><label class="checks"><input type="checkbox" id="useWidth">绘制对称 Y 误差棒</label>
 <p class="small" id="widthHint">按原行提供与 Y 同单位的绝对半宽。</p>
@@ -506,6 +539,15 @@ dialog{width:min(580px,96vw);max-height:90vh;border:1px solid var(--line);paddin
  <div class="legend" id="correctedLegend" aria-label="校正图系列图例"></div>
 </div></div>
 <div class="meta dim"><span id="facts">根据表格核对坐标</span><button id="overlapRecords" class="link" hidden>查看重合记录</button><span id="kindHint">原生默认页</span></div>
+<section id="inverseResult" tabindex="-1" aria-label="未知样反算预览" hidden>
+ <div class="row"><h3>未知样反算</h3><div id="inverseCounts" class="outcome" role="status"></div></div>
+ <p id="inverseRange"></p>
+ <p class="basis" id="inversePolicy"></p>
+ <div id="inverseGrid"></div>
+ <details id="inverseDetails"><summary>质控、空白与不确定度</summary>
+  <div id="inverseControls"></div><div id="inverseStats"></div>
+ </details>
+</section>
 <div id="levelCursor" hidden>
  <div class="row"><label>定位均值<select id="levelPicker"></select></label><button id="toOrigins" class="link">核对这个水平的原值</button></div>
  <p id="levelHint" role="status"></p>
@@ -609,6 +651,10 @@ dialog{width:min(580px,96vw);max-height:90vh;border:1px solid var(--line);paddin
 </article>
 <div class="out box" id="result" hidden aria-live="polite"><div class="row"><h2 id="status"></h2><button id="folder" class="link">打开结果目录</button></div><p id="msg"></p><div class="chips" id="downloads"></div>
 <p class="dim" id="totalTime" hidden></p>
+<details id="savedInverse" class="inversePanel" hidden>
+ <summary id="savedInverseTitle">查看本次逐样结果与质控</summary>
+ <div id="savedInverseBody"></div>
+</details>
 <div id="takeaway" hidden>
  <div class="row"><strong>本机结果索引</strong><button id="copyIndex" class="link">复制索引路径</button></div>
  <input aria-label="本机索引路径" id="indexPath" readonly>
@@ -1203,6 +1249,10 @@ function showUnits(){
  }
  box.hidden=!box.childElementCount
 }
+function changedAxis(){
+ if(!inverseMode())return changedInput();
+ reconsiderInverse(true);return true
+}
 function setCount(count,preset){
  const xValues=Array.from({length:seriesCount},(_,i)=>$('x'+(i||''))?.value||'');
  const retained=ys().map((node,i)=>({value:node?.value||'',label:$('tag'+i)?.value||''}));
@@ -1227,7 +1277,7 @@ function setCount(count,preset){
   if(count>1)row.append(nameLabel);else row.style.gridTemplateColumns='1fr';
   sel.onchange=()=>{
    field.value=lookup(sel.value)?.quantity||'';
-   if(changedInput()){delete explicitUnits.y_unit}
+   if(changedAxis()){delete explicitUnits.y_unit}
    else if(seriesCount===2&&confirmedSeries?.widths&&$('useWidth').checked){
     const previous=confirmedSeries,order=slotOrder(previous.ids,sampleKeys(choose()));
     if(order)moveWidths(previous,order);
@@ -1294,20 +1344,20 @@ function drawErrors(el,rows,xx,yy,sx,sy,pen){
   if(draw.length)svg(el,'path',{d:draw.join(''),stroke:pen.error_color||pen.color,'stroke-width':1.2,fill:'none'})
  }
 }
-function fitEnabled(){return $('analysis').value==='calibration'||kinetic()}
+function fitEnabled(){return $('analysis').value==='calibration'||inverseMode()||kinetic()}
 function screenOnly(){return $('analysis').value==='standards'}
 function hasScreen(){return fitEnabled()||screenOnly()}
 function resetFit(){
- clearRoleReview();resetKinetics();
+ clearRoleReview();resetKinetics();resetInverse();
  $('analysis').value='';$('fitReason').value='';$('fitScope').value='';
  $('standardValue').value='';$('roleColumn').value='';syncFit()
 }
 function syncFit(){
  const active=hasScreen(),errors=$('useWidth').checked;
- syncKinetics();
+ syncKinetics();syncInverse();
  $('fitReasonBox').hidden=screenOnly();$('pointsOnlyHint').hidden=!screenOnly();
- $('fitScope').disabled=screenOnly();
- if(screenOnly())$('fitScope').value='role';
+ $('fitScope').disabled=screenOnly()||inverseMode();
+ if(screenOnly()||inverseMode())$('fitScope').value='role';
  $('traceCheck').hidden=$('widthCheck').hidden=true;$('widthFields').hidden=!errors;
  const separate=grouped()||paired()||studyMode();
  $('useWidth').disabled=active||seriesCount>2||separate;updateParents();
@@ -1342,7 +1392,7 @@ function clearRoleReview(){
  $('roleNear').replaceChildren();set('roleExact','')
 }
 function roleIdentity(c){
- return JSON.stringify([st.session,c.data_kind,c.x,c.y,c.x_unit,c.y_unit,c.fit,c.standards_only,c.fit_reason,c.role_column,c.standard_value,c.all_standards])
+ return JSON.stringify([st.session,c.data_kind,c.x,c.y,c.x_unit,c.y_unit,c.fit,c.standards_only,c.fit_reason,c.role_column,c.standard_value,c.all_standards,c.inverse])
 }
 function showRoleReview(d,c){
  clearRoleReview();roleReview={key:roleIdentity(c),hash:d.similar_roles_sha256};
@@ -1355,6 +1405,7 @@ function showRoleReview(d,c){
 }
 $('roleAck').onchange=()=>update(0);
 function fitDisplay(p){
+ showInverse(p);
  $('energyResult').hidden=!p.arrhenius;
  if(p.arrhenius){kineticResults(p);return}
  const f=p.calibration||p.standards;if(!f)return;
@@ -1362,7 +1413,7 @@ function fitDisplay(p){
  $('fitReview').hidden=false;
  set('fitAction',screen?'核对标准行与排除依据':'核对标准行、排除记录与残差');
  set('fitEquation',screen?'仅标准点 · 未拟合':fitSummary(f));
- set('fitCounts',f.n+' 个标准　·　排除 '+f.excluded_rows.length+' 行'+(screen?'':'　·　X 范围 '+f.x_range.join(' – ')+' '+p.x.unit));
+ set('fitCounts',f.n+' 个标准　·　'+(p.inverse?'未参与拟合 ':'排除 ')+f.excluded_rows.length+' 行'+(screen?'':'　·　标准 X 范围 '+f.x_range.join(' – ')+' '+p.x.unit));
  set('fitUnits',screen?'按角色原文纳入标准点。原行 '+rowList(f.standard_rows):'斜率单位 '+f.slope_unit+'，截距单位 '+f.intercept_unit+'。残差为实测值减拟合值。'+(f.r_squared_reason||''));
  const table=$('fitTable');
  const add=(row,tag='td')=>{const tr=element('tr','');for(const text of row)tr.append(element(tag,text));table.append(tr)};
@@ -1408,6 +1459,7 @@ function prefillProposal(seed){
   $('analysis').value='calibration';$('fitScope').value=seed.fit.all_standards?'all':'role';
   $('roleColumn').value=seed.fit.role_column||'';$('standardValue').value=seed.fit.standard_value||'';
   $('fitReason').value=seed.fit.reason;
+  if(seed.inverse)restoreInverse(seed.inverse)
  }
  if(seed.error&&!seed.replicates){
   $('useWidth').checked=true;$('widthColumn').value=seed.error.header;
@@ -1468,6 +1520,7 @@ function choose(){
   else{c.fit='calibration';c.fit_reason=$('fitReason').value.trim()}
   if($('fitScope').value==='all')c.all_standards=true;
   if($('fitScope').value==='role'){c.role_column=$('roleColumn').value;c.standard_value=$('standardValue').value}
+  if(inverseMode())c.inverse=collectInverse()
  }
  if(roleReview&&roleReview.key!==roleIdentity(c))clearRoleReview();
  if(roleReview&&$('roleAck').checked){
@@ -1476,6 +1529,7 @@ function choose(){
  return c
 }
 function unavailable(msg,bad=false){
+ $('inverseResult').hidden=$('toInverse').hidden=true;
  $('levelCursor').hidden=true;
  if(st?.proposal?.rebinding)$('sourceRenewed').hidden=true;
  $('overlapRecords').hidden=true;
@@ -1534,6 +1588,7 @@ function update(delay=130){
  if(!kinetic()&&hasScreen()&&!$('fitScope').value)return unavailable('请确认标准范围，含未知样的混合表应按角色筛选。');
  if(!kinetic()&&hasScreen()&&!c.all_standards&&(!c.role_column||!c.standard_value))return unavailable('请选择角色列，并填写代表标准的原文。');
  if(c.fit&&!c.fit_reason)return unavailable('请提供选择线性拟合的实验依据。');
+ if(c.inverse){const missing=inverseIssue(c.inverse);if(missing)return unavailable(missing)}
  }
  async function checkLatest(){
  if(seq!==sequence||busy)return;
@@ -1560,11 +1615,14 @@ function update(delay=130){
  }catch(e){
   if(seq!==sequence)return;
   const near=e.diagnostics?.find(d=>d.code==='SIMILAR_ROLES');
-   if(near&&near.similar_roles&&near.excluded_rows&&!e.diagnostics.some(d=>d.recovery)){
+   if(!c.inverse&&near&&near.similar_roles&&near.excluded_rows&&!e.diagnostics.some(d=>d.recovery)){
    showRoleReview(near,c);
    return unavailable('请核对上方相似的角色原文。只有逐字匹配的行才会纳入。',true)
   }
   let message=e.message;
+  if(c.inverse&&e.diagnostics?.length){
+   message=e.diagnostics.map(d=>[inverseLocation(d.location),d.reason].filter(Boolean).join(' · ')).join('　')
+  }
   if(c.job&&e.diagnostics?.length)message=e.diagnostics.map(d=>d.location+' · '+d.reason).join('　');
   unavailable(message
     .replace(/job\.recipe\./g,'配方表 ').replace(/job\.reading\./g,'读数表 ').replace(/job\.reason/g,'校正依据')
@@ -1586,7 +1644,7 @@ function update(delay=130){
     .replace(/reaction_order/g,'反应级数').replace(/transform/g,'坐标变换')
     .replace(/standard_value/g,'标准的原文').replace(/role_column/g,'角色列').replace(/fit_reason/g,'拟合依据')
     .replace(/y_quantity/g,'共同 Y 量名').replace(/。；/g,'。 '),true);
-  if(e.diagnostics)scientificIssues(e.diagnostics)
+  if(e.diagnostics)scientificIssues(c.inverse?e.diagnostics.map(inverseDiagnostic):e.diagnostics)
  }
  }
  // Discrete buttons already produce one action. Only text edits need debounce.
@@ -1675,7 +1733,7 @@ async function load(kind,file,supplied=null){
   $('dataKind').disabled=s.simulated;$('dataKind').value=s.simulated?'SIMULATED':'';
   resetLook();styleScope='';style='clean';$('pageWidth').value='origin_default';$('labName').value='';$('styleList').replaceChildren();labEntries=[];++librarySeq;
   showPanel('data');styleTab('cards');
-  for(const key of ['x','roleColumn','widthColumn','widthColumn2','groupHeader'])optionList($(key));
+  for(const key of ['x','roleColumn','widthColumn','widthColumn2','groupHeader','inverseId','inverseCol'])optionList($(key));
   showShape('shared');$('traceDetails').open=false;resetWidths();resetFit();$('fitDetails').open=false;
   initialChoice='';explicitUnits={};$('proposalNote').hidden=true;
   clearFinish();$('saveFinish').checked=false;
@@ -1745,12 +1803,21 @@ for(const k of ['','2']){
  };
  for(const id of ['widthSource','widthMeaning','widthUnit'])$(id+k).oninput=()=>update()
 }
-$('analysis').onchange=()=>{const method=$('analysis').value;resetFit();$('analysis').value=method;update(0)};
+$('analysis').onchange=()=>{
+ const method=$('analysis').value,keep=$('fitScope').value==='role'&&['standards','calibration','inverse'].includes(method);
+ const role=$('roleColumn').value,value=$('standardValue').value,basis=$('fitReason').value;
+ resetFit();$('analysis').value=method;
+ if(keep){
+  $('fitScope').value='role';$('roleColumn').value=role;$('standardValue').value=value;
+  if(method!=='standards')$('fitReason').value=basis
+ }
+ update(0)
+};
 $('fitScope').onchange=()=>{$('standardValue').value='';$('roleColumn').value='';update(0)};
 $('roleColumn').onchange=()=>{$('standardValue').value='';update(0)};
 for(const id of ['fitReason','standardValue'])$(id).oninput=()=>update();
 $('x').onchange=()=>{
- if(changedInput()){delete explicitUnits.x_unit}
+ if(changedAxis()){delete explicitUnits.x_unit}
  else if(!st.proposal?.draft||committedBindings||st.proposal.choice.x){delete explicitUnits.x_unit;resetWidths();resetFit()}
  unit('x');if(st.proposal?.draft&&explicitUnits.x_unit)$('x_unit').value=explicitUnits.x_unit;
  $('connect').checked=false;update(0)
@@ -1759,7 +1826,7 @@ for(const b of $('plotMode').children)b.onclick=()=>{chooseKind(b.dataset.kind);
 $('reason').oninput=()=>{$('connect').checked=false;update()};
 $('connect').onchange=()=>update(0);
 $('segmentMode').onchange=()=>{renderSegments();update(0)};
-for(const id of ['x_unit','y_unit','yQuantity'])$(id).oninput=()=>{changedInput();$('connect').checked=false;update()};
+for(const id of ['x_unit','y_unit','yQuantity'])$(id).oninput=()=>{changedAxis();$('connect').checked=false;update()};
 for(const b of $('seriesCount').children)b.onclick=()=>{
  if(Number(b.dataset.count)!==seriesCount){reconsiderUnits();setCount(Number(b.dataset.count));if(paired())pairedUnit();$('connect').checked=false;update(0)}
 };
@@ -1837,8 +1904,9 @@ $('draw').onclick=()=>{
   show.push(['纳入规则',f.all_standards?'全表均为标准':f.role_column+' = 「'+f.standard_value+'」'],
     ['排除原行',rowList(f.excluded_rows.map(v=>v.source_row))]);
   if(p.standards)show.push(['分析','仅显示标准样观测，未拟合']);
-  else show.push(['线性依据',f.reason],['分析','无权、自由截距 · 仅标准范围 · 不反算未知样'],['计划复算',fitSummary(f)])
+  else show.push(['线性依据',f.reason],['分析',p.inverse?'无权、自由截距 · 标准点拟合 · 仅在确认区间反算':'无权、自由截距 · 仅标准范围 · 不反算未知样'],['计划复算',fitSummary(f)])
  }
+ if(p.inverse)inverseReview(show,p.inverse);
  if(!p.job&&p.legend)for(const [i,item] of p.legend.entries()){
   const marker=p.style.series[i];
   if(p.traces){
@@ -1874,6 +1942,8 @@ function showChecks(receipt){
 }
 async function submit(action){
  if(!plan||busy||anchor||!plan.token)return;$('confirmDialog').close();lock(true);problem();
+ const submitted=plan.inverse?{plan_id:plan.plan_id,inverse:plan.inverse}:null;
+ clearSavedInverse();
  $('publishedView').hidden=true;$('compare').disabled=true;$('takeaway').hidden=true;
  $('result').hidden=false;$('folder').hidden=true;$('downloads').replaceChildren();set('status','正在核对本次任务');$('status').className='spin';
  $('fileChecks').hidden=true;
@@ -1894,6 +1964,7 @@ async function submit(action){
    set('totalTime',(action==='native'?'确认绘制至回执':'保存计划至回执')+' '+((Date.now()-start)/1000).toFixed(1)+' 秒，含来源核对与状态查询。');
    showChecks(r);
    presentResult(r);showDelivery(r);
+   savedInverse(r,submitted);
    if(action==='plan')set('summary','已保存离线计划 · 未生成工程或图件')
   }else set('summary','任务未完成 · 无可交付文件');
  }catch(e){if(st.proposal)set('proposalNote','未完成提交');set('status','未完成提交');set('msg',e.message+'。请核对来源及任务状态，勿重复提交。')}
@@ -1903,7 +1974,7 @@ async function submit(action){
   if(once&&!plan){
    $('work').classList.add('complete');
    set('mode','一次性任务已结束');$('downloads').hidden=true;$('folder').hidden=true;
-   for(const el of document.querySelectorAll('button,input,select'))el.disabled=true;
+   for(const el of document.querySelectorAll('button,input,select,textarea'))el.disabled=true;
    for(const el of $('takeaway').querySelectorAll('button,input'))el.disabled=false;
    set('detail',action==='plan'?'请在下方查看本次计划状态与记录。':'可在下方查看结果，图件仍需目检。')
   }
@@ -1932,5 +2003,6 @@ $('close').onclick=async()=>{
 /*__COMPOSITION_JS__*/
 /*__WORKSPACE_JS__*/
 /*__STUDY_JS__*/
+/*__INVERSE_JS__*/
 window.addEventListener('resize',()=>preview());load('state');
 </script></body></html>

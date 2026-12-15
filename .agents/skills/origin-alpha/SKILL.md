@@ -1,6 +1,6 @@
 ---
 name: origin-alpha
-description: Plot experimental CSV or XLSX data with Origin Studio. 核对实验变量、选择风格与格式，按需用本机 Origin 绘制可编辑 OPJU 和 PNG/PDF。支持双表连续变化法、Arrhenius、标准曲线、分段、多样品分圈、独立重复及对称 Y 误差棒。
+description: Plot experimental CSV or XLSX data with Origin Studio. 核对实验变量、选择风格与格式，按需用本机 Origin 绘制可编辑 OPJU 和 PNG/PDF。支持双表连续变化法、Arrhenius、标准曲线与受限反算、多样品分圈、独立重复及对称 Y 误差棒。
 ---
 
 # Origin scientific plotting
@@ -66,6 +66,8 @@ On native completion verify `arrhenius.txt` and `arrhenius.json` alongside the s
 When `SIMILAR_ROLES` is reported, show the exact membership and possible spelling or whitespace variants with physical row numbers. Never acknowledge a near match on someone else's behalf. Let the operator resolve it in the picker. Check the original scale of each selected column before combining concentrations. Typing a common unit cannot rescale any observations.
 
 Use the [calibration guide](../../../docs/calibration.md). Require one X and one Y, units, an explicit linear rationale and either an all-standard declaration or a role column with the exact standard value. Confirm each excluded row. Use unweighted least squares with a free intercept within the standard range. Inspect the saved FitLinear operation, coefficients, curve and residuals in `calibration.json`. Never infer unknown concentrations, weights or validity from R².
+
+For [inverse calibration](../../../docs/inverse.md), require a separate `inverse` instruction. Verify the standards, control values and criterion, blank status, measured interval, minimum slope and each sample ID, response and dilution. Confirm independence and equal response variance with the operator. Never use the simulated thresholds in place of an experimental method. Verify dilution only after the measured solution is in range. Withhold concentrations and uncertainty outside the interval or after a failed control. Describe the response-only approximation and check the editable Prediction sheet and both reports.
 
 ## Native Y errors for one response
 

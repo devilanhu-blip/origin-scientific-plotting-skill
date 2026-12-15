@@ -65,7 +65,7 @@ PROHIBITION = re.compile(
 )
 
 
-def requests_unsupported_method(phrase):
+def requests_unsupported_method(phrase, *, inverse=False):
     # A prohibition applies to the action it modifies, not the rest of the
     # sentence. Preserve lists such as "禁止外推和反算" and "no weights or extrapolation".
     previous_end = 0
@@ -78,15 +78,22 @@ def requests_unsupported_method(phrase):
         negated_after = re.match(r"^(?: is| are)? (?:not (?:allowed|permitted|required|used)|forbidden|prohibited)\b", suffix)
         prohibited = bool(PROHIBITION.search(prefix) or negated_after) or (prohibited and continuation)
         previous_end = match.end()
-        if not prohibited:
+        # An explicit inverse-calibration request reverses only this one check.
+        prediction = inverse and re.fullmatch(r"反算|逆预测|inverse (?:calibration|prediction)|back[- ]?calculat(?:e|ion|ing)",match[0])
+        if bool(prediction)==bool(prohibited):
             return True
     return False
 
 
-def check_reason(value):
+def check_reason(value, *, inverse=False):
     if not isinstance(value, str) or len(value) > 500:
         return "请提供不超过 500 字的线性模型依据。"
     text = " ".join(unicodedata.normalize("NFKC", value).casefold().replace("’", "'").split())
+    if inverse:
+        text=re.sub(r"(?:未|没有)(?:采用|使用|进行)?(?=加权|外推|固定截距|反算)","不",text)
+        text=re.sub(r"(?:超出|超过|超|不在)(?:报告|校准|标准|指定)?(?:范围|区间|限)(?:外|时|部分|的样品|者)?(?:不|不作|不做|禁止|不得)(?:进行)?反算",
+                    "限区间内反算",text)
+        text=re.sub(r"(?:禁止|不得|严禁|不做|不允许|不要|不)(?:超出?|超过)(?:校准|标准|报告)?(?:范围|区间|限)(?:进行)?外推","禁止外推",text)
     text = text.strip(" 。.!?,;:！？")
     if text in UNKNOWN_UNITS or text in {"true", "false", "yes", "no", "是", "否", "无", "暂无", "待填写", "无依据"}:
         return "需要明确的线性模型依据，不能以占位词代替。"
@@ -100,7 +107,7 @@ def check_reason(value):
             if EXCLUDED_SUBJECT.search(phrase[:match.start()]) or EXCLUDED_OBJECT.match(phrase[match.end():]):
                 continue
             return "依据否定了拟合，请重新核对实验方法。"
-        if requests_unsupported_method(phrase):
+        if requests_unsupported_method(phrase,inverse=inverse):
             return "依据与全部标准点参与的无权、自由截距直线校准冲突。"
     return None
 
@@ -128,7 +135,7 @@ def validate_calibration(request, source):
         yield issue("CALIBRATION_KIND", "kind", "标准点使用散点图，拟合线只覆盖标准范围。")
     if "segments" in request:
         yield issue("CALIBRATION_SEGMENTS", "segments", "标准曲线不支持分段。")
-    problem = check_reason(request.get("fit_reason"))
+    problem = check_reason(request.get("fit_reason"),inverse="inverse" in request)
     if problem:
         yield issue("FIT_REASON", "fit_reason", problem)
     if "all_standards" in request:

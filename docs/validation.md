@@ -1,5 +1,9 @@
 # Validation record
 
+## v0.15.0-alpha.1 · Trace unknown concentrations to a bounded linear calibration
+
+Synthetic checks cover positive and negative slopes, repeated standard levels, exact interval endpoints, failed controls, excluded samples, unequal dilution factors and negligible residuals. Only standards enter the fit. The native checks change an unknown and a standard in separate copies, test control failure when present and restore the original. The uncertainty model assumes one independent response per unknown, equal variance and fixed reference values and dilution. No automatic blank subtraction, external method validation or multi-host verification is claimed.
+
 ## v0.14.0-alpha.1 · Separate experimental cycles and inspect independent replicate measurements
 
 Synthetic checks cover two to six groups, order reversals, isolated observations, exact identifiers, repeated X values, uneven counts, zero variance and conflicting measurement conditions. Summaries require 2–12 observations per level. The native checks compare worksheets and plots after reopening, editing a reading and restoring a copy. Reports describe the generated version. Independence and the suitability of the selected statistic require operator review. Native validation is limited to one supported Windows host.
