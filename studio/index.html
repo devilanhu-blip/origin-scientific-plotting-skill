@@ -212,9 +212,12 @@ dialog{width:min(580px,96vw);max-height:90vh;border:1px solid var(--line);paddin
 .roleCheck ul{margin:5px 0;padding:0 0 0 16px;max-height:155px;overflow-y:auto}
 /*__PICKER_CSS__*/
 /*__COMPOSITION_CSS__*/
+/*__WORKSPACE_CSS__*/
 </style></head><body>
-<header><div><div class="logo"><svg viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" rx="10" fill="#075e57"/><path d="M8 8v20h21" stroke="#fff" stroke-width="1.6" fill="none"/><g fill="#a4efc9"><circle cx="13" cy="21" r="2.4"/><circle cx="19" cy="15" r="2.4"/><circle cx="25" cy="10" r="2.4"/><circle cx="26" cy="19" r="1.6"/></g></svg>Origin Studio<small>科研选图台</small></div><div class="flow"><span class="badge green" id="mode">本机运行</span><button id="close" class="quiet">结束会话</button></div></div></header>
+<header><div><div class="logo"><svg viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" rx="10" fill="#075e57"/><path d="M8 8v20h21" stroke="#fff" stroke-width="1.6" fill="none"/><g fill="#a4efc9"><circle cx="13" cy="21" r="2.4"/><circle cx="19" cy="15" r="2.4"/><circle cx="25" cy="10" r="2.4"/><circle cx="26" cy="19" r="1.6"/></g></svg>Origin Studio<small>科研选图台</small></div>
+<div class="flow"><span class="badge green" id="mode">本机运行</span><button id="openWorkspace" class="link">最近工作</button><button id="environment" class="link">环境与目录</button><button id="close" class="quiet">结束会话</button></div></div></header>
 <main>
+<div id="startupSummary" hidden></div>
 <details id="nativeHelp" class="small">
   <summary style="cursor:pointer">如何启用本机 Origin 绘制</summary>
   <p>默认模式可离线预览并保存计划。生成可编辑的 OPJU 需要本机已安装和激活的 Origin、Windows x64、64 位 Python 3.12，以及同一环境中的 originpro、OriginExt、numpy 和 pandas。</p>
@@ -295,6 +298,7 @@ dialog{width:min(580px,96vw);max-height:90vh;border:1px solid var(--line);paddin
 </div>
 <div class="originNote" id="originNote" hidden></div>
 <div id="sourceAssist" class="sourceAssist" hidden></div>
+<div id="sourceRenewed" hidden></div>
 <div id="sameSource" class="row" hidden><span id="sameInfo"></span><div class="toolbar"><button id="pinB">固定 B 为新参照</button><button id="exitCompare" class="link">取消比较</button></div></div>
 <div id="purposeBar">
  <div class="purposeGroup"><strong id="purposePrompt">用途</strong><div id="purposes" aria-label="用途组合"></div></div>
@@ -517,6 +521,8 @@ dialog{width:min(580px,96vw);max-height:90vh;border:1px solid var(--line);paddin
    <label class="checks" id="takeFinishRow" hidden><input type="checkbox" id="takeFinish"><span id="takeFinishText"></span></label>
   </div>
   <p id="preferenceWarning" role="status" hidden></p>
+  <div class="transferTools"><button id="exportLook" class="link" disabled>导出点线</button><button id="exportFinish" class="link" hidden>连同图页偏好导出</button><button id="importLook" class="link">导入外观文件</button>
+   <input type="file" id="styleFile" accept=".json,application/json" hidden></div>
   <p id="libraryWarning" role="status" hidden></p>
   <p id="labStatus" role="status"></p><div id="labSwatches"></div><div id="labMap"></div>
   <p class="dim">默认只存点线。相同名称追加版本，换表时核对应用顺序。图页与格式可另存、另选。预设不含原始数据、单位和分析依据。</p>
@@ -561,6 +567,13 @@ dialog{width:min(580px,96vw);max-height:90vh;border:1px solid var(--line);paddin
 </article>
 <div class="out box" id="result" hidden aria-live="polite"><div class="row"><h2 id="status"></h2><button id="folder" class="link">打开结果目录</button></div><p id="msg"></p><div class="chips" id="downloads"></div>
 <p class="dim" id="totalTime" hidden></p>
+<div id="takeaway" hidden>
+ <div class="row"><strong>本机结果索引</strong><button id="copyIndex" class="link">复制索引路径</button></div>
+ <input aria-label="本机索引路径" id="indexPath" readonly>
+ <small id="indexTail"></small>
+ <p class="dim" id="indexHint" role="status"></p>
+ <div id="itemLinks"></div>
+</div>
 <div id="publishedView" hidden><div id="publishedImage" hidden><h3 id="rawImageTitle">本次 Origin 导出 · PNG 核验图</h3><img id="actual" alt="本次实际生成并核对摘要的 Origin 图件">
 <div id="otherImage" hidden><h3>校正吸光度 · 同一工程的第二页</h3><img id="actualCorrected" alt="本次 Origin 校正图"></div></div>
 <div class="receiptBody"><p id="selectedFiles"></p><p id="reviseHelp" class="dim"></p>
@@ -585,6 +598,57 @@ dialog{width:min(580px,96vw);max-height:90vh;border:1px solid var(--line);paddin
  <div class="row"><h2 id="zoomName"></h2><button class="link" id="closeZoom">关闭放大</button></div>
  <div class="stage"><svg id="zoomChart" role="img" aria-label="全幅页面草图"></svg></div>
  <div id="zoomLegend" class="legend"></div><p id="zoomCaption"></p>
+</dialog>
+<dialog id="workDrawer" aria-labelledby="drawerTitle">
+ <div class="row drawerHead"><div><span class="dim">ORIGIN STUDIO　/　本机资料</span><h2 id="drawerTitle">最近工作</h2></div><button id="closeDrawer">返回选图</button></div>
+ <div id="drawerNav">
+  <div class="row">
+   <div class="toggle" id="libraryScope" aria-label="结果来源">
+    <button id="localScope" aria-pressed="true">当前工作区</button>
+    <button id="pastScope" aria-pressed="false" hidden>旧工作区 · 只读</button>
+   </div>
+   <div class="toolbar"><button id="manageLooks">预设交换</button><button id="reloadJobs" class="link">重新核对</button></div>
+  </div>
+  <p class="dim" id="archiveNote"></p>
+  <label class="checks"><input type="checkbox" id="revealPage">显示本页的表名、样品与核验图</label>
+ </div>
+ <div id="jobCards"></div>
+ <div class="row" id="jobsPager" hidden><button id="newerJobs">较新记录</button><span id="jobsPage"></span><button id="olderJobs">较早记录</button></div>
+ <div id="archiveView" hidden>
+  <button id="backList" class="link">← 全部记录</button>
+  <div id="oldDetails"></div>
+  <div id="oldActions">
+   <label id="legacyFallback" hidden>预设替代<select id="fallbackLook"><option value="">保留原版引用</option><option value="clean">明确改用清晰</option><option value="mono">明确改用单色</option><option value="talk">明确改用汇报</option></select></label>
+   <p class="dim">只取回选择，手改工程请单独保存。重选时须使用与原表内容相同的文件；原来是工作簿则核对整簿与原选区。取回后会显示变更，另存新版本须重新确认。</p>
+   <div class="row"><button id="useOpened" class="quiet" disabled>用当前原表另存</button><button id="locateOriginal" class="primary">另选文件重新关联</button></div>
+  </div>
+ </div>
+ <input id="linkFile" type="file" accept=".csv,.xlsx" hidden>
+ <p id="drawerStatus" role="status"></p>
+ <div class="row" id="fallbackSource"><button class="link" id="manualResume">按原表查找版本</button><span class="dim">查看详情前隐藏表名和样品。计划不含图件。</span></div>
+</dialog>
+<dialog id="checker" aria-labelledby="checkTitle">
+ <div class="row"><h2 id="checkTitle">环境与目录</h2><button id="closeChecker" class="link">关闭检查</button></div>
+ <p class="dim">仅读取本机元数据。不会安装软件、启用 Origin、检查许可或改动已有工程。</p>
+ <div id="environmentList" aria-live="polite"></div>
+ <div class="row"><button id="retryCheck">重新检查</button><button id="continueStart" class="primary">返回当前会话</button></div>
+</dialog>
+<dialog id="chooseLooks" aria-labelledby="lookHeading">
+ <div class="row"><h2 id="lookHeading">导入与导出实验室外观</h2><button id="closeLooks" class="link">关闭预设交换</button></div>
+ <p class="dim" id="lookRegion"></p>
+ <label>可用版本<select id="portableList"></select></label>
+ <div id="portableSummary"></div>
+ <label class="checks" id="portableExtra" hidden><input type="checkbox" id="withFinish"><span id="portablePage"></span></label>
+ <div class="row"><button id="downloadLook" disabled>导出外观 JSON</button><button id="loadPortable" class="primary">导入外观到当前工作区</button></div>
+ <p class="dim" id="portableMessage" role="status"></p>
+</dialog>
+<dialog id="importDrawer" aria-labelledby="importTitle">
+ <div class="row"><h2 id="importTitle">核对外观文件</h2><button class="link" id="cancelTransfer">取消导入</button></div>
+ <p id="describeImport"></p><div id="importSwatches"></div>
+ <label>新的本机预设名<input id="importName" maxlength="36" autocomplete="off"></label>
+ <label class="checks" id="finishChoice" hidden><input type="checkbox" id="withPage"><span id="incomingPage"></span></label>
+ <p class="dim" id="exchangeIssue" role="status">仅追加外观版本，不会写入原表或带入方法、选区、图例和执行许可。</p>
+ <button class="primary" id="confirmTransfer">另存到本机</button>
 </dialog>
 <dialog id="resumeHelp" aria-labelledby="resumeHelpTitle">
  <div class="row"><h2 id="resumeHelpTitle">继续上次的工作</h2><button class="link" id="exitResumeHelp">取消</button></div>
@@ -1352,6 +1416,7 @@ function choose(){
  return c
 }
 function unavailable(msg,bad=false){
+ if(st?.proposal?.rebinding)$('sourceRenewed').hidden=true;
  $('overlapRecords').hidden=true;
  $('inkNotice').hidden=true;
  sketch=null;syncTools();samplePreview(null);$('jobReview').hidden=true;
@@ -1497,12 +1562,12 @@ $('bookSheet').onchange=()=>{
 $('bookRange').oninput=updateArea;
 $('changeArea').onclick=()=>{if(!busy)openBook()};
 $('selectRange').onclick=()=>{if(!busy&&isWorkbook())load('range')};
-async function originalDigest(){
+async function originalDigest(source=st.source){
  if(!browserFile)throw Error('需要重新选择文件原件');
  let digest;
  try{const bytes=await browserFile.arrayBuffer();digest=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes))).map(i=>i.toString(16).padStart(2,'0')).join('')}
  catch{throw Error('所选文件已改变或无法读取，请重新选择文件')}
- if(digest!==st.source.sha256)throw Error('原表内容已变化，请重新选择原件');
+ if(!source||digest!==source.sha256)throw Error('原表内容已变化，请重新选择原件');
  return digest
 }
 async function selectArea(){
@@ -1530,7 +1595,8 @@ async function load(kind,file,supplied=null){
   if(st.browser_import&&!browserFile){
     st.source=null;st.session=null;loadError='刷新后需要重新选择文件原件。已保存的工程和图件仍在本机。';
   }
-  if(kind==='state')once=!!data.once;
+  if(kind==='state'){once=!!data.once;workspaceSetup(data)}
+  sourceRevision(data);
   set('mode',st.native?'本机 Origin 模式':'离线计划模式');
   $('save').classList.toggle('primary', !st.native);
   $('draw').hidden=!st.native;
@@ -1743,7 +1809,7 @@ function showChecks(receipt){
 }
 async function submit(action){
  if(!plan||busy||anchor||!plan.token)return;$('confirmDialog').close();lock(true);problem();
- $('publishedView').hidden=true;$('compare').disabled=true;
+ $('publishedView').hidden=true;$('compare').disabled=true;$('takeaway').hidden=true;
  $('result').hidden=false;$('folder').hidden=true;$('downloads').replaceChildren();set('status','正在核对本次任务');$('status').className='spin';
  $('fileChecks').hidden=true;
  set('msg',action==='native'?'正在调用 Origin，请等待重开与编辑验证完成。':'正在写入计划，不启动 Origin。');set('path',plan.target);
@@ -1762,10 +1828,9 @@ async function submit(action){
    $('totalTime').hidden=false;
    set('totalTime',(action==='native'?'确认绘制至回执':'保存计划至回执')+' '+((Date.now()-start)/1000).toFixed(1)+' 秒，含来源核对与状态查询。');
    showChecks(r);
-   presentResult(r);
+   presentResult(r);showDelivery(r);
    if(action==='plan')set('summary','已保存离线计划 · 未生成工程或图件')
   }else set('summary','任务未完成 · 无可交付文件');
-  for(const file of r.files){if(!file.url)continue;const a=element('a',file.name+' ↗');a.href=file.url;a.target='_blank';a.rel='noreferrer';$('downloads').append(a)}
  }catch(e){if(st.proposal)set('proposalNote','未完成提交');set('status','未完成提交');set('msg',e.message+'。请核对来源及任务状态，勿重复提交。')}
  finally{
   $('status').className='';lock(false);$('save').disabled=$('draw').disabled=true;
@@ -1774,6 +1839,7 @@ async function submit(action){
    $('work').classList.add('complete');
    set('mode','一次性任务已结束');$('downloads').hidden=true;$('folder').hidden=true;
    for(const el of document.querySelectorAll('button,input,select'))el.disabled=true;
+   for(const el of $('takeaway').querySelectorAll('button,input'))el.disabled=false;
    set('detail',action==='plan'?'请在下方查看本次计划状态与记录。':'可在下方查看结果，图件仍需目检。')
   }
   $('result').scrollIntoView({block:'start'})
@@ -1789,7 +1855,8 @@ $('close').onclick=async()=>{
  catch{closed=false}
  finally{
   document.querySelector('main').replaceChildren(element('p',closed?'本次选图已结束。已保存的文件仍在本机，可关闭此页面。':'未收到结束回执，请核对本机终端。已保存的文件仍在本机。'));
-  document.body.classList.remove('wait');set('mode',closed?'会话已结束':'结束状态待核对')
+  document.body.classList.remove('wait');set('mode',closed?'会话已结束':'结束状态待核对');
+  for(const button of document.querySelectorAll('header button'))button.disabled=true
  }
 };
 /*__PICKER_JS__*/
@@ -1798,5 +1865,6 @@ $('close').onclick=async()=>{
 /*__CONTINUOUS_JS__*/
 /*__CHECKS_JS__*/
 /*__COMPOSITION_JS__*/
+/*__WORKSPACE_JS__*/
 window.addEventListener('resize',()=>preview());load('state');
 </script></body></html>

@@ -493,19 +493,25 @@ class Studio:
         return receipt["plan_id"], written.copy()
 
 
-def revalidate(folder):
+def revalidate(folder, *, runs=None):
     """Recompile just before isolated activation. Never trust a serialized plot alone."""
+    if runs is None:
+        root = RUNS
+    else:
+        from .workspace import safe_job
+        root = safe_job(runs, folder)
     # A Windows temporary directory may be given as an 8.3 alias. Compare
     # canonical paths on both sides, retaining the original reparse checks.
     require(
-        not redirected(RUNS)
+        root.is_dir() and folder.is_dir()
+        and not redirected(root)
         and not redirected(folder.parent)
         and not redirected(folder)
-        and folder.parent.resolve(strict=True) == RUNS.resolve(strict=True),
+        and folder.parent.resolve(strict=True) == root.resolve(strict=True),
         "本次输出路径无效",
     )
     canonical = folder.resolve(strict=True)
-    require(canonical.parent == RUNS.resolve(strict=True), "本次输出位置发生变化")
+    require(canonical.parent == root.resolve(strict=True), "本次输出位置发生变化")
     receipt = json.loads((folder / "confirmation.json").read_text("utf8"))
     plan = json.loads((folder / "plan.json").read_text("utf8"))
     data = plan["data_analysis"]
@@ -536,7 +542,7 @@ def revalidate(folder):
         require(isinstance(request.get("job"),dict)
                 and request["job"].get("expected_recipe_sha256")==data["job"]["recipe_range_sha256"],
                 "配方选区的确认摘要已失效")
-    now = compile_checked(Path(data["source_ref"]), request, runs=RUNS)
+    now = compile_checked(Path(data["source_ref"]), request, runs=root)
     require(rows_digest(now)==receipt["rows_sha256"]==file_hash(folder/"rows.csv"),
             "历史行表与原件重新计算的逐行内容不一致")
     require(plan == now and not native_issue(now), "重新核对未通过")

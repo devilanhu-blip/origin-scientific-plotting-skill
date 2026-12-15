@@ -26,6 +26,20 @@ def _hash(path):
         return hashlib.file_digest(stream,"sha256").hexdigest()
 
 
+def _check_index(folder,marker):
+    """Validate an optional, local result index as a file, never as executable content."""
+    index=folder/"result.html"
+    if "studio_version" not in marker and "index_sha256" not in marker:
+        require(not redirected(index) and not index.exists(),"结果索引未登记，无法核对")
+        return {}
+    version=marker.get("studio_version")
+    expected=marker.get("index_sha256")
+    require(type(version) is str and re.fullmatch(r"v?\d+\.\d+\.\d+(?:-[a-zA-Z0-9]+(?:[.-][a-zA-Z0-9]+)*)?",version)
+            and type(expected) is str and re.fullmatch("[0-9a-f]{64}",expected)
+            and _hash(index)==expected,"结果索引、版本号或摘要无效")
+    return {"result.html":expected}
+
+
 def _read(file, expected=None):
     require(not redirected(file) and file.is_file(),"找不到完整的本机交付记录")
     raw = file.read_bytes()
@@ -144,6 +158,7 @@ def _verified(studio,run_id):
             and folder.resolve(strict=True).parent==studio.runs.resolve(strict=True),"版本目录异常")
     record_hash = _hash(folder/"published.json")
     marker = _read(folder/"published.json",record_hash)
+    index_files = _check_index(folder,marker)
     action = marker["action"]
     require(marker["schema"]=="studio.published/1" and marker["status"]=="done"
             and action in ("plan","native"),"仅接受成功发布的版本")
@@ -195,12 +210,15 @@ def _verified(studio,run_id):
                    preset=plan["appearance"]["preset"],formats=plan["delivery"]["formats"],
                    page=plan["delivery"]["page"],sheet=data.get("sheet"),cell_range=data.get("cell_range"),
                    confirmed=receipt["confirmed"])
+    from .history import description
+    summary.update(description(plan,marker,run_id,folder=folder))
     # Parent metadata describes a completed publication, never a request or grant.
     provenance = dict(resumed_from=run_id, resumed_plan_id=plan["plan_id"],
                       resumed_record_sha256=record_hash, resumed_digests=plan["digests"])
     # Only include paths from the checked allowlist, plus independently verified
     # original exports that may not appear among the published links.
     checked = dict(hashes)
+    checked.update(index_files)
     if action=="native":
         checked.update(evidence["generated_sha256"])
     checked["published.json"] = record_hash
@@ -216,6 +234,8 @@ def _recheck(studio,session,run_id,request,files):
             "恢复期间会话或历史目录已变化")
     if "style_ref" in request:
         studio.read_style(request["style_ref"])
+    if "result.html" not in files:
+        _check_index(folder,{})
     if request.get("page")=="16:9":
         original = folder/"origin-original.pdf"
         require(not original.exists() and not redirected(original),"恢复期间出现额外的 PDF 原件")

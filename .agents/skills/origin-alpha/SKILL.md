@@ -9,6 +9,8 @@ Run from the root of the complete checkout using the operator's Python. Check [a
 
 ## Handoff to the local picker
 
+Follow [workspaces and recent results](../../../docs/start.md) for a chosen output directory and an optional read-only archive. Treat job IDs as identifiers, never as paths. Check the static index digest and return local file links with their roles. Changing the source path or input method requires deliberate re-selection and confirmation.
+
 Use the [purpose and page guide](../../../docs/composition.md) to translate an intended output into a draft. Keep the gallery look, the requested page and the laboratory method separate. Verify the actual appearance after reordering. List overlapping records when asked. Recheck the one adopted choice before any native run.
 
 First check [the source against the operation](../../../docs/scientific-checks.md). Show the actual columns and affected rows if the standard roles, identities, uncertainty direction, rate scale or measurement conditions conflict. Pause that operation until the conflict is resolved. Never infer that headers or free-text checks fully validate the method. Changes to a source, sample mapping, selected role or experimental scope require fresh review. Keep axis bindings, uncertainty columns and labels together when revising. A terminal failure with unknown native state requires inspection before any retry.

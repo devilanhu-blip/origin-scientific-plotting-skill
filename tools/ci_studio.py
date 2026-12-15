@@ -62,6 +62,11 @@ def main():
         check(app.job["status"] == "done" and app.job["action"] == "plan", "Offline plan failed")
         check(json.loads((app.folder/"evidence.json").read_text("utf8"))["native_execution"] == "NOT_EXECUTED",
               "Offline plan marked as a native result")
+        from studio.history import inspect_run
+        record = inspect_run(app.folder.parent, app.folder.name, details=True)
+        check(record["can_view"] and record["has_index"] and record["action"] == "plan"
+              and app.job["index"]["path"] == "result.html", "Offline history or static index unavailable")
+        check("未生成工程或图件" in (app.folder/"result.html").read_text("utf8"), "Unclear offline result")
         check(not any(n in sys.modules for n in ("studio.native","studio.guard","originpro","OriginExt","pypdf")),
               "The offline planner imported a native or optional package")
     summary = dict(system=data["platform"]["system"], registration=data["origin"]["registration"],

@@ -23,7 +23,7 @@ for(const [key,[name,tip]] of Object.entries(tasksForPicker)){
  btn.title=tip;btn.type='button';
  btn.onclick=()=>startEntry(key);$('intentChoices').append(btn)
 }
-$('homeResume').onclick=()=>$('resumeHelp').showModal();
+$('homeResume').onclick=()=>openWork();
 $('exitResumeHelp').onclick=()=>$('resumeHelp').close();
 $('selectForResume').onclick=()=>{
  $('resumeHelp').close();clearHomeChoice();pendingHistory=true;chooseLocal()
@@ -103,10 +103,12 @@ function deliveryLabel(p){
 }
 let savedFinish=null;
 function clearFinish(){
+ updateTransfer(null);
  savedFinish=null;
  $('takeFinish').checked=false;$('takeFinishRow').hidden=true;$('preferenceWarning').hidden=true
 }
 function inspectFinish(saved){
+ updateTransfer(saved);
  if(saved.finish_issue){
   $('preferenceWarning').hidden=false;set('preferenceWarning',saved.finish_issue);return
  }
@@ -336,7 +338,7 @@ function showOverlaps(){
    for(const v of [item.label,item.x,item.y])row.append(element('td',String(v)));
    const loc=element('td',''),link=element('button','原行 '+item.row);
    link.className='link';
-   link.setAttribute('aria-label',item.label+' · 原行 '+item.row+item.origin);
+   link.setAttribute('aria-label',item.label+' · 原行 '+item.row);
    link.onclick=()=>{
     const at=st.source?.record_lines?.indexOf(item.row)??-1;
     if(plan!==p||session!==st.session||at<0){dialog.close();return}

@@ -465,6 +465,7 @@ function recordPicture(p){
   else suggestTable(false)
  }
  const origin=st.proposal?.resumed_digests;
+ if(st.proposal?.rebinding)sourceRevision(st,p);
  if(origin&&!anchor)announce('已取回 '+st.proposal.resumed_from+'。'+changeSummary(origin,p.digests)+'。保存将另建目录，需要重新确认。');
  syncTools();if(anchor)compareCaption(p);frameNotes(p);
  if($('originNote').textContent.includes('正在重新核验来源和选择'))announce('采用的版本已重新核验。请确认最终选择。')
@@ -472,6 +473,10 @@ function recordPicture(p){
 const changeKey={data_analysis:'数据与分析',chart_semantics:'图形含义',appearance:'外观',delivery:'交付'};
 function changeSummary(a,b){
  const keys=Object.keys(changeKey).filter(k=>a[k]!==b[k]);
+ if(keys.includes('data_analysis')&&sourceMetadataOnly(st,b)){
+  const others=keys.filter(k=>k!=='data_analysis').map(k=>changeKey[k]);
+  return '仅来源标识不同，数据与分析相同'+(others.length?'。另已改变 '+others.join('、'):'')
+ }
  return keys.length?'已改变 '+keys.map(k=>changeKey[k]).join('、'):'各项选择尚未改变'
 }
 
@@ -510,13 +515,14 @@ $('versions').onclick=async()=>{
   for(const v of r.versions){
    const row=element('div','');row.className='row';
    const article=element('div','');
-   article.append(element('b',(v.action==='native'?'Origin 工程':'离线计划')+' · '+(kinds[v.kind]||v.kind)+' · '+label[v.preset]+
+   article.append(element('b',(v.action==='native'?'Origin 工程':'离线计划')+' · '+(v.title||kinds[v.kind]||v.kind)+' · '+label[v.preset]+
        ' · '+v.formats.join(' + ').toUpperCase()+' · '+layoutName(v.page)));
+   if(v.summary)article.append(element('p',v.summary+'　'+versionChanges(v)));
    article.append(element('p',v.run_id+(v.sheet?' · '+v.sheet+' '+v.cell_range:'')));
    const button=element('button','取回选择');button.onclick=()=>reopenRun(v.run_id);
    row.append(article,button);$('historyList').append(row)
   }
-  set('historyText',r.versions.length?'请先核对任务编号。':'没有可取回的本机版本。仅列出本版本目录内、与当前原件一致且记录完整的任务。')
+  set('historyText',r.versions.length?'将按原表重新核对方法、样品和图件。':'没有可直接取回的同源版本。若改过文件名、移动了目录或改用其他方式打开，可从“最近工作”重新关联。')
  }catch(e){if(seq===historyEpoch)set('historyText',e.message)}
 };
 $('closeHistory').onclick=()=>{if(!busy){++historyEpoch;$('historyDialog').close()}};
@@ -534,8 +540,8 @@ function presentResult(r){
  showCorrectedResult(r);
  if(native&&r.files.some(f=>f.path==='arrhenius.txt'))$('selectedFiles').append(element('span','另有 arrhenius.txt 分析报告与 JSON 明细，可在本次目录查看。'));
  if(r.parent)$('selectedFiles').append(element('span','基于 '+r.parent.run+'，'+
-  (r.parent.changed.length?'已调整 '+r.parent.changed.map(k=>changeKey[k]||k).join('、'):'条件未变')+'。'));
- set('reviseHelp','任务编号 '+lastRun+'。'+(once?'在新会话用相同方式打开原件，从“本表历史版本”取回设置。':'可重核原件后另存，保留当前版本。')+(native?' 图件仍需目检。':' 原生交付需用本机 Origin 模式重新确认。'));
+   (r.parent.changed.length?'差异为 '+r.parent.changed.map(k=>k==='data_analysis'&&r.source_metadata_only?'来源位置或名称（数据与分析相同）':changeKey[k]||k).join('、'):'条件未变')+'。'));
+ set('reviseHelp','任务编号 '+lastRun+'。'+(once?'本次会话已结束。下次从“最近工作”查找这一版。':'可重核原件后另存，保留当前版本。')+(native?' 图件仍需目检。':' 原生交付需用本机 Origin 模式重新确认。'));
  if(native){
   const actual=r.files.find(v=>v.path==='delivery/graph.png'||v.path==='graph.png');
   if(!actual){$('publishedImage').hidden=true;return}

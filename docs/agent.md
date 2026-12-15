@@ -14,6 +14,10 @@ A local agent with filesystem and process access can prepare the picker, wait fo
 
 > 使用模拟升降温表。以温度为 X、电压为 Y，按采集顺序分别连线，不要跨段。误差列是逐行给定的电压对称绝对半宽。黑白打印，回程用空心三角和虚线。先给我看方案。
 
+## Reusing work
+
+Use the [local workspace guide](start.md). Keep a private result directory separate from downloaded software. Give a local link to the result index and to each selected file after checking the terminal receipt. Never invoke the worker directly, reconstruct choices from unverified task paths or grant a new run from a saved confirmation.
+
 ## Purpose and selection
 
 See [page comparisons](composition.md). For a known output medium with unresolved columns, pass e.g. `{"purpose":"paper"}` to a draft. Review the actual selected pens, page and files separately. Resolve scientific conflicts before confirmation.

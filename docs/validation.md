@@ -1,5 +1,9 @@
 # Validation record
 
+## v0.13.0-alpha.1 · Find verified work, reopen a choice and keep results outside the release
+
+Simulated checks exercise separate writable and read-only roots, same-byte renames, transfer of visual settings, result hashes and stale confirmations. The offline entry does not install software or validate a license. Static result links are relative to the complete local job. User-edited projects are not merged. Native tests are limited to the supported one-host profile.
+
 ## v0.12.0-alpha.1 · Compare page layouts and trace overlapping measurements
 
 Simulated checks cover source hints, excluded controls, per-series style order, isolated delivery preferences, source changes and complete recompilation at confirmation. The browser layout is an estimate. A one-host trial and the on-page timing counters do not establish performance on other machines. No external user study is claimed.

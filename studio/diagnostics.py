@@ -26,6 +26,8 @@ OFFLINE_FILES = (
     "calibration.py", "workbook_demo.py", "review.py", "traces.py", "samples.js",
     "arrhenius.py", "kinetics.js", "continuous.py", "continuous.js", "checks.js", "scientific_checks.py",
     "choices.py", "composition.js", "composition.css", "quick_look.py", "preferences.py",
+    "history.py", "style_exchange.py", "result_index.py", "workspace.py",
+    "workspace_api.py", "workspace.js", "workspace.css",
 )
 NATIVE_FILES = ("native.py", "native_fit.py", "native_errors.py", "guard.py", "guard_windows.py",
                 "native_kinetics.py", "native_job.py")

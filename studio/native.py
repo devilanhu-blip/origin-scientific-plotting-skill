@@ -1035,8 +1035,13 @@ def exercise(s, out, plan):
     )
 
 
-def run(folder, expected_receipt):
+def run(folder, expected_receipt, *, workspace=None):
     from .guard import single_worker
+    if workspace is not None:
+        from .workspace import safe_job
+        safe_job(workspace,folder)
+    def selected_plan():
+        return revalidate(folder) if workspace is None else revalidate(folder,runs=workspace)
 
     require(
         (folder / "confirmation.json").is_file()
@@ -1051,17 +1056,17 @@ def run(folder, expected_receipt):
         raise ValueError("此回执已使用") from None
     try:
         with single_worker():
-            plan = revalidate(folder)
+            plan = selected_plan()
             evidence["plan_id"] = plan["plan_id"]
             row_sha = file_hash(folder / "rows.csv")
             validate_xy(plan, folder)
             require(file_hash(folder / "confirmation.json") == expected_receipt, "确认已变化")
-            require(plan == revalidate(folder), "启动前计划有变更")
+            require(plan == selected_plan(), "启动前计划有变更")
             session = checked_session(folder, plan)
             try:
                 with session as s:
                     evidence.update(native_execution="STARTED", origin_version=s.op.lt_float("@V"))
-                    require(plan == revalidate(folder), "激活期间源数据有变化")
+                    require(plan == selected_plan(), "激活期间源数据有变化")
                     facts = exercise(s, folder, plan)
                     evidence.update(facts)
                     # Capture immediately after each Origin operation, before closing the session.
@@ -1091,7 +1096,7 @@ def run(folder, expected_receipt):
                 "未确认自有会话正常退出",
             )
             verify_sources()
-            require(plan == revalidate(folder), "运行期间源数据有变化")
+            require(plan == selected_plan(), "运行期间源数据有变化")
             files = plan["delivery"]["files"]
             stage = folder / "selected.tmp"
             stage.mkdir()

@@ -42,11 +42,16 @@ def main(argv=None):
                          help="带入部分选项，打开页面补齐缺项")
     handoff.add_argument("--resume", metavar="RUN_ID",
                          help="重新核对同一原件，取回本地已完成版本的选择，不沿用执行许可")
+    handoff.add_argument("--relink", metavar="RUN_ID",
+                         help="显式以同内容原件重建工作区或 --archive 中的旧选择，须重新确认")
+    parser.add_argument("--workspace", type=Path, help="本机独立结果目录，包含任务、导入副本与样式")
+    parser.add_argument("--archive", type=Path, help="只读查看另一工作区或旧版的 runs 目录")
     parser.add_argument("--doctor", action="store_true", help="输出只读环境诊断并退出，不启动 Origin")
     parser.add_argument("--demo", action="store_true", help="打开随附的模拟传感器表")
     parser.add_argument("--no-browser", action="store_true", help="只输出本次选择页地址")
     parser.add_argument("--once", action="store_true", help="完成一份任务后退出")
     mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--start",action="store_true",help="先检查本机环境，再选择工作区与运行模式")
     mode.add_argument("--plan-only", action="store_true", help="仅预览和保存计划（默认）")
     mode.add_argument("--native", action="store_true", help="允许确认后调用本机 Origin，需安装原生依赖")
     parser.add_argument("--worker", help=argparse.SUPPRESS)
@@ -68,11 +73,11 @@ def main(argv=None):
         return 0
     from studio.selection import ChoiceError, DEMO, RUNS, Studio
 
-    if any(a is not None for a in (args.review, args.draft, args.resume)) and (
+    if any(a is not None for a in (args.review, args.draft, args.resume, args.relink)) and (
             not args.csv or args.demo or args.worker is not None):
-        parser.error("--review、--draft 或 --resume 需要单独提供本机 CSV 或 XLSX 数据路径")
-    if args.resume is not None and not RUN_NAME.fullmatch(args.resume):
-        parser.error("--resume 仅接受本机任务编号，请不要提供目录或路径")
+        parser.error("--review、--draft、--resume 或 --relink 需要单独提供本机 CSV 或 XLSX 数据路径")
+    if any(a is not None and not RUN_NAME.fullmatch(a) for a in (args.resume,args.relink)):
+        parser.error("--resume 和 --relink 仅接受本机任务编号，请不要提供目录或路径")
     if args.sheet is not None or args.cell_range is not None:
         if not (args.sheet and args.cell_range and args.csv and args.csv.suffix.lower() == ".xlsx"):
             parser.error("工作簿的 --sheet 和 --cell-range 应配套使用，并提供 XLSX 文件。")
@@ -81,8 +86,27 @@ def main(argv=None):
     if args.worker is not None:
         if not args.native or not RUN_NAME.fullmatch(args.worker):
             parser.error("后台任务需要 --native 和有效的任务号。")
-        if args.csv or args.demo or args.once or args.no_browser:
+        if args.csv or args.demo or args.once or args.no_browser or args.archive:
             parser.error("后台任务仅接受任务号与原生执行选项。")
+    from studio.workspace import check_pair, root_path, start
+    workspace, archive, report = None, None, None
+    try:
+        if args.start:
+            configured=start(args.workspace,args.archive)
+            if not configured:
+                if args.once:
+                    print(json.dumps(dict(status="cancelled",stage="startup",action=None,plan_id=None,
+                                          folder=None,files=[],native_execution="NOT_EXECUTED")))
+                return 0
+            workspace,archive,args.native,report=configured
+        elif args.worker is not None and args.workspace is not None:
+            workspace=root_path(args.workspace,exists=True)
+        elif args.workspace is not None or args.archive is not None:
+            location,archive=check_pair(args.workspace or RUNS,args.archive,write=True)
+            if args.workspace is not None:
+                workspace=location
+    except ChoiceError as exc:
+        blocked(str(exc),"workspace")
     if args.native:
         issue = native_issue()
         if issue:
@@ -95,12 +119,18 @@ def main(argv=None):
             parser.error("无效的确认信息。")
         from studio.native import run
 
-        run(RUNS / args.worker, expected)
+        if workspace is None:
+            run(RUNS / args.worker, expected)
+        else:
+            run(workspace / args.worker, expected, workspace=workspace)
         return 0
 
     from studio.web import serve
 
-    studio = Studio(allow_native=args.native)
+    studio = Studio(runs=workspace or RUNS,allow_native=args.native)
+    studio.workspace = workspace
+    studio.archive = archive
+    studio.startup = report
     if args.csv or args.demo:
         try:
             studio.load(DEMO if args.demo else args.csv)
@@ -116,6 +146,11 @@ def main(argv=None):
             if args.resume is not None:
                 from studio.versions import resume
                 resume(studio, args.resume)
+            if args.relink is not None:
+                from studio.history import relink
+                linked = relink(studio, archive or studio.runs, args.relink)
+                studio.linked_record = (studio.session_id,archive or studio.runs,args.relink,
+                                        linked["resumed_record_sha256"])
         except ChoiceError as exc:
             msg = str(exc)
             if args.review and "仅接受绘图选项" in msg:

@@ -2,7 +2,7 @@
 
 [Quick start](../README.md) · [依赖](dependencies.md) · [Agent 交接](agent.md)
 
-在解压目录使用实际准备运行选图台的 Python。只加 `--doctor`。
+可先用[启动向导](start.md)选择工作区和运行模式。只做诊断时，在解压目录使用实际准备运行选图台的 Python。只加 `--doctor`。
 
 ```powershell
 python -I -B -X utf8 launch.py --doctor

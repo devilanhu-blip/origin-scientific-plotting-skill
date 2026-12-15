@@ -1,11 +1,11 @@
-# v0.12.0-alpha.1 · Compare page layouts and trace overlapping measurements
+# v0.13.0-alpha.1 · Find verified work, reopen a choice and keep results outside the release
 
-[Try your own table in two layouts](https://github.com/devilanhu-blip/origin-scientific-plotting-skill/blob/v0.12.0-alpha.1/docs/composition.md). Start with an output purpose, compare a single-column PDF with a presentation page, and adopt one version. Reordered samples retain their pen assignments. Coincident observations link back to their source rows.
+[Open Studio and continue a previous task](https://github.com/devilanhu-blip/origin-scientific-plotting-skill/blob/v0.13.0-alpha.1/docs/start.md). The Windows starter checks local capabilities and lets you choose a workspace. Locate verified output by method, page and appearance. Rebind identical source bytes with a new confirmation, carry an isolated style or keep a portable local result index.
 
-新增[用本表比较成品](https://github.com/devilanhu-blip/origin-scientific-plotting-skill/blob/v0.12.0-alpha.1/docs/composition.md)。按用途起步，在相同数据上比较单栏和宽屏，点开重合观测可查原行。成品偏好与实验室点线可分开保存和使用。
+双击 [Start-Studio.cmd](https://github.com/devilanhu-blip/origin-scientific-plotting-skill/blob/v0.13.0-alpha.1/Start-Studio.cmd) 检查环境、选择工作区。从[最近工作](https://github.com/devilanhu-blip/origin-scientific-plotting-skill/blob/v0.13.0-alpha.1/docs/start.md)查找已验工程，重新关联同内容的原件，或单独交换外观。一次性任务结束后，可在结果目录打开本机索引。
 
-Simulated checks cover source hints, excluded controls, per-series style order, isolated delivery preferences, source changes and complete recompilation at confirmation. The browser layout is an estimate. A one-host trial and the on-page timing counters do not establish performance on other machines. No external user study is claimed.
+Simulated checks exercise separate writable and read-only roots, same-byte renames, transfer of visual settings, result hashes and stale confirmations. The offline entry does not install software or validate a license. Static result links are relative to the complete local job. User-edited projects are not merged. Native tests are limited to the supported one-host profile.
 
-[User guide](https://github.com/devilanhu-blip/origin-scientific-plotting-skill/blob/v0.12.0-alpha.1/README.md) · [中文说明](https://github.com/devilanhu-blip/origin-scientific-plotting-skill/blob/v0.12.0-alpha.1/README.zh-CN.md) · [Changes](https://github.com/devilanhu-blip/origin-scientific-plotting-skill/blob/v0.12.0-alpha.1/CHANGELOG.md) · [Test scope](https://github.com/devilanhu-blip/origin-scientific-plotting-skill/blob/v0.12.0-alpha.1/docs/validation.md)
+[User guide](https://github.com/devilanhu-blip/origin-scientific-plotting-skill/blob/v0.13.0-alpha.1/README.md) · [中文说明](https://github.com/devilanhu-blip/origin-scientific-plotting-skill/blob/v0.13.0-alpha.1/README.zh-CN.md) · [Changes](https://github.com/devilanhu-blip/origin-scientific-plotting-skill/blob/v0.13.0-alpha.1/CHANGELOG.md) · [Test scope](https://github.com/devilanhu-blip/origin-scientific-plotting-skill/blob/v0.13.0-alpha.1/docs/validation.md)
 
 Windows native profile requires Origin 2026b 10.3.5.243 and CPython 3.12 x64. Offline previews do not run Origin. The checksum is for the named release ZIP.

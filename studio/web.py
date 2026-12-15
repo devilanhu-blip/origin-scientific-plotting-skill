@@ -16,6 +16,9 @@ from urllib.parse import quote, unquote
 from .source import CSV_LIMIT, inspect_csv
 from .artifacts import generated_names
 from . import preferences
+from .result_index import document as result_index
+from .workspace import VERSION
+from . import workspace_api
 from .page_layout import dependency_issue
 from .selection import ChoiceError, require, file_hash, ROOT, DEMO, STYLES, redirected, revalidate, persist
 from .agent_entry import _unique_fields
@@ -115,7 +118,7 @@ def base_styles(offer, choices):
     return profiles
 
 
-def launch(folder, approved=None):
+def launch(folder, approved=None, *, workspace=None):
     command = [
         sys.executable,
         "-I",
@@ -123,12 +126,15 @@ def launch(folder, approved=None):
         "-X",
         "utf8",
         str(LAUNCHER),
+        *(["--workspace", str(workspace)] if workspace is not None else []),
         "--native",
         "--worker",
         folder.name,
     ]
     # Bind the worker to the specific receipt via a private, one-use stdin pipe.
-    plan = revalidate(folder)
+    def selected_plan():
+        return revalidate(folder) if workspace is None else revalidate(folder,runs=workspace)
+    plan = selected_plan()
     confirmation = file_hash(folder / "confirmation.json")
     require(approved is None or approved == confirmation, "原生确认已改变，未启动")
     p = subprocess.run(command, cwd=ROOT, input=confirmation, capture_output=True, encoding="utf8")
@@ -155,7 +161,7 @@ def launch(folder, approved=None):
         "实绘回执或交付文件与已确认的计划不符",
     )
     require(
-        confirmation == file_hash(folder / "confirmation.json") and revalidate(folder) == plan,
+        confirmation == file_hash(folder / "confirmation.json") and selected_plan() == plan,
         "任务计划或原始数据已改变",
     )
     for name in (*generated_names(plan), "rows.csv"):
@@ -185,7 +191,7 @@ def picker_page(token):
     from .choices import catalog
     page = HTML.read_text("utf8")
     for name in ("picker.css", "picker.js", "samples.js", "kinetics.js", "continuous.js", "checks.js",
-                 "composition.css", "composition.js"):
+                 "composition.css", "composition.js", "workspace.css", "workspace.js"):
         text = HTML.with_name(name).read_text("utf8")
         flag = "/*__" + name.upper().replace(".", "_") + "__*/"
         require(page.count(flag) == 1 and text.strip(), "选图台组件不完整")
@@ -209,11 +215,24 @@ def seal_publication(folder, action, plan_id, written, docs, execution, parent=N
                    native_execution=execution, sha256=hashes)
     if parent:
         content["parent"] = parent
+    index = folder / "result.html"
+    require(not index.exists() and not redirected(index), "本机索引已存在")
+    page = result_index(folder, action, plan_id, written, docs)
+    digest = hashlib.sha256(page).hexdigest()
+    content.update(index_sha256=digest, studio_version=VERSION)
     expected = persist(tmp, content)
-    require(all(file_hash(folder / name) == digest for name, digest in hashes.items())
+    require(all(not redirected(folder / name) and not redirected((folder / name).parent)
+                and file_hash(folder / name) == check for name, check in hashes.items())
             and file_hash(tmp) == expected, "交付记录或产物发生了变化")
+    with index.open("xb") as stream:
+        require(stream.write(page) == len(page), "本机索引未写完整")
+    require(not redirected(index) and file_hash(index) == digest, "本机索引发生变化")
     tmp.rename(marker)
-    require(file_hash(marker) == expected, "交付摘要不一致")
+    require(file_hash(marker) == expected and not redirected(marker)
+            and file_hash(index) == digest and not redirected(index)
+            and all(not redirected(folder / name) and not redirected((folder / name).parent)
+                    and file_hash(folder / name) == check for name, check in hashes.items()), "交付摘要不一致")
+    return dict(path="result.html", sha256=digest)
 
 
 class App:
@@ -222,6 +241,7 @@ class App:
         self.once = once
         self.lock = threading.RLock()
         self.files = {}
+        self.access = {}
         self.job = {"status": "idle"}
         self.complete = False
         self.closing = False
@@ -239,11 +259,14 @@ class App:
 
     def publish(self, folder, action):
         approved_id, written = self.studio.verify_publication(folder, action)
+        workspace_api.validate_parent(self.studio)
         self._verified_plan = approved_id
         if action == "native":
             # Do not infer whether Origin ran from a partial file or an unverified receipt.
             self._stage = "native_worker"
-            receipt, written["evidence.json"] = launch(folder, written["confirmation.json"])
+            workspace = getattr(self.studio, "workspace", None)
+            worker_args = {} if workspace is None else {"workspace": workspace}
+            receipt, written["evidence.json"] = launch(folder, written["confirmation.json"], **worker_args)
             self._stage = "publish"
             names = [("delivery/" + n, n) for n in receipt["files"]]
             if "calibration.json" in receipt["generated_sha256"]:
@@ -296,10 +319,17 @@ class App:
                     item["url"] = uid
                 docs.append(item)
             self.studio.verify_publication(folder, action)
+            workspace_api.validate_parent(self.studio)
             require(all(file_hash(folder / item["path"]) == item["sha256"] for item in docs),
                     "交付前检测到文件变化")
             parent = self.revision_source(folder)
-            seal_publication(folder, action, approved_id, written, docs, receipt["native_execution"], parent)
+            same_inputs = False
+            if parent:
+                rebind = self.studio.proposal[1].get("rebinding") or {}
+                if rebind.get("location_only"):
+                    same_inputs = rebind.get("data_sha256") == json.loads(
+                        (folder / "plan.json").read_text("utf8"))["digests"]["data_analysis"]
+            index = seal_publication(folder, action, approved_id, written, docs, receipt["native_execution"], parent)
             self.actual_image = ((folder / "graph.png", receipt["sha256"]["graph.png"])
                                  if action == "native" else None)
             self.files.update(pending)
@@ -307,10 +337,12 @@ class App:
                                     if action=="native" and "corrected.png" in receipt["sha256"] else None)
             msg = "工程编辑和数据读回通过。请检查图件的裁切、单位、文字与图例。" if action == "native" else "计划已保存。本次未启动 Origin。"
             self.job = dict(status="done", stage="published", message=msg, action=action, folder=str(folder), files=docs,
-                            plan_id=receipt["plan_id"], native_execution=receipt["native_execution"],
+                            index=index, studio_version=VERSION, plan_id=receipt["plan_id"], native_execution=receipt["native_execution"],
                             visual_review=receipt.get("visual_review","not_applicable"))
             if parent:
                 self.job["parent"] = parent
+                if same_inputs:
+                    self.job["source_metadata_only"] = True
             print(json.dumps(self.job, ensure_ascii=False), flush=True)
             self.complete = self.once
 
@@ -415,6 +447,7 @@ class App:
 
     def import_source(self, name, content, *, workbook):
         with self.lock:
+            self.check_location()
             require(
                 not self.closing and not self.complete and self.job["status"] != "running",
                 "当前会话不能更换文件",
@@ -424,6 +457,12 @@ class App:
             state = self.studio.load(new, browser_import=True)
             self.job = {"status": "idle"}
             return state
+
+    def check_location(self):
+        from .workspace import root_path
+        workspace=getattr(self.studio,"workspace",None)
+        if workspace is not None:
+            require(root_path(workspace,exists=True)==workspace==self.studio.runs,"当前工作区位置发生变化")
 
     def dispatch(self, key, data):
         require(type(data) is dict, "请求必须为对象")
@@ -454,14 +493,19 @@ class App:
             "read-style": {"ref"},
             "submit": {"token", "plan_id", "action"},
             "folder": set(),
+            **{name: fields.copy() for name,fields in workspace_api.ACTIONS.items()},
         }
         with self.lock:
-            if key in ("submit", "range", "source-page", "group-options", "recipe-area", "resume", "versions") and self.studio.browser_import:
+            if key in ("submit", "range", "source-page", "group-options", "recipe-area", "resume", "versions", "relink") and self.studio.browser_import:
                 keys[key].add("browser_sha256")
             require(key in keys and set(data) == keys[key], "不支持的请求")
             require(not self.closing and not self.complete, "当前选择会话已结束")
             require(self.job["status"] != "running", "请等待本次任务完成")
             s = self.studio
+            if key not in ("close","cancel","environment"):
+                self.check_location()
+            if key in workspace_api.ACTIONS:
+                return workspace_api.dispatch(self,key,data)
             if key in ("versions", "resume"):
                 from .versions import versions, resume
                 require(s.source and data["session"] == s.session_id, "来源已切换")
@@ -612,7 +656,14 @@ class App:
             if data["action"] == "native" and s.current and s.current["plan"]["delivery"]["page"] in ("85mm", "16:9"):
                 issue = dependency_issue()
                 require(not issue, issue)
+            try:
+                workspace_api.validate_parent(s)
+            except Exception:
+                s.cancel()
+                raise
             folder = s.confirm(**data)
+            self.files.clear()
+            self.access.clear()
             self.folder = folder
             self.actual_image = None
             self.corrected_image = None
@@ -699,7 +750,7 @@ class Handler(BaseHTTPRequestHandler):
                 finally:
                     app.close_reply.set()
                 return
-            if key == "resume":
+            if key in ("resume","relink"):
                 result["state"] = app.with_suggestions(result["state"])
             return self.send(200, app.with_suggestions(result))
         if not key:
@@ -714,7 +765,9 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(200, sample.read_bytes(), "image/png")
         if key == "state":
             with app.lock:
-                state = dict(app.studio.state(), once=app.once, channels_demo=channels_demo(app.studio))
+                state = dict(app.studio.state(), once=app.once, channels_demo=channels_demo(app.studio),
+                             studio_version=VERSION, startup=getattr(app.studio,"startup",None),
+                             has_archive=bool(getattr(app.studio,"archive",None)))
                 state["cycle_demo"]=bool(app.studio.path and app.studio.path.resolve()==CYCLE.resolve())
                 state["calibration_demo"] = bool(app.studio.path and app.studio.path.resolve() == CALIBRATION.resolve())
                 state["widths_demo"] = bool(app.studio.path and app.studio.path.resolve() == WIDTHS.resolve())
@@ -729,10 +782,14 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(200, app.job)
         if key.startswith("preview-image/"):
             return self.send(200, app.preview_image(key.split("/",1)[1]), "image/png")
-        if key in app.files:
-            file, sha = app.files[key]
-            raw = file.read_bytes()
-            require(sha == hashlib.sha256(raw).hexdigest(), "产物已被修改，请从输出目录手动检查")
+        if key in app.files or key.startswith("history-file/"):
+            if key.startswith("history-file/"):
+                file,raw=workspace_api.requested_file(app,key)
+            else:
+                file, sha = app.files[key]
+                require(not redirected(file) and not redirected(file.parent), "产物位置已改变")
+                raw = file.read_bytes()
+                require(sha == hashlib.sha256(raw).hexdigest(), "产物已被修改，请从输出目录手动检查")
             kind = {
                 ".png": "image/png",
                 ".pdf": "application/pdf",

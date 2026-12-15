@@ -4,6 +4,8 @@
 
 ## Start locally
 
+Use the [launcher and recent work guide](start.md) to check the environment before opening a table, select a separate results folder, or inspect a copied archive.
+
 For two worksheet regions, open [continuous variation](continuous.md). Select the readings first and the recipe second. The combined choice, calibration and Arrhenius are separate scientific workflows. Review the experiment before choosing a graph style.
 
 With 64-bit Python 3.12, run from the repository root or a freshly extracted ZIP. The picker is in Chinese. Choose a writable folder under your control.

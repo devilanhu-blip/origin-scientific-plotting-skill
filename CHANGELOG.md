@@ -1,5 +1,9 @@
 # Changes
 
+## v0.13.0-alpha.1 · Find verified work, reopen a choice and keep results outside the release
+
+[Open Studio and continue a previous task](docs/start.md). The Windows starter checks local capabilities and lets you choose a workspace. Locate verified output by method, page and appearance. Rebind identical source bytes with a new confirmation, carry an isolated style or keep a portable local result index.
+
 ## v0.12.0-alpha.1 · Compare page layouts and trace overlapping measurements
 
 [Try your own table in two layouts](docs/composition.md). Start with an output purpose, compare a single-column PDF with a presentation page, and adopt one version. Reordered samples retain their pen assignments. Coincident observations link back to their source rows.

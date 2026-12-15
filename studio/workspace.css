@@ -1,0 +1,103 @@
+/* Completion and history are distinct from the editable plot. */
+header .flow{gap:12px;align-items:center}
+header .flow .link{font-size:13px;padding:4px 2px}
+#workDrawer,#checker,#importDrawer{width:min(960px,96vw);max-width:96vw;max-height:91vh;padding:18px 23px 21px;overflow:auto;color:#19383e}
+#workDrawer p,#checker p,#importDrawer p,#indexHint,#sourceRenewed,#startupSummary{line-height:1.6;overflow-wrap:anywhere}
+#workDrawer h2,#checker h2,#importDrawer h2{font-size:22px}
+#workDrawer small,#workDrawer time{color:#536c70;font-size:12px;overflow-wrap:anywhere}
+#workDrawer .drawerHead{margin:0 0 14px}
+#workDrawer .drawerHead .dim{font-size:11px;font-weight:600;letter-spacing:.08em}
+#libraryScope{width:fit-content;margin:0}
+#drawerNav{padding:10px 14px;border-radius:10px;background:#f0f6f5;margin:8px 0 12px}
+#drawerNav .dim{margin-top:7px}
+#jobCards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:11px}
+.pastCard{padding:14px 16px;display:flex;flex-direction:column;gap:5px;min-width:0;border:1px solid #d6e4e0;border-radius:12px;box-shadow:none}
+.pastCard h3{font-size:16px;line-height:1.55;color:#143d40;margin:4px 0 0;overflow-wrap:anywhere}
+.pastCard p{font-size:13px;margin:0}
+#jobCards .pastCard .dim{font-size:12px}
+.pastTag{border-radius:12px;padding:3px 9px;color:#066850;background:#def2e9;font-size:12px}
+.pastTag.bad{color:#922f21;background:#fae3db}
+.showPast{align-self:flex-start;margin-top:auto;padding:7px 15px;color:#036051;border-color:#acceca;font-size:13px}
+.pastCard p+.showPast{margin-top:6px}
+#jobsPager,#fallbackSource{margin-top:12px;flex-wrap:wrap}
+#fallbackSource{border-top:1px solid var(--line);padding-top:9px}
+#drawerStatus:not(:empty),#exchangeIssue{background:#edf3f3;color:#255556;border-radius:7px;padding:9px;margin-top:8px}
+#workDrawer .altered{color:#075e57;font-weight:600}
+#oldDetails{margin:12px 0}
+#oldDetails>strong{font-size:16px;overflow-wrap:anywhere}
+#oldDetails p{font-size:14px;margin:3px 0}
+#oldActions{padding:14px;background:#e8f4f1;border-radius:10px}
+#oldActions .row{margin-top:10px;gap:8px;flex-wrap:wrap}
+#legacyFallback{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:10px}
+#legacyFallback select{max-width:230px}
+#workDrawer .pastThumb,#workDrawer .pastImages{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin-block:9px}
+.pastThumb img{display:block;width:47%;max-height:110px;object-fit:contain;border:1px solid #e4efec}
+.pastImages a{flex:1 1 260px;min-width:0;text-align:center;color:#16554d;font-size:13px;text-decoration:none}
+.pastImages a img{border:1px solid #e4efec;object-fit:contain;width:100%;max-height:280px;display:block}
+#takeaway{background:#f7faf9;border:1px solid #cde1db;padding:14px;border-radius:10px;margin:12px 0}
+#takeaway input{font-family:Consolas,monospace;font-size:13px;color:#1f4845;background:#fff;margin-block:6px}
+#takeaway #indexHint{margin:0 0 8px}
+#takeaway #indexTail{display:block;overflow-wrap:anywhere;font:12px/1.6 Consolas,monospace;color:#53676a}
+.lookTags{display:flex;gap:6px;flex-wrap:wrap}
+.lookTags span{display:inline-flex;align-items:center;gap:5px;font:12px/1.6 "Segoe UI",sans-serif;color:#456269}
+.lookTags>span{border-radius:4px;padding:2px 6px;background:#f1f5f5}
+.lookTags i{display:inline-block;position:relative;width:10px;height:10px;background:var(--pen-color);border:1.4px solid var(--pen-color)}
+.lookTags i.circle{border-radius:50%}
+.lookTags i.hollow{background:white}
+.lookTags i.line{height:2px;width:20px}
+.lookTags i.triangle{border:0;clip-path:polygon(50% 0,100% 100%,0 100%);background:var(--pen-color)}
+.lookTags i.triangle.hollow::after{content:'';position:absolute;inset:3px 2px 1.5px;clip-path:polygon(50% 0,100% 100%,0 100%);background:white}
+.resultGroup{padding:9px 0;border-top:1px solid #ddeae6;font-size:13px}
+.resultGroup summary{cursor:pointer;color:#3a5959;font-size:13px}
+.resultGroup .itemLine{display:flex;flex-wrap:wrap;gap:8px;margin-top:7px}
+.resultGroup .itemLine>*{display:inline-block;padding:7px 11px;border:1px solid #c5ded8;border-radius:7px;overflow-wrap:anywhere}
+.resultGroup a{color:var(--green);background:white;text-decoration:none}
+.resultGroup.delivery a{background:#07665b;color:white;font-weight:600}
+.resultGroup a:hover{text-decoration:underline}
+.resultGroup span{font-family:Consolas,monospace;font-size:13px;color:#23433d;background:#f2f7f5}
+#checker{max-width:610px}#checker p{font-size:13px}
+#checker #environmentList{padding:12px 0}
+#environmentList .conditionCard{padding:10px 0;border-block:0;border-bottom:1px solid var(--line)}
+#environmentList h3{font-size:14px;margin:12px 0 5px}
+#checker details{padding:10px 0}
+#checker summary{cursor:pointer}
+#checker .mono{font-family:Consolas,monospace;margin:0 0 8px}
+.conditionCard span{margin-left:12px;font-size:13px}
+.conditionCard .good{color:#006048}
+#checker .blocked,#workDrawer .blocked,#startupSummary .blocked{color:#934208}
+#startupSummary,#sourceRenewed{display:flex;gap:6px 14px;flex-wrap:wrap;align-items:center;padding:9px 14px;font-size:13px;border-radius:9px;margin-block:10px;color:#075944;background:#e7f5ee}
+#startupSummary button{padding:4px}
+#startupSummary:not([hidden]) + #nativeHelp{display:none}
+#work.comparing #sourceRenewed,#work.complete #sourceRenewed,#work.complete #styleNotice{display:none}
+#workDrawer button:focus-visible,#checker button:focus-visible,#importDrawer button:focus-visible{outline:3px solid #cd7939;outline-offset:3px}
+.transferTools{display:flex;gap:5px 14px;flex-wrap:wrap}
+.transferTools .link{font-size:13px;padding:4px 0}
+#importDrawer{max-width:510px}
+#importSwatches{display:flex;gap:10px;flex-direction:column;align-items:flex-start;padding:12px 0}
+#importDrawer #exchangeIssue{margin-bottom:10px}
+#workDrawer [hidden],#lab [hidden],#startupSummary[hidden],#sourceRenewed[hidden]{display:none!important}
+@media(max-width:750px){
+ header .flow{gap:7px}header .flow .badge,header .logo small{display:none}
+ #jobCards{grid-template-columns:1fr}#workDrawer,#checker,#importDrawer{padding:14px}
+ #workDrawer .drawerHead h2{font-size:18px}
+ #libraryScope button{padding:7px 9px}
+}
+@media(max-width:540px){
+ header .flow .link,header .flow button{font-size:12px;padding:3px 0}
+ header>div{padding-inline:10px;gap:4px}header .logo{font-size:14px;gap:4px}
+ #workDrawer button,#checker button,#importDrawer button{font-size:13px}
+ #workDrawer h2{font-size:17px}
+}
+header .logo,header .flow button{white-space:nowrap}
+#chooseLooks{width:min(540px,96vw);max-width:96vw;max-height:90vh;overflow-y:auto}
+#chooseLooks .row{gap:8px;flex-wrap:wrap}
+#chooseLooks p,#chooseLooks #portableSummary{margin:12px 0;line-height:1.6;overflow-wrap:anywhere}
+#chooseLooks select{width:100%}
+#oldDetails>details{margin:7px 0;font-size:13px;color:#07655a;cursor:pointer}
+#sourceRenewed ul{margin:3px 0;width:100%}
+@media(max-width:750px){
+ header #mode,header .logo small{display:none!important}
+ header .flow{flex-shrink:0}
+}
+@media(max-width:385px){header .logo svg{display:none!important}header .flow{gap:7px}}
+@media(max-width:348px){header>div{height:auto!important;flex-wrap:wrap;padding-block:7px}}

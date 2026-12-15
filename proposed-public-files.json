@@ -1,5 +1,5 @@
 {
-  "candidate": "v0.12.0-alpha.1",
+  "candidate": "v0.13.0-alpha.1",
   "authorization": "MAINTAINER_REQUESTED_STAGED_RELEASE",
   "scope": "Origin Studio and the offline two-series workflow. Only listed project files and simulated examples. Third-party software, workstations, experiments and private outcomes excluded.",
   "groups": [
@@ -351,6 +351,24 @@
         "tests/test_p12_order.py",
         "tests/test_p12_refresh.py",
         "tests/test_purpose_web.py"
+      ]
+    },
+    {
+      "purpose": "v0.13.0-alpha.1 new files",
+      "rights_review": "Project-authored resources, simulated data or tests only.",
+      "files": [
+        "Start-Studio.cmd",
+        "docs/start.md",
+        "studio/history.py",
+        "studio/result_index.py",
+        "studio/style_exchange.py",
+        "studio/workspace.css",
+        "studio/workspace.js",
+        "studio/workspace.py",
+        "studio/workspace_api.py",
+        "tests/test_p13_history.py",
+        "tests/test_p13_style_exchange.py",
+        "tests/test_workspace_web.py"
       ]
     }
   ]
