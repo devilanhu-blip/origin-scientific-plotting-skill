@@ -4,40 +4,122 @@ import re
 
 from .agent_entry import prepare
 from .calibration import ROLE_ACK
+from .choices import column_kind, purpose_defaults, quantity_title
 from .half_width import FIELDS as ERRORS
-from .plan import appearance, check_connection, check_label, validate_options, validate_kind
+from .plan import appearance, check_connection, check_label, validate_options, validate_kind, valid_label
+from .scientific_checks import QUANTITIES, norm
 from .selection import ChoiceError, KEYS, request_for, require
-from .source import SourceError
+from .source import SourceError, describe
 from .style_presets import apply_style
 from .xlsx_loader import rectangle
 
-OTHER = re.compile(
-    r"编号|序号|批号|批次|行号|索引|样品名|姓名|备注|说明|注释|角色|分组|半宽|误差|标准差|不确定度|置信区间"
-    r"|(?<![a-z])(?:id|index|no|number|code|batch|note[s]?|comment[s]?|role|group|"
-    r"sd|sem|error|uncertainty|half[ _-]?width)(?![a-z])", re.I)
-DRIVER = re.compile(r"时间|时刻|温度|浓度|波长|频率|^(?:x|t)$|\b(?:time|temperature|wavelength|frequency|concentration)\b", re.I)
 VOLTAGE = re.compile(r"电压|电势|电位|voltage", re.I)
-STAGE = re.compile(r"阶段|温程|行程|过程|进程|往返|扫向|方向|段别|分段|程别|stage|phase|direction|cycle",re.I)
-ANNOTATION = re.compile(r"\([^()]*\)|（[^（）]*）|\[[^\[\]]*\]|［[^［］]*］")
 BINDINGS = {"expected_sha256","expected_range_sha256","cell_range","sheet"}
 
 
-def suggestions(source):
+def _evidence(col,kind,lines,reason,**extra):
+    record=dict(kind=kind,header=col["header"],column=col["column"],
+                source_rows=list(lines),reason=reason,**extra)
+    if "excel_column" in col:
+        record.update(header_cell=col["header_cell"],cell_refs=[f"{col['excel_column']}{n}" for n in lines])
+    return record
+
+
+def _facts(source,selected,given,included):
+    for fact in source.get("selection_facts",[]):
+        col=source["columns"][fact["column"]-1]
+        role=fact["role"]
+        if role in ("axis","overlap") and selected and col!=selected:
+            continue
+        if role=="overlap":
+            if isinstance(given.get("x"),list) or given.get("job") or given.get("fit")=="arrhenius":
+                continue
+            ys=given.get("y")
+            chosen=ys if isinstance(ys,list) else [ys] if ys else []
+            points=[(n,i) for n,i in fact["points"] if (included is None or n in included)
+                    and (not chosen or source["headers"][i-1] in chosen)]
+            if len(points)<2:
+                continue
+            lines=[n for n,_ in points]
+            text="、".join(f"第 {i} 列原行 {n}" for n,i in points)
+            hint="仅所检样本。" if fact["truncated"] else ""
+            scope="本次纳入行" if included is not None else "原表线索，不代表已纳入"
+            yield _evidence(col,"overlap",lines,hint+scope+"。"+text+" 的候选坐标重合。",
+                            points=[dict(source_row=n,column=i,header=source["headers"][i-1]) for n,i in points],
+                            checked_rows=fact["checked_rows"],truncated=fact["truncated"])
+            continue
+        for item in fact["items"]:
+            value=item["value"]
+            lines=item["source_rows"]
+            count=item["count"]
+            if role=="axis" and included is not None:
+                lines=[n for n in lines if n in included]
+                if len(lines)<2:
+                    continue
+                count=len(lines)
+            loc="、".join(str(n) for n in lines)
+            if role=="axis":
+                kind="repeat"
+                scope="本次纳入行" if included is not None else "原表线索，不代表已纳入"
+                message=f"{scope}。原行 {loc} 的数值均为 {value}，不自动平均。"
+                if included is not None and item["count"]>len(item["source_rows"]):
+                    message+="仅列已核对的部分原行。"
+            elif role=="role":
+                kind="standards"
+                if given.get("role_column")==col["header"] and "standard_value" in given:
+                    scope="与指定标准原文相同。" if value==given["standard_value"] else "与指定标准原文不同，按逐字规则排除，须核对。"
+                else:
+                    scope="请核对样品角色和纳入范围。"
+                message=f"原文「{value}」有 {count} 条，原行 {loc}。"+scope
+            elif role=="cycle":
+                kind="cycle"
+                message=f"圈值「{value}」见原行 {loc}。确认圈界，不能擅自跨圈连接。"
+            else:
+                kind="interleaved" if fact["interleaved"] else "sample"
+                message=("样品交错。" if fact["interleaved"] else "")+f"「{value}」见原行 {loc}，请确认是否按样品分组。"
+            if count>len(lines):
+                message+=f"仅列前 {len(lines)} 个原行号。"
+            if fact["truncated"]:
+                message="仅所检样本。"+message
+            yield _evidence(col,kind,lines,message,value=value,count=count,
+                            checked_rows=fact["checked_rows"],truncated=fact["truncated"])
+
+
+def suggestions(source, given=None, *, included=None):
     """Return alternatives only. Column order, monotonicity and filenames are not intent."""
-    result = dict(x=[], y=[], stages=[], excluded=[], choice={}, groups=[])
+    given=given or {}
+    result = dict(x=[], y=[], stages=[], excluded=[], choice={}, groups=[],evidence=[],decisions=[])
     if not source:
+        return result
+    if isinstance(given.get("job"),dict):
+        # This sheet supplies observations, not the composition axis.
+        job=given["job"]
+        fraction={"ligand":"配体","metal":"金属"}.get(job.get("fraction"),"所选组分")
+        reading=job.get("reading",{})
+        for col in source["columns"]:
+            if col["header"]==reading.get("absorbance"):
+                result["evidence"].append(_evidence(col,"derived",source.get("preview_rows",[])[:3],
+                    f"所选原始吸光度列。横轴为{fraction}物质的量分数，须与配方表按组别和样号配对计算。"))
+            if col["header"]==reading.get("wavelength"):
+                result["evidence"].append(_evidence(col,"condition",source.get("preview_rows",[])[:3],
+                    "波长为本次测量条件，请核对各组原始读数。"))
         return result
     numeric = set(source.get("numeric_columns", []))
     candidates = []
     for col in source["columns"]:
         entry = dict(header=col["header"], column=col["column"])
-        quantity = col["quantity"].strip()
-        q = ANNOTATION.sub("",quantity).strip() or quantity
-        if OTHER.search(q) or re.fullmatch(r"(?:样品|样本|sample|序列|序列号|序)",q,re.I):
+        role=column_kind(col)
+        if role in ("metadata","error","sample","role","cycle"):
             reason = "编号、备注、角色、阶段或误差等辅助列，不自动作坐标。"
-        elif STAGE.search(q) and col["segment_candidates"]:
+        elif role=="stage" and col["segment_candidates"]:
             reason = "量名提示阶段，原表有连续且不重复的分段，须核对边界。"
             result["stages"].append(dict(**entry,reason=reason,segments=deepcopy(col["segment_candidates"])))
+            for part in col["segment_candidates"]:
+                start,end=part["start"],part["end"]
+                result["evidence"].append(_evidence(col,"stage",[start,end],
+                    f"原行 {start}–{end} 为「{part['label']}」，请核对分段边界。"))
+        elif role=="stage":
+            reason="阶段列不作默认坐标，未发现可直接采用的连续分段。"
         elif col["column"] not in numeric:
             reason = "含非数值或空值，不能将全列直接作为坐标。"
         elif col.get("unit_conflict") or col.get("unit_hints"):
@@ -46,10 +128,24 @@ def suggestions(source):
             candidates.append(col)
             continue
         result["excluded"].append(dict(**entry,reason=reason))
-    drivers = [c for c in candidates if DRIVER.search(ANNOTATION.sub("",c["quantity"]).strip())]
-    selected = drivers[0] if len(drivers)==1 else None
+        result["evidence"].append(_evidence(col,"excluded",[],reason))
+    drivers = [c for c in source["columns"] if column_kind(c)=="axis"]
+    selected=next((c for c in candidates if c["header"]==given.get("x")),None)
+    if "x" not in given and len(drivers)==1 and drivers[0] in candidates:
+        selected=drivers[0]
+    bound_y=given.get("y")
+    if selected and (selected["header"] in (bound_y if isinstance(bound_y,list) else [bound_y])):
+        selected=None
     if selected:
-        result["choice"]["x"] = selected["header"]
+        if selected in drivers and len(drivers)==1:
+            result["choice"]["x"] = selected["header"]
+        reason="按已指定的 X 列核对。" if "x" in given else "量名提示可能的 X 列，仍需核对。"
+        if given.get("fit")=="arrhenius":
+            reason="请核对原始温度输入和单位。此分析横轴为绝对温度的倒数 1/T，纵轴为换算后速率比值的自然对数。"
+        lines=[n for n in source.get("preview_rows",[])[:3] if included is None or n in included]
+        result["evidence"].append(_evidence(selected,"axis",lines,
+            reason))
+    result["evidence"].extend(_facts(source,selected,given,included))
     groups = {}
     for col in candidates:
         name = col["header"]
@@ -62,12 +158,19 @@ def suggestions(source):
                 groups.setdefault(col["unit_key"],[]).append(col)
     driver_headers = {d["header"] for d in drivers}
     result["x"].sort(key=lambda c: c["header"] not in driver_headers)
-    if selected and len(result["y"])==1:
+    if selected and len(result["y"])==1 and not bound_y:
         result["choice"]["y"] = result["y"][0]["header"]
     for key, cols in groups.items():
+        if isinstance(bound_y,list):
+            mapped={c["header"]:c for c in cols}
+            if any(h not in mapped for h in bound_y):
+                continue
+            cols=[mapped[h] for h in bound_y]
+        elif bound_y:
+            continue
         if not 2 <= len(cols) <= 3:
             continue
-        labels = [c["quantity"] for c in cols]
+        labels = list(given["labels"]) if isinstance(given.get("labels"),list) else [c["quantity"] for c in cols]
         diagnostics, seen = [], {}
         for i, label in enumerate(labels):
             check_label(label, f"labels[{i}]", seen, diagnostics)
@@ -76,11 +179,26 @@ def suggestions(source):
             choice["labels"] = labels
         if selected:
             choice["x"] = selected["header"]
-        if key in ("V","mV","μV","nV","kV") and all(
-                VOLTAGE.search(label) or re.search(r"通道|响应|channel|response",label,re.I) for label in labels):
+        names=[quantity_title(c["quantity"]) for c in cols]
+        meanings={k for name in names for k,p in QUANTITIES.items() if re.search(p,norm(name))}
+        if len(meanings)>1:
+            continue
+        if given.get("y_quantity"):
+            choice["y_quantity"]=given["y_quantity"]
+        elif key in ("V","mV","μV","nV","kV") and all(
+                VOLTAGE.search(label) or re.search(r"通道|响应|探头|电极|channel|response|probe|electrode",label,re.I) for label in names):
             choice["y_quantity"] = "电压"
         result["groups"].append(dict(choice=choice,unit=cols[0]["unit"],
                                      reason="原列单位相同，请确认量名、图例和是否需要共同比较。"))
+    if source.get("format")=="xlsx" and not source.get("cell_range"):
+        result["decisions"]=[dict(field="sheet",reason="请选择可见工作表。"),
+                             dict(field="cell_range",reason="请明确含表头的值区。")]
+    elif not given.get("job"):
+        for field,label in (("x","横坐标"),("y","需要比较的响应")):
+            if not given.get(field):
+                result["decisions"].append(dict(field=field,reason=f"请根据原表确认{label}。"))
+        if (isinstance(given.get("y"),list) or result["groups"] and not given.get("y")) and not given.get("y_quantity"):
+            result["decisions"].append(dict(field="y_quantity",reason="核对各列是否为同一物理量，并确认共同量名。"))
     return result
 
 
@@ -97,8 +215,11 @@ def _style(studio, choice):
         count = len(choice["x"])
     if "job" in choice:
         count = 2
-    if saved and not segments and ys is None and "job" not in choice:
-        count = saved["count"]
+    if not segments and ys is None and not {"job","group_values","x_quantity"}&choice.keys():
+        if saved:
+            count = saved["count"]
+        elif "style_order" in choice:
+            count = len(choice["style_order"])
     kind = choice.get("kind","scatter")
     style = appearance(preset,count,kind,bool(segments))
     if choice.get("fit") in ("calibration","arrhenius"):
@@ -112,6 +233,19 @@ def _style(studio, choice):
 def _draft(studio, request):
     source = studio.source
     require(source and type(request) is dict, "请先选择原表并提供草稿选项")
+    request=deepcopy(request)
+    purpose=None
+    if "purpose" in request:
+        purpose=request.pop("purpose")
+        try:
+            defaults=purpose_defaults(purpose)
+        except ValueError as exc:
+            raise ChoiceError(str(exc)) from exc
+        if "style_ref" in request:
+            defaults.pop("preset")
+        request={**defaults,**request}
+    if request.get("page")=="origin_default":
+        request.pop("page")
     require(not set(request)-KEYS-BINDINGS and not set(request).intersection(ROLE_ACK),
             "草稿不能含未知字段、路径、授权或近似角色确认")
     require(request.get("expected_sha256",source["sha256"])==source["sha256"],"草稿来源摘要不一致")
@@ -126,6 +260,9 @@ def _draft(studio, request):
     check_connection(choice,problems)
     problems = [p for p in problems if p["code"] not in {"CONNECT_REQUIRED","REASON_REQUIRED","ARRHENIUS_REQUIRED","JOB_REQUIRED"}]
     if problems:
+        for item in problems:
+            if item["code"]=="PAGE_REQUIRES_PDF":
+                item["reason"]="85 mm 单栏需要 PDF。请同时选 PDF，或改用默认页或宽屏再仅选 PNG。"
         raise ChoiceError(problems[0]["reason"],diagnostics=problems)
     saved = _style(studio,choice)
     sheet, area = request.get("sheet"), request.get("cell_range")
@@ -145,10 +282,29 @@ def _draft(studio, request):
                 "选区与草稿摘要不一致")
     waiting = book and not source.get("cell_range")
     bound = dict(choice,expected_sha256=source["sha256"]) if waiting else request_for(source,choice)
+    if "y" not in choice and "y_quantity" in choice and not set(choice).intersection(
+            ("job","group_by","group_values","standards_only","fit","segments")):
+        quantity=choice["y_quantity"]
+        require(valid_label(quantity) and not describe(quantity,0).get("header_units"),
+                "共同量名与单位请分别填写。")
+        # Preserve the user's quantity until the response columns have been selected.
+        bound.pop("y_quantity")
     result = prepare(studio.path,bound,runs=studio.runs)
     if not result["source"] or result["source"]["sha256"]!=source["sha256"]:
         raise ChoiceError("原表已变化或无法读取",diagnostics=result["diagnostics"])
-    seed = dict(draft=True,plan_id=None,choice=choice,missing=[],suggestions=suggestions(source),diagnostics=[])
+    included=None
+    if result["plan"] and (choice.get("standards_only") or choice.get("fit") in ("calibration","arrhenius")):
+        # Restrict only the bounded display examples to the actual compiler scope.
+        evidence_lines=set(source.get("preview_rows",[]))
+        for fact in source.get("selection_facts",[]):
+            evidence_lines.update(n for n,_ in fact.get("points",[]))
+            for item in fact.get("items",[]):
+                evidence_lines.update(item["source_rows"])
+        included={r["source_row"] for r in result["plan"]["data_analysis"]["rows"] if r["source_row"] in evidence_lines}
+    seed = dict(draft=True,plan_id=None,choice=choice,missing=[],suggestions=suggestions(source,choice,included=included),diagnostics=[],
+                delivery=dict(page=choice.get("page","origin_default"),formats=deepcopy(choice.get("formats",["png","pdf"]))))
+    if purpose:
+        seed["purpose"]=purpose
     if saved:
         seed.update(preset=saved["preset"],preset_name=saved["name"])
         seed["choice"]["preset"] = saved["preset"]
@@ -196,6 +352,14 @@ def _draft(studio, request):
             raise ChoiceError(problem["reason"],diagnostics=problems)
         seed["diagnostics"].append(problem)
     seed["missing"] = list(dict.fromkeys(seed["missing"]))
+    decisions=seed["suggestions"]["decisions"]
+    known={item["field"] for item in decisions}
+    if waiting:
+        decisions[:]=[item for item in decisions if item["field"] in seed["missing"]]
+    for field in seed["missing"]:
+        if field not in known:
+            diagnostic=next((d for d in seed["diagnostics"] if d["location"].startswith(field)),None)
+            decisions.append(dict(field=field,reason=diagnostic["reason"] if diagnostic else "请按原表核对该项。"))
     return seed
 
 

@@ -359,7 +359,9 @@ def title_for(d, wide=False):
         label = "标准样观测点（未拟合）"
     elif len(label) > 24:
         y = d["y"]["quantity"]
-        label = y if wide and len(y)<=22 else "实验数据"
+        # Use the measured response rather than a generic heading when the
+        # combined axis names would crowd the legend or extend off the page.
+        label = y if len(y) <= (22 if wide else 16) else "实验数据"
     suffix = {"SIMULATED": "（模拟数据）", "PROCESSED": "（已处理数据）"}
     return label + suffix.get(d["data_kind"], "")
 

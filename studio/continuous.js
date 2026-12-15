@@ -230,7 +230,7 @@ function samplePreview(p){
  set('chartTitle',view.y.quantity+' · '+$('presetBadge').textContent);
  if(twin){
   set('correctedTitle','校正吸光度 ΔA · '+$('presetBadge').textContent);
-  renderPlot(jobPlot(p,'corrected'),$('correctedChart'),$('correctedLegend'))
+  physicalPlot(jobPlot(p,'corrected'),$('correctedChart'),$('correctedLegend'),requestedPaper('B'),false)
  }
  if(anchor)set('refTitle',view.y.quantity+' · '+anchor.caption);
  return view

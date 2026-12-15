@@ -1,5 +1,5 @@
 {
-  "candidate": "v0.11.1-alpha.1",
+  "candidate": "v0.12.0-alpha.1",
   "authorization": "MAINTAINER_REQUESTED_STAGED_RELEASE",
   "scope": "Origin Studio and the offline two-series workflow. Only listed project files and simulated examples. Third-party software, workstations, experiments and private outcomes excluded.",
   "groups": [
@@ -334,6 +334,23 @@
         "tests/test_checkout.py",
         "tests/test_p111_revisions.py",
         "tests/test_p111_science.py"
+      ]
+    },
+    {
+      "purpose": "v0.12.0-alpha.1 new files",
+      "rights_review": "Project-authored resources, simulated data or tests only.",
+      "files": [
+        "docs/composition.md",
+        "examples/SIMULATED_paper_draft.json",
+        "studio/choices.py",
+        "studio/composition.css",
+        "studio/composition.js",
+        "studio/preferences.py",
+        "studio/quick_look.py",
+        "tests/test_p12_choices.py",
+        "tests/test_p12_order.py",
+        "tests/test_p12_refresh.py",
+        "tests/test_purpose_web.py"
       ]
     }
   ]

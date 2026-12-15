@@ -155,7 +155,7 @@ function $(id){
 }
 function element(t,v){return {textContent:v,append(){},add(){}}}
 function Option(text,value){return {text,value}}
-let overrides,refStyle,savedMap,inherited,historyBefore,announced,activePen;
+let overrides,refStyle,savedMap,inherited,historyBefore,announced,activePen,styleOrder;
 function clearHistory(){historyBefore=[]}
 function resetLook(){overrides={};refStyle=null}
 function announce(msg){announced=msg}
@@ -167,7 +167,7 @@ const paints={kind:"scatter",style:{series:["#0072B2","#6348B8","#009E73"].map(i
  legend:[{label:"east"},{label:"south"},{label:"west"}]};
 let boundSlots="";
 for(const source of ["draft","review","gallery","history"]){
- clearBindings();
+ clearBindings();styleOrder=null;
  c={x:"time",y:["E","S","W"],labels:["east","south","west"],style_overrides:{y2:{color:"#6348B8"}}};
  inherited=source==="gallery"?"mono":"";
  refStyle=c.style_ref=source==="history"?{version:1}:null;
@@ -179,7 +179,10 @@ for(const source of ["draft","review","gallery","history"]){
  assert.ok(mappingWait);assert.equal(overrides.y2.color,"#6348B8");
  c.y=["E","W","S"];c.labels=c.y.slice();protectLook(c);
  assert.ok(!mappingWait);assert.equal(overrides.y3.color,"#6348B8");
- assert.equal(overrides.y2.color,"#009E73");assert.equal(activePen,"y3");
+ assert.equal(overrides.y2,undefined);assert.equal(activePen,"y3");
+ assert.deepEqual(styleOrder,[1,3,2]);assert.deepEqual(c.style_order,[1,3,2]);
+ assert.equal(remapBase(styleOrder,[0,2,1]),null);
+ assert.deepEqual(remapBase(styleOrder,[2,0,1]),[2,1,3]);
  assert.deepEqual(c.labels,["east","west","south"]);
  assert.equal(inherited,"");assert.equal(historyBefore.length,0);
  assert.deepEqual(c.style_overrides,overrides);

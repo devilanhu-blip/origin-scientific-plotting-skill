@@ -10,6 +10,8 @@ from pathlib import Path
 import re
 import unicodedata
 
+from .choices import table_facts
+
 # The limits, reserved value and decimal round-trip check follow Alpha planner.py.
 CSV_LIMIT = 16 * 1024 * 1024
 MAX_ROWS = 100_000
@@ -288,6 +290,7 @@ def table_snapshot(path, raw, headers, records):
         headers=headers,
         row_count=len(records),
         columns=columns,
+        selection_facts=table_facts(columns,records),
         numeric_columns=[i+1 for i in range(len(headers)) if records and all(
             NUMBER.fullmatch(cells[i].strip()) for _, cells in records
         )],

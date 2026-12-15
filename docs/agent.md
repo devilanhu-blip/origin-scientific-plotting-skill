@@ -14,6 +14,10 @@ A local agent with filesystem and process access can prepare the picker, wait fo
 
 > 使用模拟升降温表。以温度为 X、电压为 Y，按采集顺序分别连线，不要跨段。误差列是逐行给定的电压对称绝对半宽。黑白打印，回程用空心三角和虚线。先给我看方案。
 
+## Purpose and selection
+
+See [page comparisons](composition.md). For a known output medium with unresolved columns, pass e.g. `{"purpose":"paper"}` to a draft. Review the actual selected pens, page and files separately. Resolve scientific conflicts before confirmation.
+
 ## Two practical routes
 
 See the [picker guide](picker.md) to open a partial request with `--draft`, compare A/B on a shared scale, or start from `--resume RUN_ID` and the original file. Give the exact agreed choices. Use `--review` for a complete strict prefill. A draft, a historical choice or an A/B preview cannot start Origin. On a successful run, keep `published.json` with the task directory. The status, source, plan, records, versioned styles and delivery files are verified on reuse.

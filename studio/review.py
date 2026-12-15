@@ -14,7 +14,7 @@ def _reject(value):
     raise ValueError("Non-finite numeric literal")
 
 
-def read_request(path):
+def read_request(path, *, draft=False):
     path = Path(path)
     require(path.suffix.lower() == ".json", "预填方案需要 JSON 文件")
     try:
@@ -26,6 +26,8 @@ def read_request(path):
         require(type(request) is dict, "请提供绘图请求对象")
         require(not set(request).intersection(ROLE_ACK), "预填文件不能代为确认近似角色。")
         names = {"expected_sha256", "expected_range_sha256", "sheet", "cell_range"}
+        if draft is True:
+            names.add("purpose")
         require(not set(request) - KEYS - names, "仅接受绘图选项，不接受路径、执行命令或已保存的回执")
         json.dumps(request, ensure_ascii=False, allow_nan=False).encode("utf8")
         return request

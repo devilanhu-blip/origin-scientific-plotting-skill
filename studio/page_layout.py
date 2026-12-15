@@ -194,6 +194,19 @@ def finish(folder, source_digest, *, corrected=False):
     return {dest.name:digest, measurement:file_hash(folder/measurement)}
 
 
+def legend_band(used_width, used_height, left):
+    """Reserve a separate band between the heading and plot on a single-column page."""
+    require(0 < used_width <= 94 and 0 < used_height <= 25,
+            "完整图例超过单栏可用范围，请缩短图例或改用宽屏。")
+    # Keep the same page, title, legend object, source bindings and font sizes.
+    # The plot still ends at 78 percent to keep tick labels and the X title clear.
+    top = 15 + used_height
+    height = 78 - top
+    width = 94 - left
+    require(width >= 62 and height >= 38, "单栏图例与绘图区无法同时容纳。")
+    return dict(top=top, width=width, height=height, title_y=5.5, legend_y=12.5 + used_height/2)
+
+
 def position(op, layer, title, legend, left, top, width, height, *, wide=False):
     """Position labels by their final size. All layer values are percent of the full page."""
     def center(label, axis, fraction):
@@ -207,6 +220,25 @@ def position(op, layer, title, legend, left, top, width, height, *, wide=False):
         used = width*legend.get_float("dx")/(xmax-xmin)
         require(0 < used < 80, "Cannot measure legend width")
         target = min(68 if wide else 58, 97-left-4-used)
+        if not wide and target < 39:
+            ymin, ymax, _ = layer.axis("y").limits
+            high = height * legend.get_float("dy") / (ymax - ymin)
+            band = legend_band(used, high, left)
+            width, height, top = band["width"], band["height"], band["top"]
+            title.set_float("attach", 0)
+            require(op.lt_exec(f"layer.width={width:.6f};layer.top={top:.6f};"
+                               f"layer.height={height:.6f};doc -uw;"), "不能为长图例留出独立区域")
+            xmin, xmax, _ = layer.axis("x").limits
+            ymin, ymax, _ = layer.axis("y").limits
+            box_width = width * legend.get_float("dx") / (xmax - xmin)
+            box_height = height * legend.get_float("dy") / (ymax - ymin)
+            require(0 < box_width <= 94 and 0 < box_height <= high + 1,
+                    "长图例无法排入单栏，请缩短显示名或改用宽屏。")
+            for obj, y in ((title, band["title_y"]), (legend, band["legend_y"])):
+                center(obj, "x", (50-left)/width)
+                center(obj, "y", 1 + (top-y)/height)
+            require(op.lt_exec("doc -uw;"), "不能更新单栏版式")
+            return
         require(target >= (48 if wide else 39), "图例过宽，请缩短显示名或选择 Origin 默认页宽。")
         if abs(width-target) > .1:
             require(op.lt_exec(f"layer.width={target:.6f}; doc -uw;"), "Cannot reserve space for the legend")

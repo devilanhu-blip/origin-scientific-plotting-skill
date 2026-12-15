@@ -26,13 +26,16 @@ function transferablePen(pen,kind){
  if(kind!=='scatter')keep.push('line','line_width');
  return Object.fromEntries(keep.filter(k=>Object.hasOwn(pen,k)).map(k=>[k,pen[k]]))
 }
-function relocatedLook(pens,order,prefix,kind,old){
+function remapBase(current,order){
+ const positions=order.map(i=>current?.[i]??i+1);
+ return positions.every((v,i)=>v===i+1)?null:positions
+}
+function relocatedLook(order,prefix,old){
  const result={};
  if(old.fit_line)result.fit_line={...old.fit_line};
  order.forEach((src,i)=>{
-  const dest=prefix+(i+1);
-  if(src!==i)result[dest]=transferablePen(pens[src],kind);
-  else if(old[dest])result[dest]={...old[dest]}
+  const value=old[prefix+(src+1)];
+  if(value)result[prefix+(i+1)]={...value}
  });
  return result
 }
@@ -52,7 +55,9 @@ function rememberSeries(p){
 }
 function movePens(c,order,previous){
  const prefix=c.segments?.length?'s':'y';
- overrides=relocatedLook(previous.pens,order,prefix,previous.kind,overrides);
+ overrides=relocatedLook(order,prefix,overrides);
+ styleOrder=remapBase(styleOrder,order);
+ if(styleOrder)c.style_order=styleOrder.slice();else delete c.style_order;
  if(activePen&&activePen!=='fit_line'){
   const pos=order.indexOf(Number(activePen.slice(1))-1);
   activePen=pos<0?'':prefix+(pos+1)
@@ -110,8 +115,8 @@ function protectLook(c){
     labels.forEach((el,i)=>{if(el)el.value=names[i]});c.labels=names;
     confirmedSeries.labels=names.slice();committedBindings=bindingKey(c)
    }
-   announce('已按原列或原组保持各自的图例和有效点线。换位的系列已锁定当前外观，可用“恢复基准”解除。')
-  }else if(!order&&(refStyle||Object.keys(overrides).length)&&prev.ids.length===next.length){
+   announce('已按原列或原组保持图例和点线。切换风格时会更新基准色，手工微调仍跟随样品。')
+  }else if(!order&&(refStyle||styleOrder||Object.keys(overrides).length)&&prev.ids.length===next.length){
    mappingWait=true;resolvePenMapping(c,prev)
   }
  }

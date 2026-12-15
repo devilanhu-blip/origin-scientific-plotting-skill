@@ -9,7 +9,7 @@ from .scientific_checks import check_selection
 from .calibration import FIELDS, MIN_STANDARDS, calibrate, filter_standards, validate_calibration
 from .half_width import FIELDS as ERROR_FIELDS, bind_error, validate_error, bind_dual, dual_options
 from .source import UNKNOWN_UNITS, describe, issue, selected_rows, unit_key
-from .style_presets import StyleLibrary, apply_style, check as check_style
+from .style_presets import StyleLibrary, apply_style, check as check_style, valid_order
 from .traces import (grouped, grouped_axes, trace_options, collect_grouped, map_traces,
                      paired, paired_axes, collect_paired)
 
@@ -60,6 +60,7 @@ ALLOWED = {
     "data_kind",
     "preset",
     "style_overrides",
+    "style_order",
     "style_ref",
     "formats",
     "page",
@@ -89,6 +90,8 @@ def unsupported(key, location):
 
 
 def validate_options(request):
+    if "style_order" in request and not valid_order(request["style_order"]):
+        yield issue("STYLE_ORDER","style_order","画笔顺序须为从 1 起的完整整数排列，不得重复或遗漏。")
     yield from continuous.options(request,check_label)
     yield from arrhenius.options(request)
     yield from dual_options(request)

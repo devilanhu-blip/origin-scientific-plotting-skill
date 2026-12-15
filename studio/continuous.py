@@ -16,7 +16,7 @@ RECIPE = ("group","sample","metal_volume","ligand_volume","metal_concentration",
           "ligand_concentration","final_volume")
 FIELDS = ("reading","recipe","recipe_sheet","recipe_range","groups","fraction","baseline")
 OPTIONAL = ("reason","confirm_baseline","expected_recipe_sha256","species_basis")
-TOP = {"data_kind","labels","job","kind","connect","preset","formats","page","style_ref","style_overrides",
+TOP = {"data_kind","labels","job","kind","connect","preset","formats","page","style_ref","style_overrides","style_order",
        "sheet","cell_range","expected_sha256","expected_range_sha256"}
 TOL = Decimal("1e-9")
 VOLUME = {"mL":Decimal("0.001")}

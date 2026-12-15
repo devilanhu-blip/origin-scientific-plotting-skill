@@ -97,9 +97,17 @@ def check_distinct(slots, kind, field):
         seen[signature] = target
 
 
+def valid_order(order,count=None):
+    """A one-based permutation of logical data slots, excluding error bars and fits."""
+    return (type(order) is list and 1<=len(order)<=3
+            and (count is None or len(order)==count)
+            and all(type(n) is int for n in order)
+            and sorted(order)==list(range(1,len(order)+1)))
+
+
 def apply_style(style, chart, request, saved):
     """Work only on freshly compiled slots. Logical slots never include error plots."""
-    if saved is None and "style_overrides" not in request:
+    if saved is None and "style_overrides" not in request and "style_order" not in request:
         return
     slots = style.get("series", [style])
     if saved is not None:
@@ -110,6 +118,14 @@ def apply_style(style, chart, request, saved):
         if "fit_line" in saved:
             style["fit_line"].update(saved["fit_line"])
         style["style_ref"] = deepcopy(saved["ref"])
+    if "style_order" in request:
+        order=request["style_order"]
+        check(valid_order(order,len(slots)),"style_order","请为每个数据系列指定一个不同的画笔位置，从 1 起完整排列。")
+        # Only move pens. The IDs remain tied to the current scientific selection.
+        brushes=[{k:s[k] for k in FIELDS["linesymbol"] if k in s} for s in slots]
+        for slot,index in zip(slots,order,strict=True):
+            slot.update(brushes[index-1])
+        style["style_order"]=list(order)
     targets = {slot.get("id", "y1"): slot for slot in slots}
     if "fit_line" in style:
         targets["fit_line"] = style["fit_line"]
@@ -129,7 +145,8 @@ def apply_style(style, chart, request, saved):
             slot["error_color"] = slot["color"]
     if "series" in style:
         # The P1-compatible top-level fields describe the first logical series.
-        for key in FIELDS[chart["kind"]]:
+        fields=FIELDS["linesymbol"] if "style_order" in style else FIELDS[chart["kind"]]
+        for key in fields.intersection(slots[0]):
             style[key] = slots[0][key]
         if "error_color" in style:
             style["error_color"] = slots[0]["color"]

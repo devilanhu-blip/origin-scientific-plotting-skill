@@ -1,5 +1,9 @@
 # Validation record
 
+## v0.12.0-alpha.1 · Compare page layouts and trace overlapping measurements
+
+Simulated checks cover source hints, excluded controls, per-series style order, isolated delivery preferences, source changes and complete recompilation at confirmation. The browser layout is an estimate. A one-host trial and the on-page timing counters do not establish performance on other machines. No external user study is claimed.
+
 ## v0.11.1-alpha.1 · Check experimental choices against the source before drawing
 
 Synthetic regression cases cover mixed standard roles, scale mismatches, sample and uncertainty bindings, mixed conditions and phase boundaries. Known conflicts are checked before execution. The checks target supported headers and explicit statements. They cannot establish the validity of a scientific method or interpret arbitrary free text. Native validation is limited to simulated inputs on one supported Windows host.

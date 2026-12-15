@@ -1,8 +1,8 @@
 # Origin scientific plotting skill
 
-[简体中文](README.zh-CN.md) · **v0.11.1-alpha.1** · [Download](https://github.com/devilanhu-blip/origin-scientific-plotting-skill/releases/tag/v0.11.1-alpha.1) · [MIT](LICENSE) · [Validation](docs/validation.md)
+[简体中文](README.zh-CN.md) · **v0.12.0-alpha.1** · [Download](https://github.com/devilanhu-blip/origin-scientific-plotting-skill/releases/tag/v0.12.0-alpha.1) · [MIT](LICENSE) · [Validation](docs/validation.md)
 
-[Review conflicts before plotting](docs/scientific-checks.md). Studio checks sample identities, inclusion, scale and measurement conditions against the selected operation. Explicit conflicts pause the operation. Local styling can be revised without borrowing a previous decision or silently reassigning a customized pen.
+[Try your own table in two layouts](docs/composition.md). Start with an output purpose, compare a single-column PDF with a presentation page, and adopt one version. Reordered samples retain their pen assignments. Coincident observations link back to their source rows.
 
 Open a local CSV or select an XLSX area, check the axes and compare three styles in a browser. With the optional Windows connector, Studio creates an editable Origin project, exports PNG and PDF, then reopens a copy to test a cell edit and an axis-title edit. All examples are simulated.
 

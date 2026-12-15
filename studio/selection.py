@@ -15,7 +15,8 @@ from pathlib import Path
 from .agent_entry import prepare
 from .calibration import FIELDS
 from .half_width import FIELDS as ERROR_FIELDS
-from .plan import PRESETS
+from .plan import PRESETS, validate_options
+from .quick_look import VerifiedScatter, header as compact_header
 from .source import CSV_LIMIT, SourceError
 from .style_presets import StyleLibrary, redirected
 
@@ -25,7 +26,7 @@ RUNS = ROOT / "runs"
 STYLES = {"clean": "清晰", "mono": "单色", "talk": "汇报"}
 KEYS = {"x", "y", "x_unit", "y_unit", "y_quantity", "labels", "data_kind", "formats", "preset",
         "kind", "connect", "connect_reason", "segments", "fit", *FIELDS, *ERROR_FIELDS,
-        "style_ref", "style_overrides", "page", "error_columns","group_by","group_values","x_quantity",
+        "style_ref", "style_overrides", "style_order", "page", "error_columns","group_by","group_values","x_quantity",
         "same_reaction","reaction_order","transform","all_temperatures","temperature_range_k","job"}
 
 
@@ -70,6 +71,8 @@ def request_for(source, choice):
     for k, v in choice.items():
         if k in ("style_ref", "style_overrides","job"):
             require(type(v) is dict, f"{k} 需要明确的字段对象")
+        elif k=="style_order":
+            require(isinstance(v,list),"画笔位置需要由整数构成的列表")
         elif k in ("connect", "all_standards", "acknowledge_similar_roles", "standards_only",
                    "same_reaction","all_temperatures"):
             require(type(v) is bool, f"{k} 必须为布尔值")
@@ -199,6 +202,7 @@ class Studio:
         self.allow_native = allow_native
         self.current = None
         self._confirmed = None
+        self._look = None
         self.path = self.source = None
         self.browser_import = False
         self.session_id = secrets.token_urlsafe(18)
@@ -207,6 +211,7 @@ class Studio:
 
     def load(self, path, *, browser_import=False):
         self.current = None
+        self._look = None
         self.proposal = None
         p = Path(path).absolute()
         r = prepare(p, {})
@@ -221,6 +226,7 @@ class Studio:
     def select_range(self, session, sheet, cell_range):
         require(session == self.session_id and self.source, "当前来源已更换，请重新核对")
         self.cancel()
+        self._look = None
         self.proposal = None
         require(self.source.get("format") == "xlsx", "仅 XLSX 支持选择工作表和区域")
         require(isinstance(sheet, str) and isinstance(cell_range, str) and sheet.strip() and cell_range.strip(),
@@ -257,15 +263,53 @@ class Studio:
         require(session == self.session_id and self.source, "当前表格已更换，请刷新")
         request = request_for(self.source, choice)
         plan = compile_checked(self.path, request, runs=self.runs)
+        self._look = VerifiedScatter.capture(session,self.path,self.browser_import,request,plan,time.monotonic())
         return self._display(plan)
 
     def offer(self, session, choice):
         require(session == self.session_id and self.source, "当前表格已更换，请刷新")
         self.current = None
+        self._look = None
         request = request_for(self.source, choice)
         plan = compile_checked(self.path, request, runs=self.runs)
+        self._look = VerifiedScatter.capture(session,self.path,self.browser_import,request,plan,time.monotonic())
+        return self._authorize(request,plan,self._display(plan))
+
+    def refresh_look(self,session,choice,known,*,preview=False):
+        """Repaint an exact server-verified scope, or signal that a full compile is needed."""
+        if preview is not True:
+            self.cancel()
+        require(type(preview) is bool,"请选择明确的预览或确认模式")
+        require(session==self.session_id and self.source,"当前表格已更换，请刷新")
+        cache=self._look
+        if cache is None:
+            return None
+        if cache.session!=session or time.monotonic()>=cache.until:
+            self._look=None
+            return None
+        request=request_for(self.source,choice)
+        if not cache.matches(self.path,self.source,self.browser_import,request,known):
+            return None
+        try:
+            with self.path.open("rb") as stream:
+                current=hashlib.sha256(stream.read(CSV_LIMIT+1)).hexdigest()
+            if current!=cache.sha256 or str(self.path.resolve(strict=True))!=cache.resolved:
+                self._look=None
+                raise ChoiceError("原表已变化，请重新选择本次来源")
+            problems=list(validate_options(request))
+            if problems:
+                raise ChoiceError(problems[0]["reason"],diagnostics=problems)
+            plan=cache.refresh(request,self.runs)
+        except SourceError as exc:
+            raise ChoiceError(str(exc),diagnostics=[exc.diagnostic]) from exc
+        except OSError as exc:
+            self._look=None
+            raise ChoiceError("无法重读原件或样式，请重新核对") from exc
+        response=self._display(plan,reuse_rows=True)
+        return response if preview else self._authorize(request,plan,response,compact=True)
+
+    def _authorize(self,request,plan,response,*,compact=False):
         data = plan["data_analysis"]
-        response = self._display(plan)
         if "job" in data:
             request["job"]["expected_recipe_sha256"]=data["job"]["recipe_range_sha256"]
         if not response["native_issue"] and not self.enabled():
@@ -275,9 +319,11 @@ class Studio:
         self.current = dict(
             plan=plan, request=request, token=nonce, until=time.monotonic() + 600, run=name
         )
+        if compact:
+            self.current["compact"]=True
         return dict(response,token=nonce,run=name,target=str(self.runs / name))
 
-    def _display(self, plan):
+    def _display(self, plan, *, reuse_rows=False):
         data = plan["data_analysis"]
         chart = plan["chart_semantics"]
         response = dict(
@@ -297,6 +343,10 @@ class Studio:
         )
         if "legend" in chart:
             response["legend"] = chart["legend"]
+        if reuse_rows:
+            if "ys" in data:
+                response["ys"]=data["ys"]
+            return deepcopy(dict(response,reuse_rows=True))
         if "traces" in chart:
             response.update(trace_mode=chart["trace_mode"],traces=chart["traces"])
         if "group_by" in data:
@@ -358,7 +408,7 @@ class Studio:
         require(session == self.session_id and item and time.monotonic() < item["until"],
                 "当前预览已失效，请重新选择")
         plan = compile_checked(self.path, item["request"], runs=self.runs)
-        require(plan["plan_id"] == plan_id and plan == item["plan"], "请从当前预览保存风格")
+        require(plan["plan_id"]==plan_id and self._matches(item,plan), "请从当前预览保存风格")
         try:
             return self.library.save(plan, name)
         except (SourceError, OSError) as exc:
@@ -367,6 +417,11 @@ class Studio:
     def cancel(self):
         self.current = None
 
+    @staticmethod
+    def _matches(item,plan):
+        # A compact preview never replaces the independently recompiled full plan.
+        return (compact_header(plan) if item.get("compact") else plan)==item["plan"]
+
     def confirm(self, token, plan_id, action, browser_sha256=None):
         item = self.current
         require(
@@ -374,6 +429,7 @@ class Studio:
             "选择已撤销、已使用或来自旧页面，请重新预览",
         )
         self.current = None
+        self._look = None
         if self.browser_import:
             require(browser_sha256 == self.source["sha256"], "请重新选择原始表格，不能用缓存的副本代替本次文件核对")
         else:
@@ -381,7 +437,7 @@ class Studio:
         require(time.monotonic() < item["until"], "确认已过期，请重新预览")
         require(action in ("plan", "native"), "请选择导出计划或调用 Origin")
         plan = compile_checked(self.path, item["request"], runs=self.runs)
-        require(plan["plan_id"] == plan_id and plan == item["plan"], "计划或预设已变化，请重新核对")
+        require(plan["plan_id"]==plan_id and self._matches(item,plan), "计划或预设已变化，请重新核对")
         if action == "native":
             require(self.enabled(), "本次为离线模式，未启动 Origin")
             require(not native_issue(plan), native_issue(plan))

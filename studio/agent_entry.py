@@ -66,7 +66,7 @@ def prepare(path, request=None, *, runs=None):
 
 def revise_plan(plan, choice, *, runs=None):
     """Recheck the source and reconstruct the original plan before applying a style or format."""
-    editable = {"preset", "formats", "style_overrides", "style_ref", "page", "reset_style"}
+    editable = {"preset", "formats", "style_overrides", "style_ref", "style_order", "page", "reset_style"}
     if not isinstance(choice, dict) or not choice or set(choice) - editable:
         return _receipt("REJECTED", [issue("REVISION", "choice", "仅可修改风格、局部属性、图件格式或 PDF 页宽。")])
     try:
@@ -83,7 +83,7 @@ def revise_plan(plan, choice, *, runs=None):
         if data.get("format") == "xlsx":
             request.update(sheet=data["sheet"], cell_range=data["cell_range"],
                            expected_range_sha256=data["range_sha256"])
-        for key in ("style_ref", "style_overrides"):
+        for key in ("style_ref", "style_overrides", "style_order"):
             if key in plan["appearance"]:
                 request[key] = plan["appearance"][key]
         chart = plan["chart_semantics"]
@@ -165,9 +165,10 @@ def revise_plan(plan, choice, *, runs=None):
         return _receipt("REJECTED", [issue("PLAN_CHANGED", "plan", "候选计划已改变，请重新核对。")])
     choice = dict(choice)
     if "reset_style" in choice:
-        if choice.pop("reset_style") is not True or {"style_ref", "style_overrides"} & choice.keys():
+        if choice.pop("reset_style") is not True or {"style_ref", "style_overrides", "style_order"} & choice.keys():
             return _receipt("REJECTED", [issue("REVISION","reset_style","恢复基准请单独指定 true，不要同时传入预设引用或局部微调。")])
         request.pop("style_overrides", None)
+        request.pop("style_order", None)
         request.pop("style_ref", None)
     if choice.get("page") == "origin_default":
         choice.pop("page")
@@ -176,6 +177,7 @@ def revise_plan(plan, choice, *, runs=None):
         request.pop("preset", None)
         if choice["style_ref"] != request.get("style_ref"):
             request.pop("style_overrides", None)
+            request.pop("style_order", None)
     elif "preset" in choice and choice["preset"] != request["preset"]:
         request.pop("style_ref", None)
     changes = choice.get("style_overrides")
@@ -211,6 +213,7 @@ def parse_args(argv):
     parser.add_argument("--expected-range-sha256", help="已核对的工作表选区摘要")
     parser.add_argument("--style-overrides", help="按逻辑系列编号指定的外观 JSON 对象")
     parser.add_argument("--style-ref", help="已保存的本机风格 ID、版本、摘要 JSON 对象")
+    parser.add_argument("--style-order",nargs="+",help="按当前系列顺序指定原画笔位置，如 2 1")
     parser.add_argument("--data-kind", help="SIMULATED 模拟、MEASURED 实测、PROCESSED 使用者已整理或计算的真实实验列。仅使用给定值，不核定原计算。")
     parser.add_argument("--fit-reason", help="给出拟合方法和范围的实验依据")
     parser.add_argument("--same-reaction",action="store_true",help="明确全表是同一反应")
@@ -258,13 +261,21 @@ def parse_args(argv):
         # A variable-length option can consume the following positional CSV.
         # Keep explicit positionals authoritative, even for headers ending in .csv.
         candidates = []
-        for key in ("x", "y", "labels", "formats", "group_values"):
+        for key in ("x", "y", "labels", "formats", "group_values", "style_order"):
             values = options.get(key, [])
             if len(values) > 1 and values[-1].casefold().endswith((".csv", ".xlsx")):
                 candidates.append(values)
         if len(candidates) != 1:
             parser.error("请提供唯一的数据文件路径，存在歧义时将路径放在选项之前。")
         path = candidates[0].pop()
+    if "style_order" in options:
+        order=options["style_order"]
+        if len(order)==1 and order[0].startswith("["):
+            options["style_order"]=json.loads(order[0])
+        else:
+            if not all(re.fullmatch("[1-3]",x) for x in order):
+                parser.error("画笔位置必须为从 1 起的整数。")
+            options["style_order"]=list(map(int,order))
     for role in ("x","y"):
         if role in options and len(options[role])==1:
             options[role]=options[role][0]

@@ -15,8 +15,9 @@ from pathlib import Path
 from urllib.parse import quote, unquote
 from .source import CSV_LIMIT, inspect_csv
 from .artifacts import generated_names
+from . import preferences
 from .page_layout import dependency_issue
-from .selection import ChoiceError, require, file_hash, ROOT, DEMO, redirected, revalidate, persist
+from .selection import ChoiceError, require, file_hash, ROOT, DEMO, STYLES, redirected, revalidate, persist
 from .agent_entry import _unique_fields
 from .plan import appearance, EXTRA_COLORS
 
@@ -181,13 +182,19 @@ def launch(folder, approved=None):
 
 def picker_page(token):
     """Only load the shipped interface resources, never a requested filename."""
+    from .choices import catalog
     page = HTML.read_text("utf8")
-    for name in ("picker.css", "picker.js", "samples.js", "kinetics.js", "continuous.js", "checks.js"):
+    for name in ("picker.css", "picker.js", "samples.js", "kinetics.js", "continuous.js", "checks.js",
+                 "composition.css", "composition.js"):
         text = HTML.with_name(name).read_text("utf8")
         flag = "/*__" + name.upper().replace(".", "_") + "__*/"
         require(page.count(flag) == 1 and text.strip(), "选图台组件不完整")
         page = page.replace(flag, text)
-    return page.replace("__STUDIO_TOKEN__", token).encode("utf8")
+    design = catalog()
+    require({v["source"] for v in design["gallery"].values()}==set(GALLERY),
+            "样张目录不一致")
+    encoded = json.dumps(design,ensure_ascii=False,allow_nan=False).replace("<","\\u003c")
+    return page.replace("__STUDIO_TOKEN__", token).replace("/*__CHOICES__*/",encoded).encode("utf8")
 
 
 def seal_publication(folder, action, plan_id, written, docs, execution, parent=None):
@@ -443,6 +450,7 @@ class App:
             "resume": {"session", "run_id"},
             "list-styles": set(),
             "save-style": {"session", "plan_id", "name"},
+            "save-finish": {"session", "plan_id", "name"},
             "read-style": {"ref"},
             "submit": {"token", "plan_id", "action"},
             "folder": set(),
@@ -551,7 +559,10 @@ class App:
                 if carry:
                     from .drafts import draft
                     try:
-                        state["proposal"] = draft(s, carry["choice"])
+                        options = dict(carry["choice"])
+                        if carry.get("purpose"):
+                            options.update(purpose=carry["purpose"],page=carry["delivery"]["page"])
+                        state["proposal"] = draft(s, options)
                     except ChoiceError as exc:
                         state["draft_issue"] = str(exc)
                 self.job = {"status": "idle"}
@@ -560,8 +571,17 @@ class App:
                 return {"styles": s.list_styles(), "issues": s.style_issues()}
             if key == "save-style":
                 return s.save_style(**data)
+            if key == "save-finish":
+                # Save the same separately validated look. Keep the opt-in
+                # delivery choices out of style replay and all scientific fields.
+                saved = s.save_style(**data)
+                try:
+                    finish = preferences.remember(s.runs, saved["ref"], s.current["plan"]["delivery"])
+                except (OSError, ChoiceError):
+                    return dict(saved, finish_issue="外观已保存，图页与格式未能写入。")
+                return dict(saved, finish=finish)
             if key == "read-style":
-                return s.read_style(data["ref"])
+                return preferences.describe(s.runs, s.read_style(data["ref"]))
             if key in ("offer", "preview", "refresh-look"):
                 params = dict(data)
                 known = params.pop("known", None)
@@ -569,8 +589,10 @@ class App:
                     require(isinstance(known, list) and len(known) in (0, 2)
                             and all(isinstance(v, str) and re.fullmatch("[0-9a-f]{64}", v) for v in known),
                             "比较数据标识无效")
-                offer = s.preview(**params) if key == "preview" else s.offer(**params)
-                offer["baseline"] = base_styles(offer, s.state()["styles"])
+                offer = s.refresh_look(**params, known=known, preview=key=="preview") if known else None
+                if offer is None:
+                    offer = s.preview(**params) if key == "preview" else s.offer(**params)
+                offer["baseline"] = base_styles(offer, ({"id":key} for key in STYLES))
                 if offer["delivery"]["page"] in ("85mm", "16:9") and not offer["native_issue"]:
                     offer["native_issue"] = dependency_issue()
                 if known and known == [offer["digests"][k] for k in ("data_analysis", "chart_semantics")]:
@@ -579,6 +601,13 @@ class App:
                                   "traces","arrhenius","source_rows","job","job_rows","corrected_rows"):
                         offer.pop(field, None)
                     offer["reuse_rows"] = True
+                else:
+                    # Hints about membership must use the accepted rows of this
+                    # request. Neither the old draft nor the file preview knows
+                    # which observations survived the requested selection.
+                    from .drafts import suggestions
+                    offer["selection_guide"] = suggestions(s.source, params["choice"],
+                                                          included={r[0] for r in offer["rows"]})
                 return offer
             if data["action"] == "native" and s.current and s.current["plan"]["delivery"]["page"] in ("85mm", "16:9"):
                 issue = dependency_issue()

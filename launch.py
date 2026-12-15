@@ -112,12 +112,15 @@ def main(argv=None):
             if args.draft:
                 from studio.drafts import draft
                 from studio.review import read_request
-                draft(studio, read_request(args.draft))
+                draft(studio, read_request(args.draft, draft=True))
             if args.resume is not None:
                 from studio.versions import resume
                 resume(studio, args.resume)
         except ChoiceError as exc:
-            blocked(str(exc), "prepare", exc.diagnostics)
+            msg = str(exc)
+            if args.review and "仅接受绘图选项" in msg:
+                msg += "。只给用途或使用 purpose 字段时请用 --draft。"
+            blocked(msg, "prepare", exc.diagnostics)
     return serve(studio, show=not args.no_browser, once=args.once)
 
 

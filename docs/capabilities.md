@@ -3,6 +3,7 @@
 | Capability | Studio browser | Optional native worker | Original CLI |
 | --- | --- | --- | --- |
 | [Review a proposal](agent.md) or classify provided, processed values | Yes | Explicit operator decision | No |
+| [Purpose, page comparison and coincident points](composition.md) | Four editable presets, side-by-side pages and original rows | Confirm adopted settings before rendering | No |
 | [Partial drafts and comparison](picker.md) | Suggested axes and stages, two variants, undo and redo | One adopted choice after review | No |
 | [Reuse a completed local choice](picker.md) | Verify the original and reselect | Fresh confirmation and project | No |
 | Show only standards without fitting | Exact role, exclusions retained | Editable scatter, no fit operation | No |

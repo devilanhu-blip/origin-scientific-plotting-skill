@@ -1,8 +1,8 @@
 # Origin 科研绘图 Skill
 
-[English](README.md) · **v0.11.1-alpha.1** · [下载](https://github.com/devilanhu-blip/origin-scientific-plotting-skill/releases/tag/v0.11.1-alpha.1) · [MIT 许可证](LICENSE) · [验收范围](docs/validation.md)
+[English](README.md) · **v0.12.0-alpha.1** · [下载](https://github.com/devilanhu-blip/origin-scientific-plotting-skill/releases/tag/v0.12.0-alpha.1) · [MIT 许可证](LICENSE) · [验收范围](docs/validation.md)
 
-新增[实验条件与来源核对](docs/scientific-checks.md)。选图时可定位角色冲突、错配的样品和误差列、倍率或测量条件问题。调整样式、改图页和恢复原表选择仍需核对实际生效的系列和交付文件。
+新增[用本表比较成品](docs/composition.md)。按用途起步，在相同数据上比较单栏和宽屏，点开重合观测可查原行。成品偏好与实验室点线可分开保存和使用。
 
 选入 UTF-8 CSV 或 XLSX，核对坐标和单位，在浏览器比较三种风格。装有受支持版本 Origin 的 Windows 用户，可以让 Studio 创建原生工作簿和图页、导出图件，并在副本上验证保存后仍能编辑。所有公开样例均为模拟数据。
 

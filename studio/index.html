@@ -211,6 +211,7 @@ dialog{width:min(580px,96vw);max-height:90vh;border:1px solid var(--line);paddin
 .roleCheck label{color:inherit;margin:7px 0 0}
 .roleCheck ul{margin:5px 0;padding:0 0 0 16px;max-height:155px;overflow-y:auto}
 /*__PICKER_CSS__*/
+/*__COMPOSITION_CSS__*/
 </style></head><body>
 <header><div><div class="logo"><svg viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" rx="10" fill="#075e57"/><path d="M8 8v20h21" stroke="#fff" stroke-width="1.6" fill="none"/><g fill="#a4efc9"><circle cx="13" cy="21" r="2.4"/><circle cx="19" cy="15" r="2.4"/><circle cx="25" cy="10" r="2.4"/><circle cx="26" cy="19" r="1.6"/></g></svg>Origin Studio<small>科研选图台</small></div><div class="flow"><span class="badge green" id="mode">本机运行</span><button id="close" class="quiet">结束会话</button></div></div></header>
 <main>
@@ -225,14 +226,19 @@ dialog{width:min(580px,96vw);max-height:90vh;border:1px solid var(--line);paddin
  <div class="landing">
   <div class="landingTop">
    <div class="landingIntro">
-    <p class="eyebrow"><span class="dot"></span> ORIGIN STUDIO</p>
-    <h1>用你的数据<br>选一张好图</h1>
+    <p class="eyebrow"><span class="dot"></span> ORIGIN STUDIO　 /　科研选图台</p>
+    <h1>先看自己的数据<br>再选成品</h1>
     <p class="landingCopy" id="launchIntro">核对原始读数，比较三种风格。选定后保留源行、单位和绘图计划。</p>
     <button class="primary pickFile" data-load="choose" id="dropTarget"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 5h7l2 3h9v12H3zM3 10h18"/></svg>选择 CSV 或 Excel</button>
-    <p class="small">也可把文件拖到这里<br>UTF-8 CSV 或 XLSX · 最大 16 MiB<br>仅本机处理。选入工作簿会在本机保存整本副本。</p>
+    <button class="link" id="homeResume">继续上次的工作</button>
+    <p class="small">也可拖入 UTF-8 CSV 或 XLSX · 最大 16 MiB<br>仅本机处理。选入工作簿会在本机保存整本副本。</p>
+    <section id="intentStart"><h2>按实验目标开始</h2>
+     <div id="intentChoices"></div>
+     <p id="intentHint" class="small" aria-live="polite">只提示需要核对的列和条件，不自动选择模型。</p>
+    </section>
    </div>
    <div class="artShow">
-    <div class="row"><span class="figureLabel">Origin 原生导出</span><span class="small">模拟数据</span></div>
+    <div class="row"><span class="figureLabel">从 Origin 实图选外观</span><span class="small">原生导出 · 模拟数据</span></div>
     <figure><img id="galleryGraph" src="gallery/widths" alt="Origin 导出的模拟升降温误差棒图"></figure>
     <div id="galleryNav" class="row" aria-label="切换公开模拟图">
      <button data-gallery="widths" aria-pressed="true">分段误差棒</button>
@@ -247,6 +253,7 @@ dialog{width:min(580px,96vw);max-height:90vh;border:1px solid var(--line);paddin
      <button data-gallery="slide" aria-pressed="false">16∶9 宽屏</button>
     </div>
     <div class="galleryApply"><span id="galleryHint">两段点线和给定半宽 · 清晰</span><button id="tryGallery">用我的表试这个外观 →</button></div>
+    <div id="carryCard" aria-live="polite"></div>
    </div>
   </div>
   <div class="row examplesHead"><h2>用模拟表试一试</h2><a class="sheetDownload" download="SIMULATED_continuous.xlsx" href="job-example.xlsx">下载连续变化法双表示例 ↧</a></div>
@@ -287,7 +294,16 @@ dialog{width:min(580px,96vw);max-height:90vh;border:1px solid var(--line);paddin
  <div class="toolbar"><button class="link" id="versions">本表历史版本</button><button id="compare" disabled>并排比较</button></div>
 </div>
 <div class="originNote" id="originNote" hidden></div>
+<div id="sourceAssist" class="sourceAssist" hidden></div>
 <div id="sameSource" class="row" hidden><span id="sameInfo"></span><div class="toolbar"><button id="pinB">固定 B 为新参照</button><button id="exitCompare" class="link">取消比较</button></div></div>
+<div id="purposeBar">
+ <div class="purposeGroup"><strong id="purposePrompt">用途</strong><div id="purposes" aria-label="用途组合"></div></div>
+ <div id="purposeNote"></div>
+ <div class="toggle" id="compareMode" aria-label="对照方式" hidden>
+  <button data-view="page" aria-pressed="true">成品比例</button>
+  <button data-view="ink" aria-pressed="false">只比点线</button>
+ </div>
+</div>
 <div id="narrowCompare" class="toggle" hidden><button data-side="A">看 A 版</button><button data-side="B">看 B 版</button></div>
 <div class="grid">
 <aside>
@@ -418,7 +434,7 @@ dialog{width:min(580px,96vw);max-height:90vh;border:1px solid var(--line);paddin
  <div class="row"><div><h2 id="guideTitle">核对作图建议</h2><p id="guideText"></p></div><button class="link" id="hideGuide">手动选择</button></div>
  <div id="suggestButtons"></div>
  <details id="evidenceRows" open><summary>依据与原行</summary>
-  <div id="guideReasons"></div><div class="sheet compactSheet"><table id="sampleRows"></table></div>
+ <div id="guideReasons"></div><div id="guideEvidence"></div><div class="sheet compactSheet"><table id="sampleRows"></table></div>
  </details>
 </div>
 <div id="jobBar" hidden>
@@ -427,13 +443,13 @@ dialog{width:min(580px,96vw);max-height:90vh;border:1px solid var(--line);paddin
 </div>
 <div id="choicesView">
 <div id="reference" hidden>
- <div class="row panelhead"><h2 id="refTitle"></h2><span class="badge">A · 固定草图</span></div>
+ <div class="row panelhead"><h2 id="refTitle"></h2><div class="previewActions"><span class="badge">A · 固定草图</span><button class="link" id="expandA" aria-label="放大 A 版">放大</button></div></div>
  <div class="stage"><svg id="refChart" role="img" aria-label="固定参考草图"></svg></div>
  <div id="refLegend" class="legend"></div>
  <div class="row compareFoot"><span id="refDetail"></span><button id="adoptA">采用 A 版</button></div>
 </div>
 <div id="currentPlot">
-<div class="row panelhead"><h2 id="chartTitle">数据预览</h2><span class="badge" id="draftLabel">浏览器离线草图</span></div>
+<div class="row panelhead"><h2 id="chartTitle">数据预览</h2><div class="previewActions"><span class="badge" id="draftLabel">浏览器离线草图</span><button class="link" id="expandB" aria-label="放大当前草图" disabled>放大</button></div></div>
 <section id="reviewIssues" role="alert" aria-label="实验条件与选列冲突" hidden></section>
 <section id="moveDecision" hidden>
  <h3>核对样品和外观</h3><p id="moveHelp" role="status"></p>
@@ -455,8 +471,10 @@ dialog{width:min(580px,96vw);max-height:90vh;border:1px solid var(--line);paddin
  <div class="stage"><svg id="correctedChart" role="img" aria-label="校正后的吸光度草图"></svg></div>
  <div class="legend" id="correctedLegend" aria-label="校正图系列图例"></div>
 </div></div>
-<div class="meta dim"><span id="facts">根据表格核对坐标</span><span id="kindHint">原生默认页</span></div>
+<div class="meta dim"><span id="facts">根据表格核对坐标</span><button id="overlapRecords" class="link" hidden>查看重合记录</button><span id="kindHint">原生默认页</span></div>
 <div id="difference" hidden></div>
+<div class="inkNotice" id="inkNotice" hidden><span>单色基准有自定义颜色。黑白输出前请核对。</span><button type="button" id="inkReset">只恢复基准色</button></div>
+<p id="frameNote" hidden></p>
 <div class="intentBar" id="intentBar">
  <button class="link" id="suggest">作图建议</button><button class="link" id="detailsButton">核对原行</button>
  <span class="dim" id="binding"></span>
@@ -494,12 +512,17 @@ dialog{width:min(580px,96vw);max-height:90vh;border:1px solid var(--line);paddin
    <div class="row"><label>本机版本<select id="styleList"></select></label><button id="useLab" disabled>应用版本</button></div>
    <div class="row"><label>预设名称<input id="labName" autocomplete="off" placeholder="例如 光谱组" maxlength="36"></label><button id="saveLab" disabled>保存新版</button></div>
   </div>
+  <div class="preferenceRow">
+   <label class="checks"><input type="checkbox" id="saveFinish">保存新版时另记图页与文件格式</label>
+   <label class="checks" id="takeFinishRow" hidden><input type="checkbox" id="takeFinish"><span id="takeFinishText"></span></label>
+  </div>
+  <p id="preferenceWarning" role="status" hidden></p>
   <p id="libraryWarning" role="status" hidden></p>
   <p id="labStatus" role="status"></p><div id="labSwatches"></div><div id="labMap"></div>
-  <p class="dim">只保存外观。相同名称追加版本，换表时按系列顺序重新应用。原始数据、单位、方法和输出格式不随预设保存。</p>
+  <p class="dim">默认只存点线。相同名称追加版本，换表时核对应用顺序。图页与格式可另存、另选。预设不含原始数据、单位和分析依据。</p>
  </div>
  <div class="styleReadout"><span id="presetBadge">清晰</span><span id="size"></span></div>
- <details id="speed" hidden><summary>本机绘图响应</summary><p class="dim" id="elapsedLook"></p></details>
+ <details id="speed" hidden><summary>本机绘图响应</summary><p class="dim" id="firstSketch"></p><p class="dim" id="elapsedLook"></p><p class="dim" id="readyLook"></p></details>
  <p id="styleNotice" hidden></p>
 </div>
 <div id="jobReview" hidden>
@@ -537,6 +560,7 @@ dialog{width:min(580px,96vw);max-height:90vh;border:1px solid var(--line);paddin
 <div class="buttons"><button id="save" disabled>保存计划</button><button id="draw" class="primary" disabled>用 Origin 绘制并保存 OPJU</button></div></div>
 </article>
 <div class="out box" id="result" hidden aria-live="polite"><div class="row"><h2 id="status"></h2><button id="folder" class="link">打开结果目录</button></div><p id="msg"></p><div class="chips" id="downloads"></div>
+<p class="dim" id="totalTime" hidden></p>
 <div id="publishedView" hidden><div id="publishedImage" hidden><h3 id="rawImageTitle">本次 Origin 导出 · PNG 核验图</h3><img id="actual" alt="本次实际生成并核对摘要的 Origin 图件">
 <div id="otherImage" hidden><h3>校正吸光度 · 同一工程的第二页</h3><img id="actualCorrected" alt="本次 Origin 校正图"></div></div>
 <div class="receiptBody"><p id="selectedFiles"></p><p id="reviseHelp" class="dim"></p>
@@ -551,8 +575,26 @@ dialog{width:min(580px,96vw);max-height:90vh;border:1px solid var(--line);paddin
 <dialog id="historyDialog"><div class="row"><h2>本表已完成的版本</h2><button id="closeHistory" class="link">关闭</button></div>
 <p class="dim">只复用经本机复核的选项。重新核对原件与预设，另建工程，不保留手工编辑或原生执行许可。</p>
 <div id="historyList"></div><p id="historyText" role="status"></p></dialog>
+<dialog id="overlapDialog" aria-labelledby="overlapTitle">
+ <div class="row"><h2 id="overlapTitle">同一坐标的原始记录</h2><button id="overlapClose" class="link">返回图页</button></div>
+ <p class="dim" id="overlapAbout"></p>
+ <div class="sheet"><table><thead><tr><th>图与系列</th><th>横坐标</th><th>纵坐标</th><th>来源</th></tr></thead><tbody id="overlapRows"></tbody></table></div>
+ <div class="row"><button id="overlapPrev">上一页</button><span id="overlapPage" role="status"></span><button id="overlapNext">下一页</button></div>
+</dialog>
+<dialog id="reviewZoom" aria-labelledby="zoomName">
+ <div class="row"><h2 id="zoomName"></h2><button class="link" id="closeZoom">关闭放大</button></div>
+ <div class="stage"><svg id="zoomChart" role="img" aria-label="全幅页面草图"></svg></div>
+ <div id="zoomLegend" class="legend"></div><p id="zoomCaption"></p>
+</dialog>
+<dialog id="resumeHelp" aria-labelledby="resumeHelpTitle">
+ <div class="row"><h2 id="resumeHelpTitle">继续上次的工作</h2><button class="link" id="exitResumeHelp">取消</button></div>
+ <p>用相同方式重新打开原表。若上次选了 Excel 区域，也要选回相同工作表和区域。</p>
+ <p>本次将核对原表与保存的选择，可另存新版本。手动修改过的工程不会合并进来。</p>
+ <button class="primary" id="selectForResume">重新选择原表</button>
+</dialog>
 <script>
 'use strict';
+const designCatalog=/*__CHOICES__*/;
 const $=id=>document.getElementById(id), token='__STUDIO_TOKEN__';
 let st,plan,style='clean',formats='both',sequence=0,timer,busy=false,once=false,browserFile;
 const label={clean:'清晰',mono:'单色',talk:'汇报'};
@@ -639,28 +681,43 @@ function axisCaption(axis){
  const u=axis.unit;
  return axis.quantity+' / '+(u.includes('/')&&!(u.startsWith('(')&&u.endsWith(')'))?'('+u+')':u)
 }
-function renderPlot(plan,el,legend){
- if(!plan||el.hasAttribute('hidden'))return;
- const chartKind=plan.kind;
- const w=Math.max(300,el.clientWidth),h=Math.max(230,el.clientHeight);
- el.setAttribute('viewBox',`0 0 ${w} ${h}`);el.replaceChildren();
- const x=plan.x,y=plan.y,rows=plan.rows;
+const plotBounds=new WeakMap();
+function limitsFor(plan){
+ const rows=plan.rows;
+ if(plotBounds.has(rows))return plotBounds.get(rows);
  let xl=Infinity,xh=-Infinity,yl=Infinity,yh=-Infinity;
- for(const [,a,...v] of rows){
-  xl=Math.min(xl,a);xh=Math.max(xh,a);
-  if(plan.error){yl=Math.min(yl,v[2]);yh=Math.max(yh,v[3])}
-  else{yl=Math.min(yl,...v);yh=Math.max(yh,...v)}
+ for(const row of rows){
+  xl=Math.min(xl,row[1]);xh=Math.max(xh,row[1]);
+  if(plan.error){yl=Math.min(yl,row[4]);yh=Math.max(yh,row[5])}
+  else for(let i=2;i<row.length;i++){yl=Math.min(yl,row[i]);yh=Math.max(yh,row[i])}
  }
  if(plan.errors)for(const [,a,b,,c,d] of plan.error_rows){yl=Math.min(yl,a,c);yh=Math.max(yh,b,d)}
  const fit=plan.calibration||plan.arrhenius;
  const ends=fit?fit.x_range.map(a=>fit.slope*a+fit.intercept):[];
  yl=Math.min(yl,...ends);yh=Math.max(yh,...ends);
- const sx=scalar(xl,xh),sy=scalar(yl,yh);
- const l=Math.min(w*.32,Math.max(62,Math.max(...sy.labels.map(v=>v[1].length))*7.3+42)),r=w-28,t=17,b=h-50;
+ const result={sx:scalar(xl,xh),sy:scalar(yl,yh),ends};
+ plotBounds.set(rows,result);
+ return result
+}
+function renderPlot(plan,el,legend,frame=null){
+ if(!plan||el.hasAttribute('hidden'))return;
+ const chartKind=plan.kind;
+ const w=frame?frame.width:Math.max(300,el.clientWidth),h=frame?frame.height:Math.max(230,el.clientHeight);
+ el.setAttribute('viewBox',`0 0 ${w} ${h}`);el.replaceChildren();
+ const x=plan.x,y=plan.y,rows=plan.rows;
+ const fit=plan.calibration||plan.arrhenius;
+ const {sx,sy,ends}=limitsFor(plan);
+ const size=frame?(frame.wide?17:15):w<450?11:12;
+ const leftSpace=Math.max(...sy.labels.map(v=>v[1].length))*size*.61+(frame?61:42);
+ const separateKey=frame&&(fit||(plan.style.series||[]).length>1);
+ const l=Math.min(w*.32,Math.max(frame?95:62,leftSpace));
+ const highKey=frame?.single&&separateKey&&penEntries(plan).some(e=>countUnits(e.name)>8);
+ const keyWidth=frame&&separateKey&&!highKey?Math.round(w*(frame.wide ? .272 : .307)):58;
+ const r=w-(frame?keyWidth:28),t=highKey?78+penEntries(plan).length*33:frame?58:17,b=h-(frame?78:50);
  const xx=a=>l+(r-l)*(.05+.9*a),yy=a=>b-(b-t)*(.06+.88*a);
- const text={fill:'#3c5660','font-size':w<450?11:12,'text-anchor':'middle'};
+ const text={fill:'#3c5660','font-size':size,'text-anchor':'middle'};
  const ticks=(sc,axis)=>{
-  const maxi=Math.max(...sc.labels.map(v=>v[1].length))*7;
+  const maxi=Math.max(...sc.labels.map(v=>v[1].length))*size*.61;
   for(let i=0;i<sc.labels.length;i++){
    if(axis==='x'&&(maxi+12)>(r-l)/5&&i%2===1)continue;
    const [p,name]=sc.labels[i],cx=xx(p),cy=yy(p);
@@ -669,15 +726,21 @@ function renderPlot(plan,el,legend){
     svg(el,'text',{...text,x:l-10,y:cy+4,'text-anchor':'end'},name)
    }else{
     svg(el,'path',{d:`M${cx} ${b}v5`,stroke:'#6d8588'});
-    svg(el,'text',{...text,x:cx,y:b+18},name)
+    svg(el,'text',{...text,x:cx,y:b+(frame?25:18)},name)
    }
   }
  };
  ticks(sy,'y');ticks(sx,'x');
  svg(el,'path',{d:`M${l} ${t}V${b}H${r}`,fill:'none',stroke:'#435e66','stroke-width':1.25});
- const shorten=(s,m)=>s.length>m?s.slice(0,m-1)+'…':s;
- svg(el,'text',{...text,x:(l+r)/2,y:h-6,'font-size':13},shorten(axisCaption(x),Math.floor((r-l)/12)));
- svg(el,'text',{...text,transform:`translate(15 ${(t+b)/2}) rotate(-90)`,'font-size':13},shorten(axisCaption(y),Math.floor((b-t)/12)));
+ const axSize=frame?size+3:13;
+ const ax=(v,attrs,space)=>{
+  const full=axisCaption(v),short=trimToUnits(full,space/axSize);
+  const label=svg(el,'text',{...text,...attrs,'font-size':axSize},short);
+  if(short!==full)svg(label,'title',{},full)
+ };
+ ax(x,{x:(l+r)/2,y:h-(frame?17:6)},r-l);
+ ax(y,{transform:`translate(${frame?28:15} ${(t+b)/2}) rotate(-90)`},b-t);
+ if(frame)paperLegend(plan,el,{...frame,highKey},l,r,t,b);
  const styles=plan.style.series||[plan.style];
  legend.replaceChildren();legend.classList.remove('reserved');
  if(fit){
@@ -688,7 +751,7 @@ function renderPlot(plan,el,legend){
   svg(svg(b,'svg',{viewBox:'0 0 18 18','aria-hidden':'true'}),'path',{d:'M0 9H18',stroke:line.color,'stroke-width':line.line_width});
   b.append(element('span','线性拟合'));legend.append(a,b);
  }
- const dense=rows.length>2400&&drawDense(plan,el,w,h,xx,yy,sx,sy);
+ const dense=rows.length>2400&&drawDense(plan,el,w,h,xx,yy,sx,sy,[l,r,t,b]);
  for(let i=0;i<styles.length;i++){
   const s=styles[i],r=s.symbol_size*.78,tag=plan.legend?.[i]?.label||y.quantity;
   const seriesRows=dense?[]:sampleRows(plan,i),idx=sampleAxis(plan,i);
@@ -711,6 +774,7 @@ function renderPlot(plan,el,legend){
   if(seriesRows.length<=500){
    for(const row of seriesRows){
     const val=row[idx],symbol=marker(el,s,xx(sx.at(row[1])),yy(sy.at(val)),r);
+    symbol.dataset.recordLine=String(row[0]);
     const sample=bySource?.get(row[0]);
     svg(symbol,'title',{},tag+(sample?' · 样号「'+groupText(sample.sample)+'」 · 配方行 '+sample.recipe_row:'')+' · '+fileType()+' 第 '+row[0]+' 行　X = '+row[1]+'　Y = '+val+(h?' ± '+row[3]+' '+h.unit:''))
    }
@@ -769,7 +833,7 @@ function drawCards(p){
  const observations=rows.length*(p?.ys?.length||1);
  const hint=!p?'仅示意点形和颜色，选列后再比较。':legendOnly?
   '仅示点线风格 · 共 '+observations+' 个观测点，请在主图检查曲线与峰谷。':
-  '内置基准 · 全部 '+observations+' 个观测点。实际微调和预设以主图为准。';
+  '全部 '+observations+' 个观测点。选中卡显示实际点线，其他卡显示基准。';
  set('miniHint',p?.job&&p.corrected_rows?'两图共用同组外观，小卡展示'+(jobSide==='corrected'?'校正 ΔA。':'原始 A。')+hint:hint);
  let x0=Infinity,x1=-Infinity,y0=Infinity,y1=-Infinity;
  for(const [,x,...v] of legendOnly?[]:rows){
@@ -785,7 +849,7 @@ function drawCards(p){
   const id=card.dataset.value,g=card.querySelector('svg');
   g.replaceChildren();
   svg(g,'path',{d:'M5 3V54H100',fill:'none',stroke:'#adc3c4','stroke-width':1.4});
-  const base=p?.baseline?.[id];
+  const base=p?.style?.preset===id?p.style:p?.baseline?.[id];
   if(!base){
    const item=st.styles.find(x=>x.id===id);
    for(let i=0;i<5;i++)marker(g,{color:item.color,fill:'solid',symbol:'circle'},16+i*18,46-[0,12,18,29,36][i],item.size*.48);
@@ -825,9 +889,10 @@ function penText(s,kind){
  const line=kind==='scatter'?'':patterns[s.line]+' '+s.line_width+' pt';
  return [s.color,point,line].filter(Boolean).join(' · ')
 }
-let overrides={},refStyle=null,refName='',penState=null,activePen='',styleScope='',labEntries=[],librarySeq=0;
+let overrides={},refStyle=null,refName='',penState=null,activePen='',styleScope='',labEntries=[],librarySeq=0,styleOrder=null;
 const penFields={color:'penHex',symbol:'penShape',fill:'penFill',symbol_size:'penSize',line:'penLine',line_width:'penWidth'};
 function resetLook(){
+ styleOrder=null;
  overrides={};refStyle=null;refName='';activePen='';penState=null;
  $('penControls').hidden=true;$('penEmpty').hidden=false;$('styleNotice').hidden=true;
  $('saveLab').disabled=true;
@@ -866,8 +931,7 @@ function pens(p){
  $('penControls').hidden=false;$('penEmpty').hidden=true;
  $('saveLab').disabled=!$('labName').value.trim();
  updatePen();
- const lead=refStyle?refName+' v'+refStyle.version:label[p.style.preset];
- set('presetBadge',lead+(Object.keys(overrides).length?' · 已微调':''));
+ set('presetBadge',styleCaption(p));
  const signature=items.map(item=>penText(item.pen,item.kind));
  const identical=new Set(signature).size!==signature.length;
  $('styleNotice').hidden=!identical;
@@ -909,10 +973,12 @@ function updateLabState(){
 }
 async function inspectLab(){
  const n=++librarySeq,item=selectedLook();
+ clearFinish();
  $('labSwatches').replaceChildren();$('labMap').replaceChildren();savedMap=null;$('useLab').disabled=true;
  if(!item)return;
  try{
   const saved=await api('read-style',{ref:item.ref});if(n!==librarySeq)return;
+  inspectFinish(saved);
   const slots=[...saved.slots,...(saved.fit_line?[saved.fit_line]:[])];
   slots.forEach((s,i)=>{
    const tag=element('span','');tag.className='dotBox';
@@ -927,6 +993,7 @@ async function inspectLab(){
 }
 async function listLab(newest=null){
  const n=++librarySeq;
+ clearFinish();
  $('libraryWarning').hidden=true;
  $('useLab').disabled=true;$('labSwatches').replaceChildren();
  const list=$('styleList');const selected=newest?.ref?.sha256||refStyle?.sha256||list.value;
@@ -959,9 +1026,11 @@ $('saveLab').onclick=async()=>{
  const name=$('labName').value.trim();if(!name)return;
  lock(true);
  try{
-  const record=await api('save-style',{session:st.session,plan_id:plan.plan_id,name});
+  const record=await api($('saveFinish').checked?'save-finish':'save-style',{session:st.session,plan_id:plan.plan_id,name});
+  $('saveFinish').checked=false;
   await listLab(record);
-  set('labStatus','已保存 '+record.name+' · v'+record.ref.version+'。选择“应用版本”可将图件关联到该版本。')
+  const status=record.finish_issue||(record.finish?'另记 '+deliveryLabel(record.finish)+'，应用时可勾选。':'只保存点线。');
+  set('labStatus','已保存 '+record.name+' · v'+record.ref.version+'。'+status)
  }catch(e){set('labStatus',e.message)}
  finally{lock(false);updateLabState()}
 };
@@ -971,14 +1040,19 @@ $('useLab').onclick=()=>{
  const mapped=readMapping();
  if(!mapped)return;
  rememberLook();resetLook();style=item.preset;refStyle={...item.ref};refName=item.name;
- inherited='';overrides=mapped;
+ if($('takeFinish').checked&&savedFinish?.id===item.ref.sha256){
+  formats=fromFormats(savedFinish.formats);$('pageWidth').value=savedFinish.page
+ }
+ inherited='';styleOrder=mapped.length?mapped:null;
  set('labStatus','已选择 '+refName+' · v'+refStyle.version+'，重新核对中…');update(0)
 };
 function applyAppearance(c){
+ if(styleOrder)c.style_order=styleOrder.slice();
  if(Object.keys(overrides).length)c.style_overrides=JSON.parse(JSON.stringify(overrides));
  if(refStyle)c.style_ref={...refStyle};
 }
 function verifyLook(p){
+ if(JSON.stringify(p.style.style_order||null)!==JSON.stringify(styleOrder))throw Error('样品画笔次序与选择不一致。');
  const selected=p.style.style_ref;
  if((selected?.sha256||'')!==(refStyle?.sha256||''))throw Error('预设版本与当前选择不一致。');
  for(const slot of penEntries(p)){
@@ -1219,6 +1293,7 @@ function prefillProposal(seed){
  }
  style=seed.style.preset;
  overrides=JSON.parse(JSON.stringify(seed.style.style_overrides||{}));
+ styleOrder=seed.style.style_order?.slice()||null;
  refStyle=seed.style.style_ref||null;refName=seed.preset_name||'';
  formats=seed.delivery.formats.length===2?'both':seed.delivery.formats[0];
  $('pageWidth').value=seed.delivery.page;
@@ -1277,6 +1352,8 @@ function choose(){
  return c
 }
 function unavailable(msg,bad=false){
+ $('overlapRecords').hidden=true;
+ $('inkNotice').hidden=true;
  sketch=null;syncTools();samplePreview(null);$('jobReview').hidden=true;
  if(st?.proposal)set('proposalNote',st.proposal.draft?'Agent 草稿 · 请补全选择':'Agent 方案 · 当前选项待核对');
  drawCards(null);updateLabState();set('presetBadge',refStyle?refName+' v'+refStyle.version:label[style]);
@@ -1292,7 +1369,7 @@ function update(delay=130){
  clearTimeout(timer);const seq=++sequence;plan=null;problem();syncFit();showUnits();
  $('jobReview').hidden=true;$('jobOpenAll').hidden=true;
  const context=lookContext();if(context!==styleScope){
-  if(confirmedSeries&&(refStyle||Object.keys(overrides).length)){
+  if(confirmedSeries&&(refStyle||styleOrder||Object.keys(overrides).length)){
    announce('系列数量、图型或分析方式已变，原外观的适用条件已改变。请重新核对。',true)
   }
   clearBindings();
@@ -1330,7 +1407,8 @@ function update(delay=130){
  if(!kinetic()&&hasScreen()&&!c.all_standards&&(!c.role_column||!c.standard_value))return unavailable('请选择角色列，并填写代表标准的原文。');
  if(c.fit&&!c.fit_reason)return unavailable('请提供选择线性拟合的实验依据。');
  }
- timer=setTimeout(async()=>{
+ async function checkLatest(){
+ if(seq!==sequence||busy)return;
  try{
    const p=await queuePicture(c,seq);if(seq!==sequence||!p)return;
    if(p.style.preset!==style||p.delivery.formats.join(',')!==c.formats.join(','))throw Error('风格或格式与确认方案不一致，请重新选择。');
@@ -1350,7 +1428,7 @@ function update(delay=130){
    }
    $('save').disabled=!!anchor;$('draw').disabled=!!anchor||!!p.native_issue||!st.native;
    if(p.job)set('kindHint',p.corrected_rows?'同组端点校正 · 散点':'仅原始吸光度 · 散点');
-   recordPicture(p);preview();
+   recordPicture(p);preview();firstFrameReady(p);timingReady(seq,p);
  }catch(e){
   if(seq!==sequence)return;
   const near=e.diagnostics?.find(d=>d.code==='SIMILAR_ROLES');
@@ -1382,7 +1460,11 @@ function update(delay=130){
     .replace(/y_quantity/g,'共同 Y 量名').replace(/。；/g,'。 '),true);
   if(e.diagnostics)scientificIssues(e.diagnostics)
  }
- },displayCache?.rows.length>2400?Math.max(420,delay):delay)
+ }
+ // Discrete buttons already produce one action. Only text edits need debounce.
+ // queuePicture also coalesces queued requests while a previous one finishes.
+ if(delay>0)timer=setTimeout(checkLatest,delay);
+ else queueMicrotask(checkLatest)
 }
 const isWorkbook=()=>st?.source?.format==='xlsx';
 const fileType=()=>isWorkbook()?'Excel':'CSV';
@@ -1401,7 +1483,7 @@ function openBook(){
  plan=null;++sequence;clearTimeout(timer);$('work').hidden=true;$('bookStep').hidden=false;
  const s=st.source;set('bookName',s.name);
  $('bookJobHint').hidden=s.sheets.filter(v=>!v.hidden&&v.range).length<2;
- $('bookJob').checked=!$('bookJobHint').hidden&&!!(st.proposal?.choice?.job||st.proposal?.job||s.sheet&&jobMode());
+ $('bookJob').checked=!$('bookJobHint').hidden&&!!(st.proposal?.choice?.job||st.proposal?.job||s.sheet&&jobMode()||homeIntent==='job');
  const picker=$('bookSheet');picker.replaceChildren(new Option('选择工作表',''));
  for(const sh of s.sheets){
   const note=sh.hidden?'（隐藏）':sh.range?'　'+sh.range:'（空表）';
@@ -1439,6 +1521,7 @@ async function sendTable(file){
 }
 async function load(kind,file,supplied=null){
  if(busy)return;clearTimeout(timer);++sequence;lock(true);problem();
+ const loadedAt=performance.now();
  let reset=false,loadError='';
  try{
   const data=supplied||(file?await sendTable(file):kind==='range'?await selectArea():await api(kind,kind==='state'?null:{}));
@@ -1466,7 +1549,8 @@ async function load(kind,file,supplied=null){
   for(const key of ['x','roleColumn','widthColumn','widthColumn2','groupHeader'])optionList($(key));
   showShape('shared');$('traceDetails').open=false;resetWidths();resetFit();$('fitDetails').open=false;
   initialChoice='';explicitUnits={};$('proposalNote').hidden=true;
-  acceptedSource(s,kind,file);
+  clearFinish();$('saveFinish').checked=false;
+  acceptedSource(s,kind,file);startFrameTimer(loadedAt);
   if(st.proposal){prefillProposal(st.proposal);return}
   if(kind==='range'&&$('bookJob').checked){
    fillJob({},[]);return
@@ -1506,11 +1590,7 @@ async function load(kind,file,supplied=null){
  }
 }
 for(const b of $('galleryNav').children)b.onclick=()=>{
- galleryChoice=b.dataset.gallery;set('galleryHint',galleries[galleryChoice].desc);
- set('tryGallery',galleryChoice==='slide'?'用我的表试宽屏与汇报配色 →':'用我的表试这个外观 →');
- for(const other of $('galleryNav').children)other.setAttribute('aria-pressed',String(other===b));
- $('galleryGraph').src='gallery/'+b.dataset.gallery;
- $('galleryGraph').alt='Origin 导出的模拟'+b.textContent+'图'
+ galleryChoice=b.dataset.gallery;showGallery(galleryChoice)
 };
 const pick=$('dropTarget').parentElement;
 for(const e of ['dragenter','dragover'])pick.addEventListener(e,ev=>{ev.preventDefault();pick.classList.add('drag')});
@@ -1522,7 +1602,7 @@ pick.addEventListener('drop',ev=>{
 });
 $('csvfile').onchange=()=>{const file=$('csvfile').files[0];if(file)load('import',file)};
 for(const b of document.querySelectorAll('[data-load]'))b.onclick=()=>{
- galleryIntent='';
+ clearHomeChoice();
  if(b.dataset.load==='choose'||(st?.browser_import&&b.dataset.load==='reload')){
   $('csvfile').value='';$('csvfile').click()
  }else load(b.dataset.load)
@@ -1667,7 +1747,7 @@ async function submit(action){
  $('result').hidden=false;$('folder').hidden=true;$('downloads').replaceChildren();set('status','正在核对本次任务');$('status').className='spin';
  $('fileChecks').hidden=true;
  set('msg',action==='native'?'正在调用 Origin，请等待重开与编辑验证完成。':'正在写入计划，不启动 Origin。');set('path',plan.target);
- let start=Date.now();
+ let start=Date.now();$('totalTime').hidden=true;
  try{
   const submitBody={token:plan.token,plan_id:plan.plan_id,action};
   if(st.browser_import)submitBody.browser_sha256=await originalDigest();
@@ -1679,6 +1759,8 @@ async function submit(action){
   if(st.proposal)set('proposalNote',outcome);
   set('msg',r.status==='failed'?describeFailure(r):r.message);set('path',r.folder);
   if(r.status==='done'){
+   $('totalTime').hidden=false;
+   set('totalTime',(action==='native'?'确认绘制至回执':'保存计划至回执')+' '+((Date.now()-start)/1000).toFixed(1)+' 秒，含来源核对与状态查询。');
    showChecks(r);
    presentResult(r);
    if(action==='plan')set('summary','已保存离线计划 · 未生成工程或图件')
@@ -1715,5 +1797,6 @@ $('close').onclick=async()=>{
 /*__KINETICS_JS__*/
 /*__CONTINUOUS_JS__*/
 /*__CHECKS_JS__*/
+/*__COMPOSITION_JS__*/
 window.addEventListener('resize',()=>preview());load('state');
 </script></body></html>

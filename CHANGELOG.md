@@ -1,5 +1,9 @@
 # Changes
 
+## v0.12.0-alpha.1 · Compare page layouts and trace overlapping measurements
+
+[Try your own table in two layouts](docs/composition.md). Start with an output purpose, compare a single-column PDF with a presentation page, and adopt one version. Reordered samples retain their pen assignments. Coincident observations link back to their source rows.
+
 ## v0.11.1-alpha.1 · Check experimental choices against the source before drawing
 
 [Review conflicts before plotting](docs/scientific-checks.md). Studio checks sample identities, inclusion, scale and measurement conditions against the selected operation. Explicit conflicts pause the operation. Local styling can be revised without borrowing a previous decision or silently reassigning a customized pen.
