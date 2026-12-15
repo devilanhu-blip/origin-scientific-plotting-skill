@@ -37,6 +37,12 @@ The [sample request](../examples/SIMULATED_cycle_selection.json) is tied to the 
 5. Read the final JSON line. Verify `status`, `action`, `native_execution`, `plan_id`, `folder` and each file's relative `path` and `sha256`. Use the local file paths even after the browser session ends. Files under `delivery/` are selected outputs. Other files identify verification exports and records. A saved plan, cancelled session or failed run is not a native delivery.
 6. For native jobs, require `action="native"`, `status="done"` and `native_execution="FINISHED"`. Reconcile `plan.json`, `confirmation.json`, `evidence.json` and `reopen/readback.json` with the source. Check that the original hash matches the delivered project and the copy edit was restored. Inspect the PNG and all PDF pages visually, including the native original for a sized PDF. Report what was checked, any ambiguity and links to the selected files. Keep private runs off public issue trackers.
 
+## How to handle a blocked request
+
+Check [scientific conditions](scientific-checks.md) before requesting execution. A rejected choice can include `diagnostics` with `code`, `location` and `reason`. If supplied, also show the original `field`, `observed` and `expected` values, `source_rows`, `cells` and `recovery`. Resolve the cause. Never infer a valid physical condition from a matching identifier, numerical range or unit alone.
+
+With `--once`, an unavailable native environment or an invalid prefill can return `blocked` before the browser opens, with exit code 2. A malformed command line can still terminate in the argument parser. A closed or expired session returns no files. An accepted job can fail while verifying the confirmation, during native work or while publishing artifacts. Inspect `stage` and `native_execution`. If the native worker outcome is `UNKNOWN`, check the local task and active sessions before considering a retry. If a worker completed but publication failed, do not deliver any files. Always require the success fields together, then inspect the actual graph.
+
 ## Scope of the scientific choices
 
 - [Shared X](shared-x.md) and [ordered phases](ordered.md) preserve selected order. A connecting line does not specify a fitted model.

@@ -30,6 +30,23 @@ class NativeComposition(unittest.TestCase):
         plan=s.current["plan"]
         return plan,s.confirm(o["token"],o["plan_id"],"plan")
 
+    def test_method_and_source_checked_again_before_creation(self):
+        p,out=self.saved()
+        p["data_analysis"]["job"]["reason"]="方法仅适用于 650 nm，同组实测端点线性校正。"
+        with self.assertRaises(ChoiceError):
+            native_job.validate(p,out)
+        self.assertFalse((out/"task.json").exists())
+
+    def test_report_identifies_declared_stock_codes(self):
+        p,out=self.saved()
+        d=p["data_analysis"]
+        mapping="P = Fe³⁺，Q = 钛铁试剂"
+        d["job"]["species_basis"]=mapping
+        view=dict(columns=native_job.columns(d),pages={},formulas=native_job.formulas(d))
+        record=native_job.report(p,view,{})
+        self.assertEqual(record["species_basis"],mapping)
+        self.assertIn(mapping,native_job.report_text(record))
+
     def test_two_pages_and_key_columns(self):
         p,out=self.saved()
         native.validate_xy(p,out)

@@ -1,5 +1,9 @@
 # Validation record
 
+## v0.11.1-alpha.1 · Check experimental choices against the source before drawing
+
+Synthetic regression cases cover mixed standard roles, scale mismatches, sample and uncertainty bindings, mixed conditions and phase boundaries. Known conflicts are checked before execution. The checks target supported headers and explicit statements. They cannot establish the validity of a scientific method or interpret arbitrary free text. Native validation is limited to simulated inputs on one supported Windows host.
+
 ## v0.11.0-alpha.1 · Match two worksheets and make linked continuous-variation plots in Origin
 
 Synthetic two-group workbooks on one supported Windows host covered 22 exact identities, shuffled rows, unequal stock concentrations, zero absorbance and tied observations. Switching the fraction direction preserved each sample and its corrected absorbance. Disposable-copy checks covered a single reading, a baseline endpoint and a pair of volume inputs. Both graph pages, worksheet formulas, the two reports and selected file types were checked separately. This profile does not estimate a unique stoichiometry or stability constant. New instruments and other hosts require independent validation.

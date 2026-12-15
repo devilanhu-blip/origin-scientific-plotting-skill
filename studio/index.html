@@ -316,6 +316,8 @@ dialog{width:min(580px,96vw);max-height:90vh;border:1px solid var(--line);paddin
   <div class="jobLine"><label>配方区域（含表头）<input id="recipeArea" maxlength="32" placeholder="如 C4:I26"></label><button id="readRecipe">读取配方</button></div>
   <p id="recipeHint" class="small" aria-live="polite"></p>
   <div id="recipeColumns" class="mapGrid"></div>
+  <label>试剂代号与物种对应<input id="jobSpecies" maxlength="300" placeholder="如 P = Fe³⁺，Q = 钛铁试剂"></label>
+  <p class="small">仅有代号时按方法记录明确对应。不要将其他体系套入此专用模板。</p>
   <details id="recipeSample" hidden><summary id="recipeTitle">配方原文</summary><div class="sheet"><table id="recipeTable"></table></div><p id="recipeNote" class="small"></p></details>
   <button class="link" id="jobOpenAll" hidden>查看完整配对表 →</button>
  </div>
@@ -323,6 +325,7 @@ dialog{width:min(580px,96vw);max-height:90vh;border:1px solid var(--line);paddin
   <strong>3　两组样品</strong>
   <div id="sampleHint" class="small" aria-live="polite"></div>
   <div id="jobGroups" class="mapGrid"></div>
+  <div id="jobReorder" class="orderTools" hidden></div>
  </div>
  <button id="nextJob" class="jobNext">选择分数方向与校正方法 →</button>
 </div>
@@ -337,6 +340,7 @@ dialog{width:min(580px,96vw);max-height:90vh;border:1px solid var(--line);paddin
 <div class="compactRow" id="seriesHeading"><label>系列数量</label><span class="dim" id="orderText">同一横轴，按原行序</span></div>
 <div id="seriesCount" class="toggle" aria-label="系列数量"><button data-count="1">单系列</button><button data-count="2">两系列</button><button data-count="3">三系列</button></div>
 <div id="yFields"></div>
+<div id="seriesReorder" class="orderTools" hidden></div>
 <div id="quantityLine" class="axis">
 <label id="quantityLabel">共同 Y 量名<input id="yQuantity" placeholder="如 电压" maxlength="32"></label>
 <label id="yUnitLabel">Y 轴单位<input id="y_unit" placeholder="如 mV" maxlength="32"></label>
@@ -430,6 +434,12 @@ dialog{width:min(580px,96vw);max-height:90vh;border:1px solid var(--line);paddin
 </div>
 <div id="currentPlot">
 <div class="row panelhead"><h2 id="chartTitle">数据预览</h2><span class="badge" id="draftLabel">浏览器离线草图</span></div>
+<section id="reviewIssues" role="alert" aria-label="实验条件与选列冲突" hidden></section>
+<section id="moveDecision" hidden>
+ <h3>核对样品和外观</h3><p id="moveHelp" role="status"></p>
+ <div id="moveTargets"></div>
+ <div class="row"><button id="applyMove">应用对应关系</button><button id="discardMove">不沿用，恢复基准</button></div>
+</section>
 <div class="roleCheck" id="roleCheck" hidden>
 <b>发现相似角色 · 请逐行核对</b><div id="roleExact"></div>
 <ul id="roleNear" tabindex="0" aria-label="近似角色与原行"></ul>
@@ -484,6 +494,7 @@ dialog{width:min(580px,96vw);max-height:90vh;border:1px solid var(--line);paddin
    <div class="row"><label>本机版本<select id="styleList"></select></label><button id="useLab" disabled>应用版本</button></div>
    <div class="row"><label>预设名称<input id="labName" autocomplete="off" placeholder="例如 光谱组" maxlength="36"></label><button id="saveLab" disabled>保存新版</button></div>
   </div>
+  <p id="libraryWarning" role="status" hidden></p>
   <p id="labStatus" role="status"></p><div id="labSwatches"></div><div id="labMap"></div>
   <p class="dim">只保存外观。相同名称追加版本，换表时按系列顺序重新应用。原始数据、单位、方法和输出格式不随预设保存。</p>
  </div>
@@ -863,7 +874,7 @@ function pens(p){
  if(identical)set('styleNotice','部分系列的外观相同。建议用不同点形或线型区分。')
 }
 function applyPen(k,value){
- if(!activePen||!penState)return;
+ if(!activePen||!penState||mappingWait)return;
  rememberLook('pen-'+activePen+'-'+k);
  if(k==='symbol_size'||k==='line_width')value=Number(value);
  if(k==='color')value=value.toUpperCase();
@@ -916,11 +927,16 @@ async function inspectLab(){
 }
 async function listLab(newest=null){
  const n=++librarySeq;
+ $('libraryWarning').hidden=true;
  $('useLab').disabled=true;$('labSwatches').replaceChildren();
  const list=$('styleList');const selected=newest?.ref?.sha256||refStyle?.sha256||list.value;
  list.replaceChildren();labEntries=[];
  try{
   const data=await api('list-styles',{});if(n!==librarySeq)return;
+  if(data.issues?.length){
+   $('libraryWarning').hidden=false;
+   set('libraryWarning','有 '+data.issues.length+' 组预设记录未通过核验，已隔离。其余完整预设可正常使用。'+issueText(data.issues[0].reason,112))
+  }
   labEntries=data.styles.sort((a,b)=>Number(matchingLook(b))-Number(matchingLook(a))||a.name.localeCompare(b.name)||b.ref.version-a.ref.version);
   list.add(new Option(labEntries.length?'选择预设及版本':'尚无本机预设',''));
   for(const entry of labEntries){
@@ -1018,8 +1034,15 @@ function setCount(count,preset){
   sel.onchange=()=>{
    field.value=lookup(sel.value)?.quantity||'';
    if(changedInput()){delete explicitUnits.y_unit}
-   else if(!st.proposal?.draft){delete explicitUnits.y_unit;resetWidths();resetFit()}
-   else if(seriesCount>1&&$('useWidth').checked&&st.proposal.choice.y?.[i]&&st.proposal.choice.y[i]!==sel.value)resetWidths();
+   else if(seriesCount===2&&confirmedSeries?.widths&&$('useWidth').checked){
+    const previous=confirmedSeries,order=slotOrder(previous.ids,sampleKeys(choose()));
+    if(order)moveWidths(previous,order);
+    else if(new Set(ys().map(v=>v.value)).size===2){
+     resetWidths();announce('已换入新的样品，请重新核对该表的半宽、来源和定义。',true)
+    }
+   }else if(!st.proposal?.draft||committedBindings||st.proposal.choice.y){
+    delete explicitUnits.y_unit;resetWidths();resetFit()
+   }
    $('connect').checked=false;updateCommon();
    if(st.proposal?.draft&&explicitUnits.y_unit)$('y_unit').value=explicitUnits.y_unit;
    update(0);
@@ -1265,9 +1288,14 @@ function unavailable(msg,bad=false){
 }
 function update(delay=130){
  if(busy||!st?.source)return;
+ resetConflictView();
  clearTimeout(timer);const seq=++sequence;plan=null;problem();syncFit();showUnits();
  $('jobReview').hidden=true;$('jobOpenAll').hidden=true;
  const context=lookContext();if(context!==styleScope){
+  if(confirmedSeries&&(refStyle||Object.keys(overrides).length)){
+   announce('系列数量、图型或分析方式已变，原外观的适用条件已改变。请重新核对。',true)
+  }
+  clearBindings();
   resetLook();styleScope=context;
   if(inherited)applyGallery()
  }
@@ -1280,7 +1308,9 @@ function update(delay=130){
  $('pageWidth').options[1].disabled=formats==='png'&&!sized;
  $('save').disabled=$('draw').disabled=true;$('result').hidden=true;
  const c=choose();set('kindTag',c.data_kind==='MEASURED'?'实验测量':c.data_kind==='PROCESSED'?'已处理实验数据':c.data_kind==='SIMULATED'?'模拟数据':'类别待确认');
+ refreshReorder(c);
  beginRefresh(c);
+ if(mappingWait)return unavailable('请先完成选列并核对外观。不会把旧样式自动套给新样品。',true);
  if(sized&&formats==='png')return unavailable('85 mm 需要输出 PDF。请选择包含 PDF 的格式，或切回默认页宽。');
  if(c.job){
   const pending=missingJob(c);if(pending)return unavailable(pending)
@@ -1324,7 +1354,7 @@ function update(delay=130){
  }catch(e){
   if(seq!==sequence)return;
   const near=e.diagnostics?.find(d=>d.code==='SIMILAR_ROLES');
-  if(near&&near.similar_roles&&near.excluded_rows){
+   if(near&&near.similar_roles&&near.excluded_rows&&!e.diagnostics.some(d=>d.recovery)){
    showRoleReview(near,c);
    return unavailable('请核对上方相似的角色原文。只有逐字匹配的行才会纳入。',true)
   }
@@ -1332,7 +1362,7 @@ function update(delay=130){
   if(c.job&&e.diagnostics?.length)message=e.diagnostics.map(d=>d.location+' · '+d.reason).join('　');
   unavailable(message
     .replace(/job\.recipe\./g,'配方表 ').replace(/job\.reading\./g,'读数表 ').replace(/job\.reason/g,'校正依据')
-    .replace(/job\.recipe_range/g,'配方选区').replace(/job\.groups/g,'组别').replace(/job\.fraction/g,'分数方向')
+    .replace(/job\.species_basis/g,'试剂代号与物种对应').replace(/job\.recipe_range/g,'配方选区').replace(/job\.groups/g,'组别').replace(/job\.fraction/g,'分数方向')
     .replace(/metal_volume/g,'金属体积').replace(/ligand_volume/g,'配体体积').replace(/final_volume/g,'定容体积')
     .replace(/metal_concentration/g,'金属储液浓度').replace(/ligand_concentration/g,'配体储液浓度')
     .replace(/total_mol/g,'金属与配体总物质的量').replace(/job\.baseline/g,'校正方法').replace(/job\.confirm_baseline/g,'端点校正确认')
@@ -1349,7 +1379,9 @@ function update(delay=130){
     .replace(/temperature_range_k/g,'拟合温区').replace(/all_temperatures/g,'全部温度').replace(/same_reaction/g,'同一反应')
     .replace(/reaction_order/g,'反应级数').replace(/transform/g,'坐标变换')
     .replace(/standard_value/g,'标准的原文').replace(/role_column/g,'角色列').replace(/fit_reason/g,'拟合依据')
-    .replace(/y_quantity/g,'共同 Y 量名').replace(/。；/g,'。 '),true)}
+    .replace(/y_quantity/g,'共同 Y 量名').replace(/。；/g,'。 '),true);
+  if(e.diagnostics)scientificIssues(e.diagnostics)
+ }
  },displayCache?.rows.length>2400?Math.max(420,delay):delay)
 }
 const isWorkbook=()=>st?.source?.format==='xlsx';
@@ -1510,7 +1542,7 @@ $('roleColumn').onchange=()=>{$('standardValue').value='';update(0)};
 for(const id of ['fitReason','standardValue'])$(id).oninput=()=>update();
 $('x').onchange=()=>{
  if(changedInput()){delete explicitUnits.x_unit}
- else if(!st.proposal?.draft){delete explicitUnits.x_unit;resetWidths();resetFit()}
+ else if(!st.proposal?.draft||committedBindings||st.proposal.choice.x){delete explicitUnits.x_unit;resetWidths();resetFit()}
  unit('x');if(st.proposal?.draft&&explicitUnits.x_unit)$('x_unit').value=explicitUnits.x_unit;
  $('connect').checked=false;update(0)
 };
@@ -1522,14 +1554,17 @@ for(const id of ['x_unit','y_unit','yQuantity'])$(id).oninput=()=>{changedInput(
 for(const b of $('seriesCount').children)b.onclick=()=>{
  if(Number(b.dataset.count)!==seriesCount){setCount(Number(b.dataset.count));if(paired())pairedUnit();$('connect').checked=false;update(0)}
 };
-$('dataKind').onchange=()=>{if(!st.proposal?.draft){resetWidths();resetFit()}update(0)};
+$('dataKind').onchange=()=>{
+ if(!st.proposal?.draft||committedBindings){resetWidths();resetFit();clearJobProof();$('connect').checked=false}
+ update(0)
+};
 $('swap').onclick=()=>{explicitUnits={};resetWidths();resetFit();$('connect').checked=false;for(const suffix of ['','_unit']){const x=$('x'+suffix),y=$('y'+suffix);[x.value,y.value]=[y.value,x.value]}update(0)};
 $('pageWidth').onchange=()=>{
  const value=$('pageWidth').value;$('pageWidth').value=$('quickPage').value;changeLayout(value)
 };
 for(const b of $('formats').children)b.onclick=()=>changeFiles(b.dataset.value);
 let sourceSequence=0;
-async function viewSourcePage(page){
+async function viewSourcePage(page,focusRow=null){
  const session=st.session,s=st.source,n=++sourceSequence;
  const dialog=$('sourceDialog');
  if(!dialog.open)dialog.showModal();
@@ -1551,6 +1586,10 @@ async function viewSourcePage(page){
    $('dataTable').append(tr)
   });
   $('dataTable').parentElement.scrollTop=0;
+  if(focusRow!==null){
+   const target=Array.from($('dataTable').rows).find(r=>r.cells[0]?.textContent===String(focusRow));
+   if(target){target.className='checkTarget';target.tabIndex=-1;target.scrollIntoView({block:'center'});target.focus({preventScroll:true})}
+  }
   set('sourcePageNo','第 '+records.page+' / '+records.pages+' 页 · 共 '+records.count+' 条');
   $('prevRaw').disabled=page<=1;$('nextRaw').disabled=page>=records.pages;
   $('prevRaw').onclick=()=>viewSourcePage(page-1);$('nextRaw').onclick=()=>viewSourcePage(page+1)
@@ -1638,7 +1677,7 @@ async function submit(action){
   const outcome=r.status==='done'?(action==='native'?'工程已生成 · 待目检':'离线计划已保存'):'任务未完成';
   $('folder').hidden=!st.can_open_folder;set('status',outcome);
   if(st.proposal)set('proposalNote',outcome);
-  set('msg',r.message);set('path',r.folder);
+  set('msg',r.status==='failed'?describeFailure(r):r.message);set('path',r.folder);
   if(r.status==='done'){
    showChecks(r);
    presentResult(r);
@@ -1675,5 +1714,6 @@ $('close').onclick=async()=>{
 /*__SAMPLES_JS__*/
 /*__KINETICS_JS__*/
 /*__CONTINUOUS_JS__*/
+/*__CHECKS_JS__*/
 window.addEventListener('resize',()=>preview());load('state');
 </script></body></html>

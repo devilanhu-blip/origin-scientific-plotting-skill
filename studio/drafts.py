@@ -180,6 +180,8 @@ def _draft(studio, request):
             field = re.search(r"(x_unit|y_unit|error_unit) column\[",loc)[1]
         if code=="JOB_REQUIRED":
             seed["missing"].append(loc)
+        elif code=="JOB_SPECIES_REQUIRED":
+            seed["missing"].append("job.species_basis")
         elif code in {"RANGE_REQUIRED","NATIVE_MIN_ROWS","R_SQUARED_UNDEFINED"}:
             pass
         elif code=="SIMILAR_ROLES":

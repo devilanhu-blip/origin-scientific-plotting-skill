@@ -1,5 +1,9 @@
 # Changes
 
+## v0.11.1-alpha.1 · Check experimental choices against the source before drawing
+
+[Review conflicts before plotting](docs/scientific-checks.md). Studio checks sample identities, inclusion, scale and measurement conditions against the selected operation. Explicit conflicts pause the operation. Local styling can be revised without borrowing a previous decision or silently reassigning a customized pen.
+
 ## v0.11.0-alpha.1 · Match two worksheets and make linked continuous-variation plots in Origin
 
 [Compare raw and corrected absorbance](docs/continuous.md) in one editable Origin project. Pair readings with recipes by group and sample ID, check amount fractions, choose the horizontal direction and inspect each group's measured endpoints before applying a baseline. The local picker also offers an uncorrected view, a two-sheet example and side-by-side style comparison.

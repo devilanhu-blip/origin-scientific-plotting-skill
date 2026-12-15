@@ -31,6 +31,7 @@ function buildFields(section,table,chosen={}){
   node.value=chosen[k]||'';
   node.onchange=()=>{
    clearJobProof();
+   if(section==='recipe')$('jobSpecies').value='';
    if(k==='group'&&section==='reading')loadGroupNames();
    update(0)
   };
@@ -86,6 +87,7 @@ async function loadGroupNames(chosen=[],labels=[]){
  }catch(e){if(epoch===sampleEpoch)set('sampleHint',e.message)}
 }
 function clearRecipe(){
+ $('jobSpecies').value='';
  ++recipeEpoch;recipeMeta=null;clearJobProof();$('mapRecipe').disabled=true;
  $('recipeColumns').replaceChildren();$('recipeSample').hidden=true;
  const sheet=st.source.sheets.find(s=>s.name===$('recipeSheet').value);
@@ -136,7 +138,7 @@ function jobControls(active){
  $('jobDetails').open=false;
  if(!active)return;
  guideVisible(false);
- $('jobReason').value='';clearJobProof();$('fraction').value='';
+ $('jobReason').value='';$('jobSpecies').value='';clearJobProof();$('fraction').value='';
  $('jobBaseline').value='none';$('jobConfirm').hidden=true;
  set('readingArea',region());buildFields('reading',st.source);
  $('recipeSheet').replaceChildren(new Option('请选择配方表',''));
@@ -155,6 +157,7 @@ function syncJobRule(){
 $('fraction').onchange=()=>{syncJobRule();clearJobProof();update(0)};
 $('jobBaseline').onchange=()=>{syncJobRule();clearJobProof();jobSide='both';update(0)};
 $('jobReason').oninput=()=>{clearJobProof();update()};
+$('jobSpecies').oninput=()=>{clearJobProof();update()};
 $('jobApproval').onchange=()=>update(0);
 $('jobSettings').onclick=$('nextJob').onclick=()=>{showPanel('analysis');$('formNav').scrollIntoView({block:'nearest'})};
 $('backMap').onclick=()=>{showPanel('data');$('formNav').scrollIntoView({block:'nearest'})};
@@ -172,6 +175,7 @@ function fillJob(spec,labels,draft=false){
  }else if(spec.reading?.group)queueMicrotask(()=>loadGroupNames([],labels));
  $('fraction').value=spec.fraction||'';$('jobBaseline').value=spec.baseline||'none';
  $('jobReason').value=spec.reason||'';$('jobApproval').checked=spec.confirm_baseline===true;
+ $('jobSpecies').value=spec.species_basis||'';
  syncJobRule()
 }
 function jobChoices(){
@@ -183,6 +187,7 @@ function jobChoices(){
             groups:[0,1].map(i=>$('jobGroup'+i).groupName()),fraction:$('fraction').value,
             baseline:$('jobBaseline').value};
  if(recipeMeta)job.expected_recipe_sha256=recipeMeta.range_sha256;
+ const species=$('jobSpecies').value.trim();if(species)job.species_basis=species;
  if(job.baseline==='endpoints'){job.confirm_baseline=$('jobApproval').checked;job.reason=$('jobReason').value.trim()}
  const c={data_kind:$('dataKind').value,preset:style,formats:formats==='both'?['png','pdf']:[formats],
           labels:[0,1].map(i=>$('jobLabel'+i).value.trim()),job};
@@ -348,6 +353,7 @@ function reviewJob(show,p){
     const e=ends['x'+n];return 'x='+n+'　样号「'+groupText(e.sample)+'」A='+numberLabel(e.A)
   }).join(' ／ ')])
  }
+ if(j.species_basis)show.push(['试剂代号与物种对应',j.species_basis]);
  if(p.corrected_rows)show.push(['校正','每组用自身实测纯端点，ΔA = A − A₀'],['方法依据',j.reason]);
  if(j.warnings.length)show.push(['注意',j.warnings.join(' ')]);
  show.push(['限制','保留散点及重合记录，不作唯一整数配比或稳定常数推断。'])

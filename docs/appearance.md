@@ -11,6 +11,16 @@
 
 有误差棒时，调整主系列颜色会同步改变该系列误差棒。完全相同、无法辨认的两组外观会被拒绝。单色图尤其需要核对各系列能否从点形或线型区分。图例和点形仍需在最终图件中查看。
 
+## 改版的明确操作
+
+只改已有方案的外观时，重新指定相同基准不会清空微调。改变数据列、系列标签、阶段或误差绑定时请重新检查每一条对应关系。同一原表换序可按原始身份[保持外观](scientific-checks.md)。目标不明时须核对映射或放弃旧微调。库中的损坏版本与依赖它的后续版本不可用，完整的其他系列仍然可以列出。
+
+- `revise_plan(plan, {"preset": "talk"})` 切换内置基准，保留兼容的逐系列覆盖。
+- `revise_plan(plan, {"reset_style": True})` 明确恢复当前内置基准。不要同时传微调或预设引用。
+- `revise_plan(plan, {"page": "origin_default", "formats": ["png"]})` 明确撤销先前的单栏或宽屏。完整请求使用默认页时省略 `page`。
+
+改版成功后逐项核对系列设置。相同的外观摘要不能替代对原表、样品和图义的核实。
+
 ## What the library stores
 
 - Every edition is an append-only local JSON file under `runs/styles/`. A reference contains `id`, `version` and `sha256`. The actual style slots and compatibility fields are stored with the local display name. Do not publish this folder.

@@ -39,19 +39,20 @@ FIT_INTERVAL = re.compile(
     r"(?P<limit>[仅只](?:限于?|在|适用(?:于|在)?|允许在)|规定在|限定(?:于|在)|"
     r"(?:方法|模型|拟合|回归)(?:限定|限制)(?:在|为|于|[:=])?|"
     r"(?:拟合|回归|分析|适用|有效)(?:的)?(?:温区|温度范围|区间|范围)(?:为|是|[:=])?|"
-    r"(?:model|fit|method)\s+is\s+only\s+valid(?:\s+(?:from|between|for))?|"
+    r"(?:model|fit|method)\s+is\s+(?:only\s+valid|valid\s+only)(?:\s+(?:from|between|for))?|"
     r"(?:fit(?:ting)?|regression)\s+(?:range|interval|limited to|restricted to)(?:\s+is|\s*[:=])?)"
-    r"\s*[\[(]?\s*(?P<low>\d+(?:\.\d+)?)\s*(?:K|开尔文)?\s*"
-    r"(?:至|到|~|～|—|–|-|−|,|to|and)\s*(?P<high>\d+(?:\.\d+)?)\s*[\])]?\s*(?:K(?![A-Za-z])|开尔文)",
+    r"\s*[\[(]?\s*(?P<low>[+-]?\d+(?:\.\d+)?)\s*(?P<first>K|开尔文|°\s*C|摄氏度)?\s*"
+    r"(?:至|到|~|～|—|–|-|−|,|to|and)\s*(?P<high>[+-]?\d+(?:\.\d+)?)\s*[\])]?\s*"
+    r"(?P<last>K(?![A-Za-z])|开尔文|°\s*C|摄氏度)",
     re.I,
 )
 ACQUISITION = re.compile(r"采集|记录|测量|实测|观测|采样|测温|采得|收集|原表|原始数据|数据覆盖|取样|仪器|设备|传感器|探头")
 FIT_SUBJECT = re.compile(r"拟合|回归|分析方法|动力学|一级反应|模型|arrhenius|阿伦尼乌斯|fit|regression",re.I)
 
 
-def check_interval(reason,low,high):
-    """Only fit-specific bounds in kelvin constrain selection; never infer a window."""
-    text=unicodedata.normalize("NFKC",reason)
+def fit_intervals(reason):
+    """Explicit Celsius and kelvin fit limits are compared on an absolute scale."""
+    text=unicodedata.normalize("NFKC",reason).replace("−","-")
     for match in FIT_INTERVAL.finditer(text):
         before=re.split(r"[,;。!?\n]",text[:match.start()])[-1]
         after=re.split(r"[,;。!?\n]",text[match.end():])[0]
@@ -61,6 +62,15 @@ def check_interval(reason,low,high):
             if ACQUISITION.search(after) or (ACQUISITION.search(before) and not FIT_SUBJECT.search(before)):
                 continue
         minimum,maximum = Decimal(match["low"]),Decimal(match["high"])
+        if (match["first"] or match["last"]).startswith(("°","摄")):
+            minimum+=Decimal("273.15")
+        if match["last"].startswith(("°","摄")):
+            maximum+=Decimal("273.15")
+        yield minimum,maximum
+
+
+def check_interval(reason,low,high):
+    for minimum,maximum in fit_intervals(reason):
         if Decimal(str(low))<minimum or Decimal(str(high))>maximum:
             raise SourceError("ARRHENIUS_INTERVAL","fit_reason",
                               f"所选温区超出依据中限定的 {minimum} 至 {maximum} K，请核对温区和拟合依据。")

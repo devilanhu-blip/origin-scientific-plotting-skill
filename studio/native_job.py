@@ -9,6 +9,7 @@ from decimal import Decimal, localcontext
 
 from . import page_layout
 from .selection import require, file_hash, persist
+from .scientific_checks import check_selection
 from .xlsx_loader import inspect_xlsx
 
 XY = "[StudioData]XYData"
@@ -45,7 +46,7 @@ def source_map(original, meta, columns, digest):
         key=parts["group"],parts["sample"]
         require(key not in values and all(v.strip() for v in key), "Non-unique sample identity")
         values[key]=line,addresses,parts
-    return values
+    return values,snapshot
 
 
 def validate(plan,out):
@@ -66,8 +67,11 @@ def validate(plan,out):
     require((meta["sheet"],meta["cell_range"])==(d["sheet"],d["cell_range"]) and
             (other["sheet"],other["cell_range"])==(model["recipe_sheet"],model["recipe_range"])
             and d["sheet"]!=other["sheet"],"Expected two distinct worksheet choices")
-    readings=source_map(source,meta,model["reading"],d["range_sha256"])
-    recipes=source_map(source,other,model["recipe"],model["recipe_range_sha256"])
+    readings,observations=source_map(source,meta,model["reading"],d["range_sha256"])
+    recipes,stocks=source_map(source,other,model["recipe"],model["recipe_range_sha256"])
+    conflicts=check_selection(observations,{"job":model},recipe=stocks)
+    if conflicts:
+        require(False, "Experiment and source disagree: "+conflicts[0]["reason"])
     require(set(readings)==set(recipes) and len(readings)==len(d["rows"]), "Unmatched sample identities")
     groups=model["groups"]
     require(len(groups)==2 and len(set(groups))==2 and set(groups)=={k[0] for k in readings},
@@ -542,6 +546,7 @@ def report(plan,observed,checks):
                 recipe_range=[job["recipe_sheet"],job["recipe_range"]],recipe_range_sha256=job["recipe_range_sha256"],
                 readings=job["reading"],recipes=job["recipe"],units=job["units"],fraction=job["fraction"],
                 baseline=job["baseline"],reason=job.get("reason"),endpoints=job["endpoints"],
+                species_basis=job.get("species_basis"),
                 conditions=job["conditions"],warnings=job["warnings"],group_details=job["group_details"],
                 observations=reports,native_pages=observed["pages"],formulas=observed["formulas"],copy_edits=checks,
                 inferred_stoichiometry=None,stability_constant=None)
@@ -558,6 +563,8 @@ def report_text(r):
           "配对键　组别和样号逐字匹配。每组保留读数表中的原始顺序。",
           "横轴　"+direction+"物质的量分数。n = cV，x = n"+direction+" / (n金属 + n配体)。",
           "波长　"+f(r["conditions"]["wavelength_nm"])+" nm，参比　"+literal(r["conditions"]["reference"])]
+    if r.get("species_basis"):
+        rows.append("试剂代号与物种对应　"+" ".join(r["species_basis"].split()))
     rows.extend(r["warnings"])
     if on:
         rows.extend(["依据　"+" ".join(r["reason"].split()),

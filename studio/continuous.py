@@ -7,6 +7,7 @@ import unicodedata
 
 from .calibration import unresolved_role
 from .source import SourceError, issue, read_number
+from .scientific_checks import check_selection
 from .xlsx_loader import inspect_xlsx
 
 READING = ("group","sample","absorbance")
@@ -14,7 +15,7 @@ CONDITIONS = ("wavelength","reference")
 RECIPE = ("group","sample","metal_volume","ligand_volume","metal_concentration",
           "ligand_concentration","final_volume")
 FIELDS = ("reading","recipe","recipe_sheet","recipe_range","groups","fraction","baseline")
-OPTIONAL = ("reason","confirm_baseline","expected_recipe_sha256")
+OPTIONAL = ("reason","confirm_baseline","expected_recipe_sha256","species_basis")
 TOP = {"data_kind","labels","job","kind","connect","preset","formats","page","style_ref","style_overrides",
        "sheet","cell_range","expected_sha256","expected_range_sha256"}
 TOL = Decimal("1e-9")
@@ -150,6 +151,8 @@ def options(request,check_label):
         yield issue("JOB_SCOPE","job","连续变化法只画两组散点，不能带入其他分析、坐标、连线、半宽或分段。")
     for key in set(job)-set(FIELDS)-set(OPTIONAL):
         yield issue("JOB_UNKNOWN",f"job.{key}","未知的连续变化法选项。")
+    if "species_basis" in job and unknown(job["species_basis"]):
+        yield issue("JOB_SPECIES","job.species_basis","请提供明确的配料物种与原始列对应。")
     for key in FIELDS:
         if key not in job:
             yield issue("JOB_REQUIRED",f"job.{key}","请明确选择双表区域、两组、分数方向和基线。")
@@ -212,7 +215,7 @@ def options(request,check_label):
 
 
 def original_request(job):
-    choice={k:deepcopy(job[k]) for k in (*FIELDS,"reason","confirm_baseline") if k in job}
+    choice={k:deepcopy(job[k]) for k in (*FIELDS,"reason","confirm_baseline","species_basis") if k in job}
     choice["expected_recipe_sha256"]=job["recipe_range_sha256"]
     return choice
 
@@ -415,6 +418,9 @@ def build(snapshot,request):
     reading=_bind(snapshot,job["reading"],"reading")
     recipe=_bind(other,job["recipe"],"recipe")
     index,recipes,problems=match(reading,recipe,job["groups"])
+    if problems:
+        return None,None,problems
+    problems=check_selection(snapshot,request,recipe=other)
     if problems:
         return None,None,problems
     units={key:col["unit"] for t in (reading,recipe) for key,col in t["axes"].items()

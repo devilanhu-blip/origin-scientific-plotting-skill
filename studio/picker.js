@@ -60,6 +60,7 @@ function guideVisible(on){
  $('guide').hidden=!on;$('work').classList.toggle('showGuide',on)
 }
 function clearWorkspace(){
+ clearBindings();resetConflictView();
  displayCache=null;sketch=null;sourceKey='';cachedStats=null;boundSlots='';lastRun='';inherited='';
  savedMap=null;$('labMap').replaceChildren();$('labSwatches').replaceChildren();
  resetCompare();clearHistory();clearRoleReview();guideVisible(false);announce();
@@ -252,6 +253,7 @@ function clearHistory(){
  historyBefore=[];historyAfter=[];lastEdit='';lastAt=0;
 }
 function rememberLook(key=''){
+ if(mappingWait)return;
  const now=Date.now();
  if(!key||key!==lastEdit||now-lastAt>450){
   historyBefore.push(selectedLooks());if(historyBefore.length>35)historyBefore.shift()
@@ -269,7 +271,7 @@ function travel(from,to){
 $('undo').onclick=()=>travel(historyBefore,historyAfter);
 $('redo').onclick=()=>travel(historyAfter,historyBefore);
 function pickStyle(id){
- if(busy||style===id&&!refStyle)return;
+ if(busy||mappingWait||style===id&&!refStyle)return;
  timingStart();
  rememberLook();style=id;refStyle=null;refName='';inherited='';
  if(Object.keys(overrides).length)announce('已保留逐系列微调。若要清除，请点“恢复基准”。');
@@ -378,14 +380,8 @@ function localFrame(c){
  return {...displayCache,style:base}
 }
 function beginRefresh(c){
+ boundSlots=protectLook(c);
  const key=pictureKey(c);
- const slots=JSON.stringify([c.x,c.y,c.labels,c.segments,c.group_by,c.group_values,c.error_columns?.map(e=>e.header),c.job?.groups,c.job?.recipe_sheet,c.job?.recipe_range]);
- if(!inherited&&boundSlots&&boundSlots!==slots&&(refStyle||Object.keys(overrides).length)&&
-     !st.proposal?.draft&&displayCache){
-  resetLook();delete c.style_ref;delete c.style_overrides;
-  announce('列、标签或阶段已变更。为避免样品配色错位，请重新核对并选择局部样式。',true)
- }
- boundSlots=slots;
  if(sourceKey!==key){
   displayCache=null;sketch=null;sourceKey=key;cachedStats=null;clearHistory();
   timings=[];lookClick=null;$('speed').hidden=true;
@@ -443,6 +439,7 @@ function chartFacts(p){
  cachedStats={rows:p.rows,text:info};return info
 }
 function recordPicture(p){
+ rememberSeries(p);
  const {token,run,target,...readonly}=p;
  displayCache=readonly;sketch=null;
  let evidence=p.arrhenius?columnName(p.temperature)+' → K　／　'+columnName(p.rate)+' → s⁻¹ · 原行 '+rowList(p.arrhenius.included_rows):

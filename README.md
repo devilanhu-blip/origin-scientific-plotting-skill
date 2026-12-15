@@ -1,8 +1,8 @@
 # Origin scientific plotting skill
 
-[简体中文](README.zh-CN.md) · **v0.11.0-alpha.1** · [Download](https://github.com/devilanhu-blip/origin-scientific-plotting-skill/releases/tag/v0.11.0-alpha.1) · [MIT](LICENSE) · [Validation](docs/validation.md)
+[简体中文](README.zh-CN.md) · **v0.11.1-alpha.1** · [Download](https://github.com/devilanhu-blip/origin-scientific-plotting-skill/releases/tag/v0.11.1-alpha.1) · [MIT](LICENSE) · [Validation](docs/validation.md)
 
-[Compare raw and corrected absorbance](docs/continuous.md) in one editable Origin project. Pair readings with recipes by group and sample ID, check amount fractions, choose the horizontal direction and inspect each group's measured endpoints before applying a baseline. The local picker also offers an uncorrected view, a two-sheet example and side-by-side style comparison.
+[Review conflicts before plotting](docs/scientific-checks.md). Studio checks sample identities, inclusion, scale and measurement conditions against the selected operation. Explicit conflicts pause the operation. Local styling can be revised without borrowing a previous decision or silently reassigning a customized pen.
 
 Open a local CSV or select an XLSX area, check the axes and compare three styles in a browser. With the optional Windows connector, Studio creates an editable Origin project, exports PNG and PDF, then reopens a copy to test a cell edit and an axis-title edit. All examples are simulated.
 

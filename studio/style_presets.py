@@ -226,24 +226,42 @@ class StyleLibrary:
         expected = ref["sha256"]
         check(isinstance(expected, str) and DIGEST.fullmatch(expected), "style_ref.sha256", "预设文件摘要无效。")
         record, raw = self._read(ref["id"], ref["version"], expected)
+        # A later edition may not be replayed across a missing or corrupt predecessor.
+        for version in range(1,ref["version"]):
+            self._read(ref["id"],version)
         return {**metadata(record, raw), **{k:record[k] for k in ("slots","fit_line") if k in record}}
 
     def _editions(self, identifier):
+        return list(self._verified_editions(identifier))
+
+    def _verified_editions(self, identifier):
         folder = self._folder(identifier)
-        versions = []
-        for path in sorted(folder.glob("*.json")):
+        for number,path in enumerate(sorted(folder.glob("*.json")),1):
             check(re.fullmatch(r"[0-9]{8}\.json",path.name), "style_ref.version", "预设文件名无效。")
             version = int(path.stem)
-            check(version == len(versions)+1, "style_ref.version", "预设版本不连续，请核对本机文件。")
+            check(version == number, "style_ref.version", "预设版本不连续，请核对本机文件。")
             record, raw = self._read(identifier, version)
-            versions.append(metadata(record, raw))
-        return versions
+            yield metadata(record, raw)
 
     def list(self):
+        return self.scan()[0]
+
+    def scan(self):
+        """List verified prefixes, isolating each family's first broken edition."""
         check(not redirected(self.runs) and not redirected(self.root), "style_ref", "预设目录被重定向。")
+        records, issues = [], []
         if not self.root.exists():
-            return []
-        return [entry for folder in sorted(self.root.iterdir()) for entry in self._editions(folder.name)]
+            return records, issues
+        for folder in sorted(self.root.iterdir()):
+            start=len(records)
+            try:
+                records.extend(self._verified_editions(folder.name))
+            except (SourceError,OSError) as exc:
+                detail = str(exc) if isinstance(exc,SourceError) else "文件不可读取"
+                family = folder.name[:12] if DIGEST.fullmatch(folder.name) else "未识别目录"
+                issues.append(dict(code="STYLE_UNAVAILABLE",location=f"styles/{family}",
+                                   reason=f"预设 {family} 从第 {len(records)-start+1} 版起不可用。{detail}"))
+        return records, issues
 
     def save(self, plan, name):
         name = display_name(name)

@@ -4,6 +4,7 @@ import json
 import re
 import unicodedata
 from . import arrhenius, continuous
+from .scientific_checks import check_selection
 
 from .calibration import FIELDS, MIN_STANDARDS, calibrate, filter_standards, validate_calibration
 from .half_width import FIELDS as ERROR_FIELDS, bind_error, validate_error, bind_dual, dual_options
@@ -478,6 +479,8 @@ def compile_plan(snapshot, request, *, runs=None):
                 problem["location"]=f"error_columns[{i}].{attribute}{sep}{detail}"
             diagnostics.extend(problems)
             dual.append(column)
+    if not diagnostics or all(d["code"].endswith("_REQUIRED") for d in diagnostics):
+        diagnostics.extend(check_selection(snapshot,request))
     if diagnostics:
         unit_evidence(source, request, diagnostics)
         pending = {
@@ -702,7 +705,8 @@ def compile_job(snapshot,request,diagnostics,runs):
         return "NEEDS_CONFIRMATION" if pending else "REJECTED",None,diagnostics
     result,traces,problems=continuous.build(snapshot,request)
     if problems:
-        return "REJECTED",None,problems
+        pending=all(d["code"]=="JOB_SPECIES_REQUIRED" for d in problems)
+        return "NEEDS_CONFIRMATION" if pending else "REJECTED",None,problems
     job,rows=result
     corrected=job["baseline"]=="endpoints"
     name="配体物质的量分数" if job["fraction"]=="ligand" else "金属物质的量分数"

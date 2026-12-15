@@ -328,6 +328,8 @@ class Job(unittest.TestCase):
             unit=b[0][i].split(" [")[1]
             b[0][i]=q["job"]["recipe"][key]=code+" ["+unit
         self.path.write_bytes(book(a,b))
+        self.assertEqual(self.cli(q)["status"],"NEEDS_CONFIRMATION")
+        q["job"]["species_basis"]="金属列为 Fe³⁺，配体列为钛铁试剂。"
         self.assertEqual(self.cli(q)["plan"]["data_analysis"]["rows"][0]["x"],0)
         for col,key,name in ((2,"metal_volume","定容体积 [mL]"),(3,"ligand_volume","Final volume [mL]"),
                              (6,"final_volume","加入体积 [mL]"),(6,"final_volume","金属储液用量 [mL]"),

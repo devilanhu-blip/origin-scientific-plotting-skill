@@ -341,6 +341,12 @@ class Studio:
         except (SourceError, OSError) as exc:
             raise ChoiceError(f"无法读取本机预设，{exc}") from exc
 
+    def style_issues(self):
+        try:
+            return self.library.scan()[1]
+        except (SourceError,OSError) as exc:
+            raise ChoiceError("无法核对本机预设目录") from exc
+
     def read_style(self, ref):
         try:
             return self.library.read(ref)

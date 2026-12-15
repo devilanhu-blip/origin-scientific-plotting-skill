@@ -51,6 +51,15 @@ def main(argv=None):
     mode.add_argument("--native", action="store_true", help="允许确认后调用本机 Origin，需安装原生依赖")
     parser.add_argument("--worker", help=argparse.SUPPRESS)
     args = parser.parse_args(argv)
+
+    def blocked(message, stage, diagnostics=()):
+        if args.once and not args.worker:
+            details = [{k:v for k,v in row.items() if k != "pending_seed"} for row in diagnostics]
+            print(json.dumps(dict(status="blocked", stage=stage, message=message,
+                                  plan_id=None, action=None, folder=None, files=[],
+                                  native_execution="NOT_EXECUTED", diagnostics=details),
+                             ensure_ascii=False, allow_nan=False), flush=True)
+        parser.error(message)
     if args.doctor:
         if any(v is not None and v is not False for k, v in vars(args).items() if k != "doctor"):
             parser.error("--doctor 须单独使用，不打开表格或浏览器")
@@ -77,7 +86,7 @@ def main(argv=None):
     if args.native:
         issue = native_issue()
         if issue:
-            parser.error(issue + "仅需预览时可省略 --native。")
+            blocked(issue + "仅需预览时可省略 --native。", "environment")
     if args.worker is not None:
         if sys.stdin is None or sys.stdin.isatty():
             parser.error("请从本次确认页提交任务。")
@@ -108,7 +117,7 @@ def main(argv=None):
                 from studio.versions import resume
                 resume(studio, args.resume)
         except ChoiceError as exc:
-            parser.error(str(exc))
+            blocked(str(exc), "prepare", exc.diagnostics)
     return serve(studio, show=not args.no_browser, once=args.once)
 
 

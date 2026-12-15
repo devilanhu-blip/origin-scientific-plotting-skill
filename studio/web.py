@@ -182,7 +182,7 @@ def launch(folder, approved=None):
 def picker_page(token):
     """Only load the shipped interface resources, never a requested filename."""
     page = HTML.read_text("utf8")
-    for name in ("picker.css", "picker.js", "samples.js", "kinetics.js", "continuous.js"):
+    for name in ("picker.css", "picker.js", "samples.js", "kinetics.js", "continuous.js", "checks.js"):
         text = HTML.with_name(name).read_text("utf8")
         flag = "/*__" + name.upper().replace(".", "_") + "__*/"
         require(page.count(flag) == 1 and text.strip(), "选图台组件不完整")
@@ -232,8 +232,12 @@ class App:
 
     def publish(self, folder, action):
         approved_id, written = self.studio.verify_publication(folder, action)
+        self._verified_plan = approved_id
         if action == "native":
+            # Do not infer whether Origin ran from a partial file or an unverified receipt.
+            self._stage = "native_worker"
             receipt, written["evidence.json"] = launch(folder, written["confirmation.json"])
+            self._stage = "publish"
             names = [("delivery/" + n, n) for n in receipt["files"]]
             if "calibration.json" in receipt["generated_sha256"]:
                 names.append(("calibration.json", "拟合参数与残差"))
@@ -258,6 +262,7 @@ class App:
                 if name not in receipt["files"]
             )
         else:
+            self._stage = "publish"
             names = []
             receipt = json.loads((folder / "evidence.json").read_text("utf8"))
             require(receipt["status"] == "OFFLINE_ONLY" and receipt["native_execution"] == "NOT_EXECUTED",
@@ -294,7 +299,7 @@ class App:
             self.corrected_image = ((folder/"corrected.png",receipt["sha256"]["corrected.png"])
                                     if action=="native" and "corrected.png" in receipt["sha256"] else None)
             msg = "工程编辑和数据读回通过。请检查图件的裁切、单位、文字与图例。" if action == "native" else "计划已保存。本次未启动 Origin。"
-            self.job = dict(status="done", message=msg, action=action, folder=str(folder), files=docs,
+            self.job = dict(status="done", stage="published", message=msg, action=action, folder=str(folder), files=docs,
                             plan_id=receipt["plan_id"], native_execution=receipt["native_execution"],
                             visual_review=receipt.get("visual_review","not_applicable"))
             if parent:
@@ -317,11 +322,20 @@ class App:
                     published_sha256=seed["resumed_record_sha256"], changed=changed)
 
     def work(self, folder, action):
+        self._stage = "verify_confirmation"
+        self._verified_plan = (self.job.get("plan_id")
+                               if self.job.get("status") == "running" and
+                               self.job.get("folder") == str(folder) else None)
         try:
             self.publish(folder, action)
         except BaseException as exc:
             with self.lock:
-                self.job = dict(status="failed", folder=str(folder), message=str(exc), files=[])
+                execution = "NOT_EXECUTED"
+                if action == "native" and self._stage != "verify_confirmation":
+                    execution = "FINISHED" if self._stage == "publish" else "UNKNOWN"
+                self.job = dict(status="failed", action=action, plan_id=self._verified_plan,
+                                native_execution=execution, stage=self._stage, folder=str(folder),
+                                message=str(exc) or "任务未完成，请核对本次记录。", files=[])
                 self.complete = self.once
                 print(json.dumps(self.job, ensure_ascii=False), flush=True)
 
@@ -543,7 +557,7 @@ class App:
                 self.job = {"status": "idle"}
                 return self.workbook_status(state)
             if key == "list-styles":
-                return {"styles": s.list_styles()}
+                return {"styles": s.list_styles(), "issues": s.style_issues()}
             if key == "save-style":
                 return s.save_style(**data)
             if key == "read-style":
@@ -573,7 +587,8 @@ class App:
             self.folder = folder
             self.actual_image = None
             self.corrected_image = None
-            self.job = dict(status="running", folder=str(folder), action=data["action"])
+            self.job = dict(status="running", folder=str(folder), action=data["action"],
+                            plan_id=data["plan_id"], stage="confirmed")
             self.worker = threading.Thread(
                 target=self.work, args=(folder, data["action"]), daemon=False
             )
@@ -741,5 +756,6 @@ def serve(studio, *, show=True, once=False):
                 server.handle_request()
     if once and not app.complete:
         status = "cancelled" if app.closing else "expired"
-        print(json.dumps(dict(status=status, action=None, files=[], native_execution="NOT_EXECUTED")), flush=True)
+        print(json.dumps(dict(status=status, action=None, stage="selection", plan_id=None,
+                              folder=None, files=[], native_execution="NOT_EXECUTED")), flush=True)
     return int(app.job["status"] == "failed")

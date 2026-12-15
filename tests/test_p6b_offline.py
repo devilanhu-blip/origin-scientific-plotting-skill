@@ -285,8 +285,8 @@ class LocalStyles(unittest.TestCase):
         file.write_bytes(raw(changed))
         with self.assertRaises(ChoiceError):
             self.app.confirm(active["token"],active["plan_id"],"plan")
-        with self.assertRaises(ChoiceError):
-            self.app.list_styles()
+        self.assertEqual(self.app.list_styles(), [])
+        self.assertTrue(self.app.style_issues())
         with self.assertRaises(ChoiceError):
             self.app.read_style(dict(ref,sha256=sha256(file.read_bytes()).hexdigest()))
         for key, value in (("units","mV"),("headers",["secret"]),("version",123)):

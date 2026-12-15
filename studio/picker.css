@@ -311,3 +311,30 @@ html{scroll-padding-bottom:128px;scrollbar-gutter:stable}
 
 #jobSheet:focus{outline:2px solid #067466;outline-offset:3px}
 #groupSummary .jobPeaks+span{border-top:1px solid var(--line);margin-top:8px;padding-top:6px}
+
+/* Review conflicts are decisions. Keep evidence visible beside its control. */
+#reviewIssues,#libraryWarning{margin:0 16px 12px;color:#733512;background:#fff6e9;border:1px solid #f1cf9a;border-radius:11px;overflow-wrap:anywhere}
+#libraryWarning{margin:9px 0;padding:9px 12px;font-size:13px}
+#reviewIssues{padding:14px 17px;font-size:13px;line-height:1.6}
+#reviewIssues h3{margin:0 0 6px;font-size:16px}
+.checkIssue{padding:8px 0;border-top:1px solid #eed5b2}
+.checkIssue>div{display:grid;grid-template-columns:3.6em minmax(0,1fr);margin-top:3px}
+.checkIssue>div strong{font-weight:500;color:#573722;white-space:pre-wrap}
+.checkIssue p{margin:4px 0 0}
+#reviewIssues .checkActions{margin:5px 0 0;flex-wrap:wrap;gap:8px;justify-content:flex-start}
+#reviewIssues .checkActions button{font-size:13px;min-height:32px;padding:5px 10px}
+#dataTable .checkTarget td{background:#fdf0d9;color:#5e3912}
+#dataTable .checkTarget:focus{outline:2px solid #bd6911;outline-offset:-2px}
+#reviewIssues:not([hidden])~.stage{display:none}
+#reviewIssues .checkIssue b{display:block;overflow-wrap:anywhere}
+#reviewIssues .checkIssue p{font-size:13px}
+#moveDecision{margin:0 16px 12px;background:#fff6e9;padding:14px 17px;border-radius:10px;border:1px solid #f1cf9a;color:#6c340d}
+#moveDecision h3{font-size:16px;margin:0 0 7px}
+#moveDecision p{margin:0 0 9px}
+#moveDecision .row{gap:7px;flex-wrap:wrap}
+#moveTargets{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(165px,100%),1fr));gap:8px;margin-bottom:10px}
+#moveTargets label{overflow-wrap:anywhere}
+#moveDecision:not([hidden])~.stage{display:none}
+.orderTools{display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin:5px 0 10px}
+.orderTools button{padding:5px 10px;font-size:13px;border:1px solid #acd1ca;color:#075e57;background:#eff8f6;min-height:32px}
+.orderTools button:disabled{color:#718387;background:#f7f9fa}

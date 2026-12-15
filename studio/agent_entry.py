@@ -66,7 +66,7 @@ def prepare(path, request=None, *, runs=None):
 
 def revise_plan(plan, choice, *, runs=None):
     """Recheck the source and reconstruct the original plan before applying a style or format."""
-    editable = {"preset", "formats", "style_overrides", "style_ref", "page"}
+    editable = {"preset", "formats", "style_overrides", "style_ref", "page", "reset_style"}
     if not isinstance(choice, dict) or not choice or set(choice) - editable:
         return _receipt("REJECTED", [issue("REVISION", "choice", "仅可修改风格、局部属性、图件格式或 PDF 页宽。")])
     try:
@@ -163,9 +163,21 @@ def revise_plan(plan, choice, *, runs=None):
         return original
     if digest(original["plan"]) != digest(plan):
         return _receipt("REJECTED", [issue("PLAN_CHANGED", "plan", "候选计划已改变，请重新核对。")])
-    if "style_ref" in choice or "preset" in choice:
-        for key in ("style_ref", "style_overrides", "preset"):
-            request.pop(key, None)
+    choice = dict(choice)
+    if "reset_style" in choice:
+        if choice.pop("reset_style") is not True or {"style_ref", "style_overrides"} & choice.keys():
+            return _receipt("REJECTED", [issue("REVISION","reset_style","恢复基准请单独指定 true，不要同时传入预设引用或局部微调。")])
+        request.pop("style_overrides", None)
+        request.pop("style_ref", None)
+    if choice.get("page") == "origin_default":
+        choice.pop("page")
+        request.pop("page", None)
+    if "style_ref" in choice:
+        request.pop("preset", None)
+        if choice["style_ref"] != request.get("style_ref"):
+            request.pop("style_overrides", None)
+    elif "preset" in choice and choice["preset"] != request["preset"]:
+        request.pop("style_ref", None)
     changes = choice.get("style_overrides")
     if isinstance(changes, dict) and changes and "style_overrides" in request:
         combined = dict(request["style_overrides"])
