@@ -507,6 +507,11 @@ def job_checks(snapshot,job,recipe):
 def check_selection(snapshot,request,recipe=None):
     """Return additional scientific contradictions; structural validation still belongs to prepare()."""
     from .scientific_scope import scope_checks
+    if "phases" in request:
+        from .phases import check
+        problems=list(check(snapshot,request))
+        if problems:
+            return problems
     existing=_original_checks(snapshot,request,recipe)
     if existing and not all(d["code"]=="PARTITION_MIXED" for d in existing):
         return existing
@@ -534,5 +539,6 @@ def _original_checks(snapshot,request,recipe=None):
         result.extend(kinetic(snapshot,request))
     result.extend(widths(snapshot,request))
     result.extend(samples(snapshot,request))
-    result.extend(connections(snapshot,request))
+    if "phases" not in request:
+        result.extend(connections(snapshot,request))
     return result

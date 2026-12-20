@@ -180,7 +180,7 @@ for(const [name,[v,q]] of Object.entries(fixtures)){
  if(name==='job')assert.ok(lines[0][1].includes('A [1]'));
 }
 const [v,q]=fixtures.replicates_wide,st={proposal:v},statMode=()=>'raw';
-const partitionMode=()=>false,wideReadings=()=>true,repeated=()=>true,statError=()=>false;
+const phasedMode=()=>false,partitionMode=()=>false,wideReadings=()=>true,repeated=()=>true,statError=()=>false;
 const same={labels:q.labels.slice(),y:q.y.slice()};
 applyStudy(same);assert.deepEqual(same.labels,q.y);
 const moved={labels:q.labels.slice().reverse(),y:q.y.slice().reverse()};

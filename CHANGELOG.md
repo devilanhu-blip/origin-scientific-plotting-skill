@@ -1,5 +1,9 @@
 # Changes
 
+## v0.16.0-alpha.1 · Compare output layouts using your own measurements
+
+[Choose a finished layout from the same data](docs/this-table.md). Preview two measurements across shared phases, inspect each original row and adjacent pair, and compare print, single-column and presentation layouts. A separate instrument-text assistant can prepare a traceable value copy after review. Neither suggested columns nor a layout choice authorize a scientific operation.
+
 ## v0.15.1-alpha.1 · Check experimental scope before drawing
 
 [Check what will be plotted](docs/scientific-checks.md) against the selected rows and the stated method. Inspect phase boundaries, input quantities, shared conditions and calibration limits before confirming. Reopen a compatible choice without changing numeric conventions. Earlier records with detected scope conflicts stay available for inspection only.

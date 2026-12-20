@@ -17,6 +17,8 @@ function chooseLocal(goal=''){
 }
 function startEntry(goal){
  clearHomeChoice();
+ const sample={compare:'dual',replicate:'widths',scan:'mono',calibration:'calibration',arrhenius:'energy',job:'jobraw'}[goal];
+ if(galleries[sample]){galleryChoice=sample;showGallery(sample)}
  set('intentHint',tasksForPicker[goal][1]);chooseLocal(goal)
 }
 for(const [key,[name,tip]] of Object.entries(tasksForPicker)){
@@ -221,7 +223,7 @@ function paperLegend(p,el,frame,left,right,top,bottom){
   const obj=svg(el,'text',{x,y,'text-anchor':align||'start','font-size':size,fill:'#183139'},title);
   if(title!==text)svg(obj,'title',{},text)
  }
- const captionSize=Math.max(15,Math.min(20*scale,(right-left-6)/Math.max(countUnits(title),1)));
+ const captionSize=Math.max(15,Math.min(frame.single?26:20*scale,(right-left-6)/Math.max(countUnits(title),1)));
  if(frame.highKey){
   tag(title,frame.width/2,36,captionSize,(frame.width-90)/captionSize,'middle');
   const len=Math.max(...keys.map(e=>countUnits(e.name)));
@@ -239,7 +241,7 @@ function paperLegend(p,el,frame,left,right,top,bottom){
  for(const [i,entry] of keys.entries()){
   const y=top+42+i*38*scale;
   inkMark(el,entry.pen,entry.kind,x,y);
-  const labelSize=Math.max(13,Math.min(16*scale,(frame.width-x-34)/Math.max(countUnits(entry.name),1)));
+  const labelSize=Math.max(13,Math.min(frame.single?22:16*scale,(frame.width-x-34)/Math.max(countUnits(entry.name),1)));
   tag(entry.name,x+24,y+6,labelSize,(frame.width-x-32)/labelSize)
  }
 }

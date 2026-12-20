@@ -3,11 +3,12 @@ function bindingKey(c){
  const job=c.job;
  return JSON.stringify([c.x,c.y,c.labels,c.segments,c.group_by,c.group_values,
    c.error_column,c.error_columns?.map(e=>e.header),job?.groups,job?.reading,job?.recipe,
-   job?.recipe_sheet,job?.recipe_range,job?.fraction,job?.baseline,c.partition,c.replicates]);
+   job?.recipe_sheet,job?.recipe_range,job?.fraction,job?.baseline,c.partition,c.replicates,c.phases]);
 }
 // Identity is private to one verified source, never a legend label or a library slot.
 function sampleKeys(c){
  const single=Array.isArray(c.y)?c.y:[c.y];
+ if(c.phases)return c.y.flatMap(y=>c.phases.values.map(value=>JSON.stringify(['phase',c.x,y,c.phases.column,value])));
  if(c.partition)return c.partition.groups.map(g=>JSON.stringify(['partition',c.x,c.y,
    c.partition.sample_column,c.partition.condition_column,c.partition.cycle_column,g.sample,g.condition,g.cycle]));
  if(c.replicates)return [JSON.stringify(['repeat',c.x,...[...single].sort(),c.replicates.level_column,c.replicates.unit_column])];
@@ -75,7 +76,7 @@ function movePens(c,order,previous){
 function resolvePenMapping(c,previous){
  const box=$('moveTargets');box.replaceChildren();
  const targets=sampleKeys(c);
- const sourceNames=c.partition?.groups.map(item=>item.label)||c.job?.groups||c.group_values||c.segments?.map(s=>s.label+' · '+s.start+'–'+s.end)||
+ const sourceNames=c.phases?.labels||c.partition?.groups.map(item=>item.label)||c.job?.groups||c.group_values||c.segments?.map(s=>s.label+' · '+s.start+'–'+s.end)||
    (Array.isArray(c.y)?c.y:[c.y]);
  $('moveDecision').hidden=false;
  const complete=targets.length===previous.ids.length&&new Set(targets).size===targets.length&&sourceNames.every(Boolean);
@@ -111,7 +112,7 @@ function protectLook(c){
   const next=sampleKeys(c),order=slotOrder(prev.ids,next);
   if(order&&order.some((src,i)=>src!==i)){
    movePens(c,order,prev);
-   if(prev.labels&&c.labels){
+   if(prev.labels&&c.labels&&!c.phases){
     const names=c.labels.map((_,i)=>prev.labels[order[i]]);
     const labels=c.job?names.map((_,i)=>$('jobLabel'+i)):c.group_by?
       [...$('groupRows').querySelectorAll('input')]:names.map((_,i)=>$('tag'+i));
@@ -283,6 +284,9 @@ function scienceFacts(p,c){
   add('原始读数',r.axes.map(col=>col.header).join('、'));
   add('分组',r.layout==='long'?'水平「'+r.level_column+'」，独立编号「'+r.unit_column+'」':'按原行，重复 X 不合并');
   add('统计',statName(r.mode)+(r.reason?'。'+r.reason:''))
+ }else if(p.phases){
+  add('按原列分阶段',p.phases.column+' · '+p.phases.values.join(' → '));
+  for(const t of p.traces)add(t.label,t.y.header+'，原行 '+rowList(t.source_rows)+(p.connect?'，'+t.edges.length+' 对段内连接':'，仅点'))
  }else if(p.partition){
   add('分轨迹',[p.partition.sample_column,p.partition.condition_column,p.partition.cycle_column].filter(Boolean).join(' × '));
   for(const t of p.traces)add(t.label,'原行 '+rowList(t.source_rows)+(p.connect?'，'+t.edges.length+' 对组内连接':'，仅点'))
@@ -315,6 +319,7 @@ function moveWidths(previous,order){
 }
 function exchangeSeries(i){
  if(busy||anchor||mappingWait)return;
+ if(phasedMode()){exchangePhaseSamples();return}
  const j=i+1,c=choose(),ids=sampleKeys(c),order=ids.map((_,k)=>k);
  if(j>=ids.length||new Set(ids).size!==ids.length)return;
  [order[i],order[j]]=[j,i];

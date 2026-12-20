@@ -23,7 +23,7 @@ def bindings(plan):
     chart=plan["chart_semantics"]
     if "traces" in chart:
         items = chart["traces"]
-        partitioned=chart.get("trace_mode")=="partitioned"
+        partitioned=chart.get("trace_mode") in ("partitioned","phased")
         require(2 <= len(items) <= (6 if partitioned else 3) and chart["series"] == len(items),
                 "Unexpected sample count")
         start, result = 1, []
@@ -116,13 +116,47 @@ def checked_source(data, out):
             yield next(reader), reader
 
 
+def phase_bindings(data, chart):
+    """Check each original Y, stage and row before allowing a wide-to-long plot."""
+    spec = data["phases"]
+    x, axes = data["x"], spec["axes"]
+    samples, values, labels = spec["samples"], spec["values"], spec["labels"]
+    stage_index = data["headers"].index(spec["column"])
+    y_columns = [axis["column"] for axis in axes]
+    require(len(axes) == len(samples) == len(set(samples)) == 2
+            and len({x["column"], stage_index + 1, *y_columns}) == 4
+            and chart["x_column"] == x["column"] and chart["y_columns"] == y_columns
+            and chart["kind"] in ("scatter", "linesymbol")
+            and not {"partition", "replicates", "arrhenius", "group_by"}.intersection(data),
+            "Two distinct measurements, one shared X and one phase column are required")
+    phases = []
+    for row in data["source_rows"]:
+        token = row["cells"][stage_index]
+        require(bool(token.strip()), "Empty phase key")
+        if not phases or phases[-1] != token:
+            phases.append(token)
+    require(phases == values and 2 <= len(phases) == len(set(phases)) <= 3
+            and len(set(labels)) == len(labels) == chart["series"] == 2 * len(phases)
+            and len(data["rows"]) == 2 * len(data["source_rows"]),
+            "Phase order, sample coverage or legend changed")
+    # A paired trace MUST correspond to the same measurement column in every phase.
+    for i, trace in enumerate(chart["traces"]):
+        sample, j = divmod(i, len(phases))
+        require(trace["x"] == x and trace["y"] == axes[sample]
+                and trace["key"] == {"sample":samples[sample], "phase":phases[j]}
+                and trace["label"] == labels[i], "Phase identity or measurement column changed")
+    return stage_index
+
+
 def validate_traces(plan, out):
     """Reconstruct each trace from source cells, independently of the planned worksheet order."""
     data, chart = plan["data_analysis"], plan["chart_semantics"]
     mode = chart["trace_mode"]
     grouped = mode == "grouped"
     partitioned = mode == "partitioned"
-    require(mode in ("grouped", "paired", "partitioned") and chart["order"] == "source_within_trace" and
+    phased = mode == "phased"
+    require(phased == ("phases" in data) and mode in ("grouped", "paired", "partitioned", "phased")
+            and chart["order"] == "source_within_trace" and
             data["model"] == "none" and not data["transformations"] and not data["error_bindings"] and
             not chart.get("segments") and not set(data).intersection(
                 ("calibration", "standards", "error", "errors", "ys")) and
@@ -141,7 +175,9 @@ def validate_traces(plan, out):
                     f"Source text changed at row {line}")
         require(next(reader, None) is None, "Unaccounted source observations")
     samples = chart["traces"]
-    if partitioned:
+    if phased:
+        stage_index = phase_bindings(data, chart)
+    elif partitioned:
         spec = data["partition"]
         roles = [k for k in ("sample","condition","cycle") if k+"_column" in spec]
         keys = {k:headers.index(spec[k+"_column"]) for k in roles}
@@ -182,7 +218,9 @@ def validate_traces(plan, out):
                     letter = data["column_letters"][index]
                     require(axis["excel_column"] == letter and axis["header_cell"] == letter+str(data["header_row"]),
                             "Wrong source column in workbook")
-                if partitioned:
+                if phased:
+                    require(index != stage_index, "Phase key overlaps a measurement")
+                elif partitioned:
                     require(axis==data[name] and index not in keys.values(), "Partition columns overlap axes")
                 elif grouped:
                     require(axis == data[name] and index != key, "Shared axes changed")
@@ -195,6 +233,8 @@ def validate_traces(plan, out):
             position, seen, blanks = start-1, [], []
             for r in data["source_rows"]:
                 line, cells = r["source_row"], r["cells"]
+                if phased and cells[stage_index] != trace["key"]["phase"]:
+                    continue
                 if partitioned and any(cells[i]!=trace["key"][k] for k,i in keys.items()):
                     continue
                 if grouped and cells[key] != trace["group_value"]:
@@ -218,7 +258,7 @@ def validate_traces(plan, out):
                 position += 1
             require(seen == trace["source_rows"] and position == end and
                     (mode!="paired" or blanks == trace["blank_rows"]), "Trace membership changed")
-            if partitioned:
+            if partitioned or phased:
                 edges=[[first,last] for first,last in zip(seen,seen[1:])] if chart["connect"] else []
                 require(trace["edges"]==edges, "A connection skips a row or crosses a trace boundary")
         require(next(saved, None) is None, "Unexpected observations in trace table")
@@ -231,6 +271,8 @@ def validate_traces(plan, out):
         task.update(group_by=data["group_by"], group_column=data["group_column"])
     if partitioned:
         task.update(partition=spec)
+    if phased:
+        task.update(phases=data["phases"])
     if "layout" in plan["delivery"]:
         task["layout"] = plan["delivery"]["layout"]
     persist(out / "task.json", task)
@@ -525,7 +567,7 @@ def build(s, plan):
     notes = s.provenance()
     notes.cols = 2
     traces = plan["chart_semantics"].get("traces", [])
-    s.partitioned = "partition" in d
+    s.partitioned = "partition" in d or "phases" in d
     xcols = [t["x"] for t in traces] if traces else [x]
     ycols = [t["y"] for t in traces] if traces else y_columns(d)
     if s.arrhenius:
@@ -562,7 +604,10 @@ def build(s, plan):
             info.update(native_inverse.metadata(d))
     elif traces:
         info["Method"] = plan["chart_semantics"]["kind"] + " / source order per sample / no fit"
-        if s.partitioned:
+        if "phases" in d:
+            info["Method"] = plan["chart_semantics"]["kind"] + " / two original Y columns / original order in phase"
+            info["Phase column"] = d["phases"]["column"]
+        elif s.partitioned:
             info["Method"] = plan["chart_semantics"]["kind"] + " / sample and condition or cycle / source order inside each key"
             for role, header in d["partition"].items():
                 if role.endswith("_column"):
@@ -610,7 +655,7 @@ def build(s, plan):
             native_inverse.configure(s,d)
             graph.activate()
     else:
-        options={"partitioned":True} if "partition" in d else {}
+        options={"partitioned":True} if s.partitioned else {}
         graph = s.plot_xy(sheet, kind, s.plot_bindings, half_width=s.half_width, **options)
         if s.half_width:
             native_errors.ensure_extent(graph[0], native_errors.verify_rows(d))
@@ -882,10 +927,10 @@ def compare(o, plan, edit=None, h_edit=None, *, temperature_swap=False, reading_
         "坐标、标题或单位不符",
     )
     require(o["source_rows"] == [r["source_row"] for r in rows], "原行映射不符")
-    if "partition" in data:
+    if "partition" in data or "phases" in data:
         require(o["routes"]==[dict(source_rows=t["source_rows"],edges=t["edges"])
                               for t in plan["chart_semantics"]["traces"]],
-                "重读的样品、条件或循环连接与确认选择不符")
+                "重读的样品、阶段、条件或循环连接与确认选择不符")
     legend = display_legend(plan)
     if legend:
         require(o["legend"] == legend_text(legend), "图例和系列顺序不符")

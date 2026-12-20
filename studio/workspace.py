@@ -7,7 +7,7 @@ import sys
 import tempfile
 from .selection import ChoiceError, ROOT, RUNS, require, redirected
 
-VERSION = "v0.15.1-alpha.1"
+VERSION = "v0.16.0-alpha.1"
 JOB = re.compile(r"(?:SIMULATED|MEASURED|PROCESSED)_\d{8}_\d{6}_[0-9a-f]{8}")
 
 

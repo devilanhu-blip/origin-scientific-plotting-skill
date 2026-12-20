@@ -3,7 +3,7 @@ import hashlib
 import json
 import re
 import unicodedata
-from . import arrhenius, continuous, inverse, partitions, replicates
+from . import arrhenius, continuous, inverse, partitions, phases, replicates
 from .scientific_checks import check_selection
 
 from .calibration import FIELDS, MIN_STANDARDS, calibrate, filter_standards, validate_calibration
@@ -43,6 +43,7 @@ UNSUPPORTED = {
     "exclude": "不得从已选标准中删点",
 }
 ALLOWED = {
+    "phases",
     "inverse",
     "replicates",
     "partition",
@@ -93,11 +94,12 @@ def unsupported(key, location):
 
 
 def validate_options(request):
+    yield from phases.options(request,check_label)
     yield from inverse.options(request)
     yield from replicates.options(request)
     yield from partitions.options(request,check_label)
     if "style_order" in request and (not valid_order(request["style_order"])
-            or ("partition" not in request and len(request["style_order"])>3)):
+            or (not {"partition","phases"}.intersection(request) and len(request["style_order"])>3)):
         yield issue("STYLE_ORDER","style_order","画笔顺序须为从 1 起的完整整数排列，不得重复或遗漏。")
     yield from continuous.options(request,check_label)
     yield from arrhenius.options(request)
@@ -499,7 +501,8 @@ def _assemble(snapshot,request,runs,checks):
                 problem["location"]=f"error_columns[{i}].{attribute}{sep}{detail}"
             diagnostics.extend(problems)
             dual.append(column)
-    if not diagnostics or all(d["code"].endswith("_REQUIRED") for d in diagnostics):
+    if not diagnostics or (all(d["code"].endswith("_REQUIRED") for d in diagnostics)
+                           and not any(d["code"]=="PHASE_REQUIRED" for d in diagnostics)):
         diagnostics.extend(checks(snapshot,request))
     if diagnostics:
         unit_evidence(source, request, diagnostics)
@@ -514,6 +517,7 @@ def _assemble(snapshot,request,runs,checks):
             "GROUP_REQUIRED",
             "ARRHENIUS_REQUIRED",
             "PARTITION_REQUIRED",
+            "PHASE_REQUIRED",
             "INVERSE_REQUIRED",
         }
         status = "NEEDS_CONFIRMATION" if all(d["code"] in pending or d.get("level")=="needs_review"
@@ -530,6 +534,8 @@ def _assemble(snapshot,request,runs,checks):
         minimum=3
     elif "partition" in request:
         rows,source_rows,traces=partitions.collect(snapshot,request,x,y)
+    elif "phases" in request:
+        rows,source_rows,traces=phases.collect(snapshot,request,x,ys)
     elif grouped(request):
         rows, source_rows, traces = collect_grouped(snapshot,request,x,y)
     elif paired(request):
@@ -573,6 +579,8 @@ def _assemble(snapshot,request,runs,checks):
         replicates.attach(data,chart,specification,source_rows)
     elif "partition" in request:
         partitions.attach(data,chart,source_rows,traces,request)
+    elif "phases" in request:
+        phases.attach(data,chart,source_rows,traces,request,ys)
     elif traces:
         map_traces(request,data,chart,source_rows,traces)
     elif len(ys) == 1:
@@ -677,6 +685,8 @@ def _assemble(snapshot,request,runs,checks):
         version = "P10"
     if "partition" in request:
         version = "P14a"
+    if "phases" in request:
+        version = "P16"
     if stats:
         version = "P14b"
     if "inverse" in data:

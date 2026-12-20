@@ -1,8 +1,8 @@
 # Origin scientific plotting skill
 
-[简体中文](README.zh-CN.md) · **v0.15.1-alpha.1** · [Download](https://github.com/devilanhu-blip/origin-scientific-plotting-skill/releases/tag/v0.15.1-alpha.1) · [MIT](LICENSE) · [Validation](docs/validation.md)
+[简体中文](README.zh-CN.md) · **v0.16.0-alpha.1** · [Download](https://github.com/devilanhu-blip/origin-scientific-plotting-skill/releases/tag/v0.16.0-alpha.1) · [MIT](LICENSE) · [Validation](docs/validation.md)
 
-[Check what will be plotted](docs/scientific-checks.md) against the selected rows and the stated method. Inspect phase boundaries, input quantities, shared conditions and calibration limits before confirming. Reopen a compatible choice without changing numeric conventions. Earlier records with detected scope conflicts stay available for inspection only.
+[Choose a finished layout from the same data](docs/this-table.md). Preview two measurements across shared phases, inspect each original row and adjacent pair, and compare print, single-column and presentation layouts. A separate instrument-text assistant can prepare a traceable value copy after review. Neither suggested columns nor a layout choice authorize a scientific operation.
 
 Open a local CSV or select an XLSX area, check the axes and compare three styles in a browser. With the optional Windows connector, Studio creates an editable Origin project, exports PNG and PDF, then reopens a copy to test a cell edit and an axis-title edit. All examples are simulated.
 

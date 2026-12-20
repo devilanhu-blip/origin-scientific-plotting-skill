@@ -1,8 +1,8 @@
 # Origin 科研绘图 Skill
 
-[English](README.md) · **v0.15.1-alpha.1** · [下载](https://github.com/devilanhu-blip/origin-scientific-plotting-skill/releases/tag/v0.15.1-alpha.1) · [MIT 许可证](LICENSE) · [验收范围](docs/validation.md)
+[English](README.md) · **v0.16.0-alpha.1** · [下载](https://github.com/devilanhu-blip/origin-scientific-plotting-skill/releases/tag/v0.16.0-alpha.1) · [MIT 许可证](LICENSE) · [验收范围](docs/validation.md)
 
-先[核对原列与实际处理](docs/scientific-checks.md)，再确认绘制。升降温错段时可按原列重填，并重新确认连接。测液区间、质控容差、稀释倍数或变量与依据冲突时会提示核对。表单能保留等值写法，旧记录若与当前规则冲突，只供查阅。
+[用自己的表选成品](docs/this-table.md)。双列温程和样品循环可以一起核对坐标、分组与原行，先看原始点，再决定是否相连。在同一张表上比较黑白打印、论文单栏和组会宽屏。仪器导出的文本可以先查看读法，再确认创建有行号对照的新副本。
 
 选入 UTF-8 CSV 或 XLSX，核对坐标和单位，在浏览器比较三种风格。装有受支持版本 Origin 的 Windows 用户，可以让 Studio 创建原生工作簿和图页、导出图件，并在副本上验证保存后仍能编辑。所有公开样例均为模拟数据。
 

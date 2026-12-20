@@ -215,8 +215,10 @@ def _title(plan):
     if chart.get("segments"):
         return "segments","分段绘图"
     if chart.get("traces"):
+        if chart["trace_mode"]=="phased":
+            return "phased","双样品 · 按阶段分轨"
         if chart["trace_mode"]=="partitioned":
-            return "partitioned","样品与条件分组"
+            return "partitioned","样品分圈" if "cycle_column" in data["partition"] else "样品与条件分组"
         return chart["trace_mode"],"交错分组" if chart["trace_mode"]=="grouped" else "独立坐标"
     if data.get("errors") or data.get("error"):
         return "half_width","逐点绝对半宽"
@@ -245,7 +247,7 @@ def _visible_pens(plan):
     kind=chart["kind"]
     count=chart["series"]
     actual=style.get("series",[style])
-    limit=6 if chart.get("trace_mode")=="partitioned" else 3
+    limit=6 if chart.get("trace_mode") in ("partitioned","phased") else 3
     require(type(count) is int and 1<=count<=limit and type(actual) is list and len(actual)==count,
             "系列画笔数量不匹配")
     pens=[checked_values({k:slot[k] for k in FIELDS[kind]},kind,"pens",complete=True)

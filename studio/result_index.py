@@ -18,7 +18,9 @@ FILE = re.compile(r"(?:delivery/)?[a-z0-9][a-z0-9_-]*\.(?:opju|png|pdf|csv|json|
 def caption(plan):
     data, chart=plan["data_analysis"],plan["chart_semantics"]
     result=KINDS.get(chart["kind"],"选图记录")
-    if "partition" in data:
+    if "phases" in data:
+        result="双样品分阶段 · "+str(chart["series"])+" 条轨迹 · "+result
+    elif "partition" in data:
         result="样品与条件 · "+str(chart["series"])+" 条轨迹 · "+result
     elif "replicates" in data:
         result={"raw":"原始重复与计数","mean_sd":"均值与样本 SD","mean_sem":"均值与 SEM"}[data["replicates"]["mode"]]
@@ -152,10 +154,18 @@ def document(folder, action, plan_id, written, docs):
         else:
             summary+=f'{len(counts)} 个均值点。相同 X 的水平分别计算。'
         data_section+=f'<p>{summary}</p>'
-    if "partition" in d:
+    if "partition" in d or "phases" in d:
         routes=plan["chart_semantics"]["traces"]
         n=sum(len(t["edges"]) for t in routes)
         data_section+=f'<p>{len(d["rows"])} 个观测，{n} 对组内连接。不同组合之间断开。</p>'
+        if "phases" in d:
+            data_section+=f'<p>阶段列　{escape(d["phases"]["column"])}。每个样品保留一个独立的原始 Y 列。</p>'
+            for t in routes:
+                axis=t["y"]
+                address=axis.get("header_cell") or "第 "+str(axis["column"])+" 列"
+                data_section+=(f'<p>{escape(t["label"])}　{escape(axis["header"])}（{escape(address)}）'
+                               f'　原行 {t["source_rows"][0]}–{t["source_rows"][-1]}，'
+                               f'{len(t["source_rows"])} 点，{len(t["edges"])} 对连接</p>')
     if "inverse" in d:
         inv=d["inverse"]
         count=sum(item["status"]=="in_range" for item in inv["unknowns"])

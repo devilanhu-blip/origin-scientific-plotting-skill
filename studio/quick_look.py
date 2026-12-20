@@ -5,6 +5,7 @@ import json
 
 from .plan import base_appearance, delivery_for, digest
 from .style_presets import apply_style
+from .source import is_managed_csv
 
 VISUAL = frozenset(("preset","page","formats","style_order","style_overrides","style_ref"))
 BASIC = frozenset(("data_kind","x","y","x_unit","y_unit","y_quantity","labels",
@@ -61,7 +62,7 @@ class VerifiedScatter:
     def capture(cls,session,path,browser_import,request,plan,now):
         data=plan["data_analysis"]
         chart=plan["chart_semantics"]
-        if (path.suffix.casefold()!=".csv" or plan["compiler_version"] not in ("P1","P2")
+        if (path.suffix.casefold()!=".csv" or is_managed_csv(path) or plan["compiler_version"] not in ("P1","P2")
                 or len(data["rows"])<=MIN_ROWS or chart["kind"]!="scatter" or chart["connect"]
                 or data["model"]!="none" or data["error_bindings"] or data["transformations"]
                 or "traces" in chart or "segments" in chart or data.get("format")=="xlsx"):

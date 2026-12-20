@@ -9,6 +9,8 @@ Run from the root of the complete checkout using the operator's Python. Check [a
 
 ## Handoff to the local picker
 
+Use [source-specific choices](../../../docs/this-table.md) for two measured Y columns with shared phases or for a traceable instrument CSV preparation. Do not infer sample identity, decimal markers, evidence of continuity, or independence. Preview the original lines and units before making a separate value file. Retain the raw copy, mapping and output together. The selected copy is the new input. Treat original measurement line numbers and prepared CSV line numbers separately.
+
 Compare the requested operation to the actual column meanings, units and transformations. Trace each phase to its original endpoints and check adjacent rows on both sides of every break. Check stated conditions, dilution factors, reporting intervals and control tolerances against the selected inputs. A matching proposal ID verifies a choice, not the scientific method. Resolve conflicts before offering that operation. Leave read-only historical outcomes unchanged.
 
 For [interleaved cycles](../../../docs/cycles.md), check the complete sample, condition and cycle keys. Preserve order inside each key and stop at its boundary. For [replicates](../../../docs/repeats.md), trace individual readings and counts before offering any summary. Ask which units were independently prepared or allocated. Only compute means with sample SD or SEM when the operator has specified the statistic and verified independence. Keep repeated X values distinct unless the experimental design assigns them to the same level.

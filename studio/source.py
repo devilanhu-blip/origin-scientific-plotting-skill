@@ -299,7 +299,17 @@ def table_snapshot(path, raw, headers, records):
         preview_rows=[line for line, _ in records[:3]],
         row_range=[records[0][0], records[-1][0]] if records else [],
     )
-    return Snapshot(source, records)
+    snapshot=Snapshot(source,records)
+    from .structure_advice import structure_facts
+    facts=structure_facts(snapshot)
+    if facts:
+        source["structure_facts"]=facts
+    return snapshot
+
+
+def is_managed_csv(path):
+    return (path.parent.parent.name.casefold()=="prepared"
+            and re.fullmatch(r"values_[0-9a-f]{16}",path.parent.name,re.I) is not None)
 
 
 def inspect_csv(source_ref):
@@ -310,6 +320,9 @@ def inspect_csv(source_ref):
         raw = stream.read(CSV_LIMIT + 1)
     if len(raw) > CSV_LIMIT:
         raise SourceError("CSV_LIMIT", "source", "单份 CSV 上限为 16 MiB。")
+    if is_managed_csv(path):
+        from .import_table import verify_managed
+        verify_managed(path,raw)
     try:
         text = raw.decode("utf-8-sig")
     except UnicodeDecodeError as exc:

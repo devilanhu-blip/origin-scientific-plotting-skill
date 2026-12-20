@@ -27,7 +27,7 @@ SORT=re.compile(r"排序|重排|按(?:照)?(?:时间|时刻|横坐标|x)(?:的)?
 MERGE=re.compile(r"(?:不区分|忽略|合并|拼接|合为|合成)(?:不同|全部|各|所有)?(?:循环|圈次?|样品|分组|轨迹)"
                  r"|(?:全部|各|所有|不同)(?:圈次?|循环|样品).{0,12}(?:拼成|拼接|合并|连成|合成|首尾相连)"
                  r"|(?:ignore|combine|merge|concatenate) (?:different |all )?(?:cycles|groups|samples)")
-NEGATED=re.compile(r"(?:不|未|不再|不得|不要|不能|无需|不必|禁止|不予|勿|避免|拒绝|保持原序而不)(?:按(?:时间|时刻|x)(?:升序|降序)?|进行|重新|再)?$"
+NEGATED=re.compile(r"(?:不|未|不再|不得|不要|不能|无需|不必|禁止|不予|勿|避免|拒绝|保持原序而不)(?:按(?:时间|时刻|温度|波长|电压|横坐标|x)(?:值)?(?:升序|降序)?|进行|重新|再)?$"
                    r"|\b(?:not|never|no|without|avoid|don't|cannot)(?: any| re)?$")
 
 
@@ -52,6 +52,8 @@ def _tracks(snapshot,q):
     headers=[p[k] for k in ("sample_column","condition_column","cycle_column") if k in p]
     if q.get("group_by"):
         headers=[q["group_by"]]
+    if isinstance(q.get("phases"),dict) and q["phases"].get("column"):
+        headers=[q["phases"]["column"]]
     if any(h not in snapshot.source["headers"] for h in headers):
         return {}
     ids=[snapshot.source["headers"].index(h) for h in headers]
@@ -95,7 +97,7 @@ def _stages(snapshot,q,reason):
         return
     if isinstance(q.get("x"),list):
         return
-    grouped=bool(q.get("partition") or q.get("group_by"))
+    grouped=bool(q.get("partition") or q.get("group_by") or q.get("phases"))
     tracks=_tracks(snapshot,q) if grouped else {None:snapshot.records}
     ends={part["end"] for part in parts}
     for col in snapshot.source["columns"]:
@@ -168,8 +170,8 @@ def _connections(snapshot,q):
         return
     tracks=_tracks(snapshot,q)
     part=q.get("partition") or {}
-    if part and positive(MERGE,reason):
-        col=lookup(snapshot,part.get("cycle_column") or part.get("sample_column"))
+    if (part or q.get("phases")) and positive(MERGE,reason):
+        col=lookup(snapshot,part.get("cycle_column") or part.get("sample_column") or q["phases"].get("column"))
         yield problem(snapshot,col,"TRACE_BOUNDARY","connect_reason","依据要求合并不同轨迹",q["connect_reason"],
                       "每个样品和条件或循环独立成线","请核实实验定义，保留组内原序或选择散点。",
                       [v[0][0] for v in list(tracks.values())[:6]],effect="现有分组不会拼接不同循环。")
@@ -194,9 +196,14 @@ def _connections(snapshot,q):
     for col in snapshot.source["columns"]:
         name=key(col["quantity"])
         thermal=name in TEMP and re.search(r"(?:同一|相同|固定|同)温度|温度.{0,9}(?:断开|断线|不连)|same temperature",reason)
-        if not (thermal or name in BATCH):
+        cycle=False
+        if q.get("phases"):
+            from .partitions import role_of
+            cycle=role_of(col)=="cycle"
+        if not (thermal or name in BATCH or cycle):
             continue
-        d=_constant(snapshot,tracks,col,"TRACE_CONDITION","connect_reason","连线跨条件",numeric=bool(thermal))
+        d=_constant(snapshot,tracks,col,"CYCLE_BREAK" if cycle else "TRACE_CONDITION","connect_reason",
+                    "连线跨越循环" if cycle else "连线跨条件",numeric=bool(thermal))
         if d:
             yield d
 

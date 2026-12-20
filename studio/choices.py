@@ -81,9 +81,12 @@ GROUP=re.compile(r"^(?:样品|试样|样本|样品组|分组|样品名|样品名
 ROLE=re.compile(r"角色|样品类型|样品类别|样品属性|标样类别|标准[/、]质控|^类型$|^类别$|role|sample.?type",re.I)
 CYCLE=re.compile(r"^(?:第几圈|圈号?|循环(?:数|号|编号)?|cycle(?:[ _-]?(?:no|id|number))?)$",re.I)
 META=re.compile(
+    r"^(?:(?:原始|原|源)?记录(?:起始)?行|原行|源行|原始行|原始数据行|"
+    r"(?:source|original)[ _-]*(?:record[ _-]*)?(?:row|line)(?:[ _-]*(?:no\.?|number))?)"
+    r"(?:\s*[·•_-]\s*SIMULATED)?$|"
     r"编号|序号|批号|批次|行号|记录号|记录代号|记录ID|索引|试样号|样号|样本号|样品号|仪器号|文件号|测点号|"
     r"试验号|实验号|通道号|流水号|序列号|条码|条形码|姓名|备注|说明|注释|样品名|"
-    r"^(?:序|序列|号|记录|批|代码|代号|标识|索引值|id|no\.?|row|record|index|number)$|"
+    r"^(?:序|序列|号|记录|原记录行|原始记录行|源记录行|记录行|原行|批|代码|代号|标识|索引值|id|no\.?|row|record|index|number)$|"
     r"(?<![a-z])(?:record|row|entry|sample|run|test|batch|serial|measurement)[ _-]*(?:id|no\.?|key|index|number|code|#)(?![a-z])|"
     r"(?<![a-z])(?:id|index|no|number|code|batch|notes?|comments?)(?![a-z])",re.I)
 ERROR=re.compile(

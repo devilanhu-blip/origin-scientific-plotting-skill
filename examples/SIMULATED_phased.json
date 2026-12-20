@@ -1,0 +1,29 @@
+{
+  "data_kind": "SIMULATED",
+  "x": "温度 [K]",
+  "y": [
+    "电压甲 [mV]",
+    "电压乙 [mV]"
+  ],
+  "labels": [
+    "甲",
+    "乙"
+  ],
+  "y_quantity": "电压",
+  "kind": "linesymbol",
+  "connect": true,
+  "connect_reason": "按原表阶段列区分升温和降温，各样品每段内按采集顺序连接，段间断开。",
+  "phases": {
+    "column": "阶段",
+    "values": [
+      "升温",
+      "降温"
+    ],
+    "labels": [
+      "甲升温",
+      "甲降温",
+      "乙升温",
+      "乙降温"
+    ]
+  }
+}

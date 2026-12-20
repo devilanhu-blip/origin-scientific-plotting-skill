@@ -48,6 +48,7 @@ wheelhouse/
 !examples/SIMULATED_partition.csv
 !examples/SIMULATED_replicates*.csv
 !examples/SIMULATED_inverse.csv
+!examples/SIMULATED_phased.csv
 /本机*.cmd
 /本机*.md
 /runs/

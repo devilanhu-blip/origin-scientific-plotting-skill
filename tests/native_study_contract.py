@@ -38,6 +38,41 @@ class Study(unittest.TestCase):
         root=s.confirm(a["token"],a["plan_id"],"plan")
         return json.loads((root/"plan.json").read_text("utf8")),root
 
+    def test_phased_columns_rebind_each_stage_to_one_original_y(self):
+        plan,root=self.confirmed("phased")
+        native.validate_xy(plan,root)
+        output=json.loads((root/"validation.json").read_text("utf8"))
+        self.assertEqual(output['ranges'],[[1,1,4],[1,5,8],[1,9,12],[1,13,16]])
+        chart=plan["chart_semantics"]
+        self.assertEqual([t['y']['column'] for t in chart["traces"]],[5,5,2,2])
+        self.assertEqual([t['source_rows'] for t in chart["traces"]],[[2,3,4,5],[6,7,8,9]]*2)
+        self.assertNotIn([5,6],[e for t in chart['traces'] for e in t['edges']])
+        task=json.loads((root/"task.json").read_text("utf8"))
+        self.assertEqual(task["phases"]["values"],["升温","降温"])
+
+    def test_phased_wrong_columns_keys_and_neighbors_never_reach_origin(self):
+        plan,root=self.confirmed("phased")
+        for prop in ["stage_key","sample_key","pair","label","trace_column","axis_order","lost_value",
+                     "source_cell","stage_order","duplicate_axis","gap","wrong_kind"]:
+            x=deepcopy(plan)
+            d,c=x['data_analysis'],x['chart_semantics']
+            t=c['traces'][1]
+            if prop=="stage_key":t['key']['phase']="升温"
+            elif prop=="sample_key":t['key']['sample']="乙"
+            elif prop=="pair":t['edges'][0]=[5,6]
+            elif prop=="label":t['label']=c['legend'][1]['label']="另一个阶段"
+            elif prop=="trace_column":t['y']=c['traces'][3]['y']
+            elif prop=="axis_order":c['y_columns'].reverse()
+            elif prop=="lost_value":d['rows'][2]['y']+=1
+            elif prop=="source_cell":d['source_rows'][4]['cells'][2]="升温"
+            elif prop=="stage_order":d['phases']['values'].reverse()
+            elif prop=="duplicate_axis":d['phases']['axes'][1]=d['phases']['axes'][0]
+            elif prop=="gap":t['first']+=1
+            elif prop=="wrong_kind":c['kind']='line'
+            with self.subTest(prop=prop),self.assertRaises(ChoiceError):
+                native.validate_xy(x,root)
+            self.assertFalse((root/"task.json").exists())
+
     def test_four_keys_same_order_disjoint_paths(self):
         path,q=fixture("partition")
         s=Studio(path,runs=self.runs)

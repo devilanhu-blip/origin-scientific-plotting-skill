@@ -1,5 +1,9 @@
 # Validation record
 
+## v0.16.0-alpha.1 · Compare output layouts using your own measurements
+
+Simulated checks cover two Y columns with two or three explicit phases, acquisition-order trace boundaries, repeated positions, CSV origin rows and selected XLSX regions. A preparation preview requires explicit acceptance and unchanged inputs before writing a new value table. Browser page frames are estimates. Actual output size and editable plots require the supported local Windows and Origin profile. No claims about external human success rates, other instruments or other hosts.
+
 ## v0.15.1-alpha.1 · Check experimental scope before drawing
 
 SIMULATED comparisons exercise phase and cycle boundaries, honest variable selection, measurement conditions, equilibrium and kinetic inputs, calibration limits, quality controls, independent replicates and restoring complete choices. Confirmation still requires a current source and a new validated plan. Checks cover selected headings and recognized statements only. No model inference, automatic optical conversion or validation of external laboratory methods is implied. Windows CI uses offline checks and test doubles.

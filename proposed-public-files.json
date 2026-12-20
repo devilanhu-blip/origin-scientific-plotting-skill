@@ -1,5 +1,5 @@
 {
-  "candidate": "v0.15.1-alpha.1",
+  "candidate": "v0.16.0-alpha.1",
   "authorization": "MAINTAINER_REQUESTED_STAGED_RELEASE",
   "scope": "Origin Studio and the offline two-series workflow. Only listed project files and simulated examples. Third-party software, workstations, experiments and private outcomes excluded.",
   "groups": [
@@ -425,6 +425,27 @@
         "tests/test_p151_conditions.py",
         "tests/test_p151_inverse.py",
         "tests/test_p151_scope.py"
+      ]
+    },
+    {
+      "purpose": "v0.16.0-alpha.1 new files",
+      "rights_review": "Project-authored resources, simulated data or tests only.",
+      "files": [
+        "docs/this-table.md",
+        "examples/SIMULATED_phased.csv",
+        "examples/SIMULATED_phased.json",
+        "studio/finish.css",
+        "studio/finish.js",
+        "studio/import_table.py",
+        "studio/instrument.js",
+        "studio/phase_picker.js",
+        "studio/phases.py",
+        "studio/structure_advice.py",
+        "tests/test_finish_preview.py",
+        "tests/test_import_table.py",
+        "tests/test_p16_advice.py",
+        "tests/test_p16_phases.py",
+        "tools/prepare_table.py"
       ]
     }
   ]

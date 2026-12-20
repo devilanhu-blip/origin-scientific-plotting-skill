@@ -18,7 +18,7 @@ from .artifacts import generated_names
 from . import preferences
 from .result_index import document as result_index
 from .workspace import VERSION
-from . import workspace_api
+from . import workspace_api, import_table
 from .page_layout import dependency_issue
 from .selection import ChoiceError, require, file_hash, ROOT, DEMO, STYLES, redirected, revalidate, persist
 from .agent_entry import _unique_fields
@@ -73,6 +73,7 @@ CYCLE = ROOT / "examples/SIMULATED_cycle.csv"
 CALIBRATION = ROOT / "examples/SIMULATED_calibration.csv"
 WIDTHS = ROOT / "examples/SIMULATED_half_width.csv"
 EXPERIMENTS = {
+    "phased": "SIMULATED_phased",
     "cycles": "SIMULATED_partition",
     "repeat-wide": "SIMULATED_replicates_wide",
     "repeat-long": "SIMULATED_replicates_long",
@@ -239,7 +240,7 @@ def picker_page(token):
     page = HTML.read_text("utf8")
     for name in ("picker.css", "picker.js", "samples.js", "kinetics.js", "continuous.js", "checks.js",
                  "composition.css", "composition.js", "workspace.css", "workspace.js", "study.css", "study.js",
-                 "inverse.css", "inverse.js"):
+                 "inverse.css", "inverse.js", "instrument.js", "finish.js", "finish.css", "phase_picker.js"):
         text = HTML.with_name(name).read_text("utf8")
         flag = "/*__" + name.upper().replace(".", "_") + "__*/"
         require(page.count(flag) == 1 and text.strip(), "选图台组件不完整")
@@ -304,6 +305,8 @@ class App:
         self.page = picker_page(self.token)
         self.actual_image = None
         self.corrected_image = None
+        self.table_preview = None
+        self.prepared = None
 
     def publish(self, folder, action):
         approved_id, written = self.studio.verify_publication(folder, action)
@@ -510,6 +513,46 @@ class App:
             self.job = {"status": "idle"}
             return state
 
+    def instrument(self, action, name, content, options, proof=None):
+        """Preview in memory first. A confirmed copy is its own input, never the original."""
+        with self.lock:
+            self.check_location()
+            require(not self.complete and not self.closing and self.job["status"] != "running",
+                    "当前会话不能整理文件。")
+            prior = self.table_preview
+            self.table_preview = None
+            s = self.studio
+            if action == "preview-table":
+                summary, _, _ = import_table.convert(name, content, options)
+                self.table_preview = (s.session_id, summary["proof"])
+                return summary
+            require(action=="prepare-table" and type(proof) is str and prior==(s.session_id,proof),
+                    "请先按当前选项查看整理预览，换表或更改读取方式后须重新核对。")
+            s.cancel()
+            result = import_table.create_copy(s.runs, name, content, options, proof)
+            state = s.load(result["source"])
+            require(s.source["sha256"] == result["files"][result["source"].name],"整理副本已变化。")
+            result["session"] = s.session_id
+            result["name"] = name
+            self.prepared = result
+            self.job = {"status":"idle"}
+            self.add_preparation(state)
+            return state
+
+    def add_preparation(self, state):
+        s=self.studio
+        if not s.path or not state.get("session") or state["session"]!=s.session_id:
+            return
+        if (not self.prepared or self.prepared["source"]!=s.path) and (
+                s.path.parent.parent.name.casefold()=="prepared"
+                and re.fullmatch(r"values_[0-9a-f]{16}",s.path.parent.name,re.I)):
+            with s.path.open("rb") as stream:
+                self.prepared=import_table.verify_managed(s.path,stream.read(CSV_LIMIT+1))
+        if self.prepared and self.prepared["source"]==s.path:
+            self.prepared["session"]=s.session_id
+            state["prepared"] = dict(name=self.prepared["name"],folder=str(self.prepared["source"].parent),
+                                     sha256=self.prepared["files"]["original.bin"])
+
     def check_location(self):
         from .workspace import root_path
         workspace=getattr(self.studio,"workspace",None)
@@ -533,6 +576,7 @@ class App:
             "range": {"session", "sheet", "cell_range"},
             "source-page": {"session", "page"},
             "group-options": {"session", "header"},
+            "phase-options": {"session", "header"},
             "partition-options": {"session","sample_column","condition_column","cycle_column"},
             **{name: set() for name in EXPERIMENTS},
             "offer": {"session", "choice"},
@@ -549,7 +593,7 @@ class App:
             **{name: fields.copy() for name,fields in workspace_api.ACTIONS.items()},
         }
         with self.lock:
-            if key in ("submit", "range", "source-page", "group-options", "partition-options", "recipe-area", "resume", "versions", "relink") and self.studio.browser_import:
+            if key in ("submit", "range", "source-page", "group-options", "phase-options", "partition-options", "recipe-area", "resume", "versions", "relink") and self.studio.browser_import:
                 keys[key].add("browser_sha256")
             require(key in keys and set(data) == keys[key], "不支持的请求")
             require(not self.closing and not self.complete, "当前选择会话已结束")
@@ -557,6 +601,14 @@ class App:
             s = self.studio
             if key not in ("close","cancel","environment"):
                 self.check_location()
+            if (self.prepared and self.prepared["source"]==s.path and
+                    key in ("offer","preview","refresh-look","submit","save-style","save-finish","source-page",
+                            "resume","reload","group-options","phase-options","partition-options")):
+                try:
+                    import_table.verify_copy(self.prepared)
+                except (OSError, ChoiceError) as exc:
+                    s.cancel()
+                    raise ChoiceError("原件快照、整理规则或值表已变化，请重新整理。") from exc
             if key in workspace_api.ACTIONS:
                 return workspace_api.dispatch(self,key,data)
             if key in ("versions", "resume"):
@@ -569,9 +621,27 @@ class App:
                 s.cancel()
                 seed = resume(s, data["run_id"], browser_sha256=data.get("browser_sha256"))
                 self.job = {"status": "idle"}
-                return dict(proposal=seed, state=self.workbook_status(s.state()))
+                state=self.workbook_status(s.state())
+                self.add_preparation(state)
+                return dict(proposal=seed, state=state)
             if key == "source-page":
                 return self.source_page(**data)
+            if key == "phase-options":
+                snap=self.source_snapshot(data["session"],data.get("browser_sha256"))
+                require(isinstance(data["header"],str) and data["header"] in snap.source["headers"],
+                        "请先选择实际阶段列。")
+                index=snap.source["headers"].index(data["header"])
+                phases=[]
+                for line,cells in snap.records:
+                    value=cells[index]
+                    require(value.strip() and len(value)<=120, f"原行 {line} 的阶段空白或过长。")
+                    if not phases or phases[-1]["value"]!=value:
+                        require(len(phases)<3 and not any(t["value"]==value for t in phases),
+                                f"原行 {line} 出现阶段回入或超过三段，请核实实际圈次或改用长表。")
+                        phases.append(dict(value=value,first=line,count=0))
+                    phases[-1].update(last=line,count=phases[-1]["count"]+1)
+                require(len(phases)>=2,"需要两个或三个连续的原文阶段。")
+                return dict(phases=phases)
             if key == "group-options":
                 return self.group_options(**data)
             if key == "partition-options":
@@ -646,6 +716,7 @@ class App:
                 if not path:
                     return s.state()
                 state = s.load(path)
+                self.add_preparation(state)
                 state["channels_demo"] = channels_demo(s)
                 state["cycle_demo"] = path.resolve()==CYCLE.resolve()
                 state["calibration_demo"] = path.resolve() == CALIBRATION.resolve()
@@ -790,10 +861,22 @@ class Handler(BaseHTTPRequestHandler):
                 self.headers.get("Origin") != self.server.origin
                 or self.headers.get("X-Studio") != app.token
                 or self.headers.get("Content-Type")
-                != {"import": "text/csv", "import-xlsx": XLSX_MIME}.get(key, "application/json")
+                != {"import": "text/csv", "import-xlsx": XLSX_MIME,
+                    "preview-table":"application/octet-stream", "prepare-table":"application/octet-stream"}.get(key, "application/json")
             ):
                 return self.send(403, {"error": "请求未来自本次选择页"})
             size = int(self.headers.get("Content-Length", "0"))
+            if key in ("preview-table","prepare-table"):
+                require(0 < size <= CSV_LIMIT, "请选择非空且不超过 16 MiB 的原表。")
+                name = unquote(self.headers.get("X-CSV-Name",""), errors="strict")
+                spec = self.headers.get("X-Table-Rules","")
+                require(0 < len(spec) <= 4096,"读取选项无效。")
+                rules = json.loads(unquote(spec, errors="strict"), object_pairs_hook=_unique_fields)
+                content = self.rfile.read(size)
+                require(len(content)==size, "未收到完整原件，请重新选入。")
+                app.last = time.monotonic()
+                result = app.instrument(key,name,content,rules,self.headers.get("X-Table-Proof"))
+                return self.send(200, app.with_suggestions(result) if key=="prepare-table" else result)
             if key in ("import", "import-xlsx"):
                 require(0 < size <= CSV_LIMIT, "表格为空或超过 16 MiB")
                 workbook = key == "import-xlsx"
@@ -842,6 +925,7 @@ class Handler(BaseHTTPRequestHandler):
                 if proposal and state["session"] == proposal[0] and not state["browser_import"]:
                     state["proposal"] = proposal[1]
                 app.workbook_status(state)
+                app.add_preparation(state)
             return self.send(200, app.with_suggestions(state))
         if key == "status":
             return self.send(200, app.job)

@@ -4,6 +4,9 @@
 | --- | --- | --- | --- |
 | [Review a proposal](agent.md) or classify provided, processed values | Yes | Explicit operator decision | No |
 | [Purpose, page comparison and coincident points](composition.md) | Four editable presets, side-by-side pages and original rows | Confirm adopted settings before rendering | No |
+| [Source-specific layout choices](this-table.md) | Combined axis and grouping suggestions, separate raw points and page previews | Only a selected, rechecked plan may run | No |
+| [Explicit instrument text preparation](this-table.md) | Preview text settings and original lines, then create a separate value copy | The value CSV is a new input. No in-place conversion | Separate preparation tool |
+| [Two responses across shared phases](this-table.md) | Two Y columns, 2–3 named phases, 4–6 scatter or line-with-symbol traces | Distinct original columns, per-trace adjacent rows and separate native plots | No |
 | [Workspace, history and static results](start.md) | Separate output root, read-only archive and re-selection | Fresh confirmation, independent project | No |
 | [Partial drafts and comparison](picker.md) | Suggested axes and stages, two variants, undo and redo | One adopted choice after review | No |
 | [Reuse a completed local choice](picker.md) | Verify the original and reselect | Fresh confirmation and project | No |

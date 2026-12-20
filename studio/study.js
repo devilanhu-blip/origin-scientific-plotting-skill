@@ -3,7 +3,8 @@ let routes=[],routeEpoch=0,selectedLevel=null,levelIdentity='',seekLevel=null;
 const partitionMode=()=>$('dataShape').value==='partitioned';
 const wideReadings=()=>$('dataShape').value==='wide-readings';
 const repeated=()=>wideReadings()||$('dataShape').value==='long-readings';
-const studyMode=()=>repeated()||partitionMode();
+const phasedMode=()=>$('dataShape').value==='phased';
+const studyMode=()=>repeated()||partitionMode()||phasedMode();
 const statMode=()=>$('statMode').value;
 const statError=()=>repeated()&&statMode()!=='raw';
 const statName=code=>({raw:'原始观测与 n',mean_sd:'均值 ± 样本 SD',mean_sem:'均值 ± SEM'})[code];
@@ -48,7 +49,7 @@ function suggestReadings(src,buttons,why){
   buttons.append(go);why.push(item.hint)
  }
 }
-const describeKey=key=>Object.entries({sample:'样品',condition:'条件',cycle:'循环'})
+const describeKey=key=>Object.entries({sample:'样品',condition:'条件',cycle:'循环',phase:'阶段'})
  .filter(([k])=>key[k]!==undefined).map(([k,name])=>name+'「'+groupText(key[k])+'」').join(' · ');
 function routeSpec(){
  const result={};
@@ -58,6 +59,7 @@ function routeSpec(){
  return result
 }
 function resetStudy(shape){
+ resetPhaseControls();
  ++routeEpoch;routes=[];
  selectedLevel=null;levelIdentity='';seekLevel=null;$('levelCursor').hidden=true;
  $('studyReview').hidden=true;$('statDetails').open=false;
@@ -83,11 +85,22 @@ function resetStudy(shape){
 function syncStudyInputs(){
  $('repeatOptions').hidden=!repeated();
  $('regularModel').hidden=studyMode();
+ $('groupScope').hidden=!(phasedMode()||partitionMode());
+ if(!$('groupScope').hidden){
+  set('groupReadout',phasedMode()?'两列样品按相同的阶段列分开。只在各自段内连线，不能跨样品或跨阶段拟合。':
+      '按完整组合分别绘制。相同 X 或折返不会被排序或合并。');
+  $('showRouteTable').disabled=true
+ }
  $('studyReview').hidden=true;
  $('work').classList.toggle('repeatLayout',repeated());
  $('work').classList.toggle('partitionLayout',partitionMode());
  if(!studyMode())return;
  $('seriesCount').hidden=$('seriesHeading').hidden=!wideReadings();
+ if(phasedMode()){
+  set('kindHint','每个 Y 列按原表阶段独立绘制');
+  set('unitHelp','两个 Y 列应为同一测量量，按原列核对样品和单位。');
+  return
+ }
  if(partitionMode()){
   set('kindHint',chartKind==='scatter'?'按原组合分色，保留各点':'只接同一组合内的相邻记录');
   return
@@ -115,6 +128,7 @@ function studySeed(seed){
    y_quantity:r.layout==='wide'||seed.y.quantity_source==='request'?seed.y.quantity:''}
 }
 function fillStudy(c){
+ if(c.phases)restorePhaseControls(c);
  if(c.partition){
   for(const [role,id] of Object.entries(roleElements))$(id).value=c.partition[role+'_column']||'';
   routes=(c.partition.groups||[]).map(({label,...key})=>({key,label}));
@@ -188,6 +202,7 @@ async function readRoutes(){
 for(const id of Object.values(roleElements))$(id).onchange=clearRoutes;
 $('readSets').onclick=readRoutes;
 function applyStudy(c){
+ if(phasedMode()){c.phases=phaseChoice();return}
  if(partitionMode()){
   c.partition={...routeSpec(),groups:routes.map(({key,label})=>({...key,label:label||''}))};
   return
@@ -211,6 +226,10 @@ function applyStudy(c){
  c.replicates=r
 }
 function studyGap(c){
+ if(c.phases){
+  if(!c.phases.column||!c.phases.values.length)return $('phaseNote').textContent||'请选择共同阶段列。';
+  if(c.phases.labels.some(s=>!s))return '请为每个样品的每个阶段填写图例。'
+ }
  if(c.partition){
   if(!routes.length)return '请选择样品与条件或循环，按原文核对所有组合。';
   if(chartKind==='line'&&routes.length>3)return '超过三条轨迹时，请用点线或散点，以点形区分组合。'
@@ -286,6 +305,12 @@ function populateLevels(p){
 }
 function studyDetails(p){
  populateLevels(p);
+ if(p.partition||p.phases){
+  const pairs=p.traces.reduce((n,trace)=>n+trace.edges.length,0);
+  set('groupReadout',p.traces.length+' 条独立轨迹，'+p.rows.length+' 个观测。'+
+    (p.connect?'共 '+pairs+' 对组内连接，组间 0 对。':'仅显示散点，未连线。'));
+  $('showRouteTable').disabled=false
+ }
  if(p.partition){
   if(routes.length===p.traces.length)for(const [i,t] of p.traces.entries()){
    routes[i].lines=t.source_rows;

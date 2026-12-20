@@ -215,6 +215,7 @@ dialog{width:min(580px,96vw);max-height:90vh;border:1px solid var(--line);paddin
 /*__WORKSPACE_CSS__*/
 /*__STUDY_CSS__*/
 /*__INVERSE_CSS__*/
+/*__FINISH_CSS__*/
 </style></head><body>
 <header><div><div class="logo"><svg viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" rx="10" fill="#075e57"/><path d="M8 8v20h21" stroke="#fff" stroke-width="1.6" fill="none"/><g fill="#a4efc9"><circle cx="13" cy="21" r="2.4"/><circle cx="19" cy="15" r="2.4"/><circle cx="25" cy="10" r="2.4"/><circle cx="26" cy="19" r="1.6"/></g></svg>Origin Studio<small>科研选图台</small></div>
 <div class="flow"><span class="badge green" id="mode">本机运行</span><button id="openWorkspace" class="link">最近工作</button><button id="environment" class="link">环境与目录</button><button id="close" class="quiet">结束会话</button></div></div></header>
@@ -226,7 +227,31 @@ dialog{width:min(580px,96vw);max-height:90vh;border:1px solid var(--line);paddin
   <p>在项目目录运行 <code>python -I -B -X utf8 launch.py --native</code>，选好数据和风格后再确认绘制。</p>
 </details>
 <input id="csvfile" type="file" accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden>
+<input id="instrumentFile" type="file" accept=".csv,.txt,.tsv" hidden>
 <div id="problem" class="hint" role="alert" hidden></div>
+<button id="retryPrepare" hidden>检查编码、表头或分隔符</button>
+<dialog id="preparePanel" aria-labelledby="prepareTitle">
+ <div class="row"><h2 id="prepareTitle">整理仪器导出的文本</h2><button id="exitPrepare">返回</button></div>
+ <p id="tableName" class="small"></p>
+ <p>先看实际行号。点行号选定表头，检查分隔符和单位。读法只是建议，确认前不写入文件。</p>
+ <fieldset id="tableControls">
+  <div class="inputRules">
+   <label>文件编码<select id="tableEncoding"><option value="utf8">UTF-8</option><option value="gb18030">GB18030 / GBK</option><option value="utf16">UTF-16（带标记）</option></select></label>
+   <label>分隔符<select id="tableSeparator"><option value="comma">逗号</option><option value="tab">制表符</option><option value="semicolon">分号</option></select></label>
+   <label>表头原行号<input id="tableHeader" value="1" type="number" min="1" max="100" step="1"></label>
+  </div>
+  <div id="rawLines" aria-label="原文件开头的物理行"></div>
+  <div class="inputRules second">
+   <label class="checks"><input type="checkbox" id="tableUnits">表头下一行单独列出单位</label>
+   <label>使用小数逗号的数值列号<input id="decimalColumns" maxlength="480" placeholder="例如 2,5　没有就留空"></label>
+  </div>
+  <p class="small">只填本次明确要转换的数值列，不含编号、样号和备注。先核实逗号表示小数点而非千分位。</p>
+ </fieldset>
+ <button id="viewTable">查看整理预览</button>
+ <p role="status" id="tableStatus"></p><div id="tablePreview"></div>
+ <label class="checks" id="checkRules" hidden><input type="checkbox" id="rulesConfirmed">已核对表头、前置说明、单位、分隔符及数值写法。按此读法在本机另存原件快照、行号对照和新值表，以新值表为独立输入。原文件不变。</label>
+ <button class="primary" id="acceptTable" disabled hidden>创建副本并选图</button>
+</dialog>
 <div id="welcome" hidden>
  <div class="landing">
   <div class="landingTop">
@@ -236,6 +261,7 @@ dialog{width:min(580px,96vw);max-height:90vh;border:1px solid var(--line);paddin
     <p class="landingCopy" id="launchIntro">核对原始读数，比较三种风格。选定后保留源行、单位和绘图计划。</p>
     <button class="primary pickFile" data-load="choose" id="dropTarget"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 5h7l2 3h9v12H3zM3 10h18"/></svg>选择 CSV 或 Excel</button>
     <button class="link" id="homeResume">继续上次的工作</button>
+    <button class="link" id="openPrepare">整理仪器 CSV / TXT</button>
     <p class="small">也可拖入 UTF-8 CSV 或 XLSX · 最大 16 MiB<br>仅本机处理。选入工作簿会在本机保存整本副本。</p>
     <section id="intentStart"><h2>按实验目标开始</h2>
      <div id="intentChoices"></div>
@@ -271,7 +297,8 @@ dialog{width:min(580px,96vw);max-height:90vh;border:1px solid var(--line);paddin
    <button data-load="inverse"><b>未知样反算</b><span>量程、稀释与质控</span></button>
    <button data-load="workbook" aria-label="Excel 示例"><b>Excel 选区</b><span>三个工作表</span></button>
    <button data-load="dual"><b>两组误差棒</b><span>共用 X，各有半宽</span></button>
-   <button data-load="cycles"><b>两样品两圈</b><span>核对每条轨迹的原行</span></button>
+   <button data-load="phased"><b>双列升降温</b><span>两组电压 · 四条独立轨迹</span></button>
+    <button data-load="cycles"><b>两样品两圈</b><span>核对每条轨迹的原行</span></button>
    <button data-load="repeat-wide"><b>重复宽表</b><span>均值与样本 SD</span></button>
    <button data-load="repeat-long"><b>重复长表</b><span>独立单元与 SEM</span></button>
    <button data-load="grouped"><b>交错采样</b><span>按样品分组连线</span></button>
@@ -300,10 +327,15 @@ dialog{width:min(580px,96vw);max-height:90vh;border:1px solid var(--line);paddin
 <div id="work" hidden>
 <div class="row intro">
  <div class="headingGroup"><h1 id="workspaceTitle">核对与选图</h1><span class="badge" id="kindTag"></span><span class="badge green" id="proposalNote" hidden></span></div>
- <div class="toolbar"><button class="link" id="versions">本表历史版本</button><button id="compare" disabled>并排比较</button></div>
+ <div class="toolbar"><button class="link" id="versions">本表历史版本</button><button id="compare" disabled>并排比较</button><button class="primary" id="chooseFinish" disabled>用本表选成品</button></div>
 </div>
 <div class="originNote" id="originNote" hidden></div>
 <div id="sourceAssist" class="sourceAssist" hidden></div>
+<details class="preparedInfo" id="preparedInfo" hidden>
+ <summary id="preparedName">已整理的值表</summary>
+ <p>当前图中行号对应值表。核对原行时看末列“原记录行”。原件快照、整理规则与值表保存在下列目录。今后取回请选择值表，仪器原件变化时重新整理。</p>
+ <input id="preparedFolder" readonly aria-label="本次整理目录">
+</details>
 <div id="sourceRenewed" hidden></div>
 <div id="sameSource" class="row" hidden><span id="sameInfo"></span><div class="toolbar"><button id="pinB">固定 B 为新参照</button><button id="exitCompare" class="link">取消比较</button></div></div>
 <div id="purposeBar">
@@ -327,6 +359,7 @@ dialog{width:min(580px,96vw);max-height:90vh;border:1px solid var(--line);paddin
  <option value="shared">共用 X · 一列或多列 Y</option>
  <option value="grouped">按样品列分组 · 交错记录</option>
  <option value="paired">独立 X / Y · 各样品可不等长</option>
+ <option value="phased">两个 Y 列 × 阶段 · 往返或分段</option>
  <option value="partitioned">样品 × 条件或循环 · 分轨迹</option>
  <option value="wide-readings">平行读数 · 每行多个 Y</option>
  <option value="long-readings">平行读数 · 每条原始值一行</option>
@@ -385,6 +418,12 @@ dialog{width:min(580px,96vw);max-height:90vh;border:1px solid var(--line);paddin
 <label id="yUnitLabel">Y 轴单位<input id="y_unit" placeholder="如 mV" maxlength="32"></label>
 </div>
 <div class="order" id="unitHelp">请核对识别的单位，无量纲填写 1。</div>
+<div id="phaseOptions" class="studyBlock" hidden>
+ <label>共同阶段列<select id="phaseKey"></select></label>
+ <p class="small" id="phaseNote" role="status"></p>
+ <div id="phaseNames"></div>
+</div>
+<p id="variableWarning" class="hint" role="status" hidden></p>
 <div class="unitProof" id="unitProof" hidden></div></div></section>
 <section id="jobAnalysis" data-step="analysis" hidden>
  <h2><span>03</span>横坐标与校正</h2>
@@ -406,6 +445,9 @@ dialog{width:min(580px,96vw);max-height:90vh;border:1px solid var(--line);paddin
 <label class="checks"><input type="checkbox" id="connect"><span id="connectText">按原序连接，分段时不跨段</span></label></div>
 </section>
 <section hidden data-step="analysis" id="modelSection"><h2><span>04</span>实验分析</h2>
+<div id="groupScope" hidden>
+ <p id="groupReadout" class="small"></p><button id="showRouteTable" class="link" type="button">查看原行和相邻记录</button>
+</div>
 <div id="repeatOptions" hidden>
  <label>重复读数的显示方式<select id="statMode">
   <option value="raw">保留每个原始点与 n</option>
@@ -499,6 +541,7 @@ dialog{width:min(580px,96vw);max-height:90vh;border:1px solid var(--line);paddin
 <article id="chartPanel">
 <div id="guide" hidden>
  <div class="row"><div><h2 id="guideTitle">核对作图建议</h2><p id="guideText"></p></div><button class="link" id="hideGuide">手动选择</button></div>
+ <div id="structureChoices" hidden></div>
  <div id="suggestButtons"></div>
  <details id="evidenceRows" open><summary>依据与原行</summary>
  <div id="guideReasons"></div><div id="guideEvidence"></div><div class="sheet compactSheet"><table id="sampleRows"></table></div>
@@ -517,6 +560,7 @@ dialog{width:min(580px,96vw);max-height:90vh;border:1px solid var(--line);paddin
 </div>
 <div id="currentPlot">
 <div class="row panelhead"><h2 id="chartTitle">数据预览</h2><div class="previewActions"><span class="badge" id="draftLabel">浏览器离线草图</span><button class="link" id="expandB" aria-label="放大当前草图" disabled>放大</button></div></div>
+<div id="traceBar" hidden><span id="traceStats"></span><button type="button" id="auditTraces">核对原表、重合与连线</button></div>
 <section id="reviewIssues" role="alert" aria-label="实验条件与选列冲突" tabindex="-1" hidden></section>
 <details id="scienceSummary" hidden><summary id="scienceHeading">核对原列与实际处理</summary>
  <div id="scienceBody"></div>
@@ -670,11 +714,37 @@ dialog{width:min(580px,96vw);max-height:90vh;border:1px solid var(--line);paddin
 <div id="publishedView" hidden><div id="publishedImage" hidden><h3 id="rawImageTitle">本次 Origin 导出 · PNG 核验图</h3><img id="actual" alt="本次实际生成并核对摘要的 Origin 图件">
 <div id="otherImage" hidden><h3>校正吸光度 · 同一工程的第二页</h3><img id="actualCorrected" alt="本次 Origin 校正图"></div></div>
 <div class="receiptBody"><p id="selectedFiles"></p><p id="reviseHelp" class="dim"></p>
+<details id="afterPlan" hidden><summary>如何继续生成可编辑的 Origin 工程</summary>
+ <p>用安装了受支持 Origin 的电脑打开本机选图台，选择原生模式和下列原工作区。进入“最近工作”，核对任务编号，再按提示选择原表并重新确认绘制。移动过原件时请重新关联，不沿用任何绘制许可。</p>
+ <label>原工作区<input id="continueRoot" readonly></label><p id="continueFile"></p>
+</details>
 <button id="revise" hidden>按同一表另存一版</button></div></div>
 <p class="mono" id="path"></p><details id="fileChecks" hidden><summary>核对计划编号与文件 SHA-256</summary><dl id="checkList"></dl></details></div></div>
 </div>
 <div class="foot dim"><span>本机保留导入副本 · 修改后另存新版</span><div><button class="link" data-load="workbook">Excel 示例</button>　<button class="link" data-load="demo">单系列示例</button>　<button class="link" data-load="cycle">升降温示例</button>　<button class="link" data-load="calibration">标准曲线示例</button>　<button class="link" data-load="widths">误差棒示例</button><button class="link" data-load="channels">三系列示例</button>　<button class="link" data-load="reload">重新读取原表</button></div></div>
 </div></main>
+<dialog id="finishPanel" aria-labelledby="finishTitle">
+ <div class="finishHeader"><div><span class="finishBadge">本表试排 · 未启动 Origin</span><h2 id="finishTitle">比较这张表的成品布局</h2></div><button id="backFinish">返回当前方案</button></div>
+ <p id="finishSource"></p><div id="finishChoices"></div>
+ <div class="finishLine"><span id="finishStatus" role="status"></span><button id="dailyFinish" class="link">也看日常双格式</button></div>
+ <p class="small" id="finishHint">保留本表的数据、图例和分析。成品卡只改变点线、版式及文件偏好，采用后重新核实，尚未授权绘制。字号、边距和裁切以正式导出为准。</p>
+</dialog>
+<dialog id="traceSheet" aria-labelledby="traceSheetTitle">
+ <div class="row"><h2 id="traceSheetTitle">按原表逐条核对</h2><button type="button" id="closeTraceSheet">返回图页</button></div>
+ <p id="traceSheetCaption"></p>
+ <div class="traceScroll"><table id="traceLedger"></table></div>
+ <p class="small" id="traceSheetNotes"></p>
+ <fieldset id="traceApproval">
+  <legend>需要点线时，再核实连接</legend>
+  <label>本次连线依据<input id="traceReason" maxlength="160" placeholder="为什么可以把同组内的相邻记录连起来？"></label>
+  <label class="checks"><input type="checkbox" id="traceAccept">已核对各组原行，仅连接表内列出的组内相邻点，组间断开。</label>
+  <button id="traceApply" class="primary" disabled type="button">采用点线并重新核对</button>
+ </fieldset>
+</dialog>
+<dialog id="specimenZoom" aria-labelledby="specimenTitle">
+ <div class="row"><h2 id="specimenTitle">放大试排</h2><button id="shrinkSpecimen">返回成品对照</button></div>
+ <p class="small" id="specimenNote"></p><div id="specimenPages"></div>
+</dialog>
 <dialog id="confirmDialog"><h2>确认本次 Origin 绘图</h2><dl class="summary" id="review"></dl><p class="small">将启动独立的 Origin 实例。若已有 Origin 工程打开，本次不会继续。请勿在运行中操作该实例。</p><div class="row"><button id="cancel">返回调整</button><button id="go" class="primary">确认并开始绘制</button></div></dialog>
 <dialog id="sourceDialog"><h2>核对原始记录</h2><p id="sourceName"></p>
 <div class="row"><small id="sourcePageNo" role="status"></small><div class="buttons"><button id="prevRaw">上一页</button><button id="nextRaw">下一页</button></div></div><div class="sheet"><table id="dataTable"></table></div><p class="mono" id="sha"></p><div class="row"><small id="sourceRowsHint">行号对应 CSV 物理起始行</small><button id="hideData">返回</button></div></dialog>
@@ -864,13 +934,13 @@ function renderPlot(plan,el,legend,frame=null){
  const x=plan.x,y=plan.y,rows=plan.rows;
  const fit=plan.calibration||plan.arrhenius;
  const {sx,sy,ends}=limitsFor(plan);
- const size=frame?(frame.wide?17:15):w<450?11:12;
+ const size=frame?(frame.single?22:frame.wide?17:15):w<450?11:12;
  const leftSpace=Math.max(...sy.labels.map(v=>v[1].length))*size*.61+(frame?61:42);
  const separateKey=frame&&(fit||(plan.style.series||[]).length>1);
  const l=Math.min(w*.32,Math.max(frame?95:62,leftSpace));
  const highKey=frame?.single&&separateKey&&penEntries(plan).some(e=>countUnits(e.name)>8);
  const keyWidth=frame&&separateKey&&!highKey?Math.round(w*(frame.wide ? .272 : .307)):58;
- const r=w-(frame?keyWidth:28),t=highKey?78+penEntries(plan).length*33:frame?58:17,b=h-(frame?78:50);
+ const r=w-(frame?keyWidth:28),t=highKey?78+penEntries(plan).length*33:frame?.single?68:frame?58:17,b=h-(frame?.single?94:frame?78:50);
  const xx=a=>l+(r-l)*(.05+.9*a),yy=a=>b-(b-t)*(.06+.88*a);
  const text={fill:'#3c5660','font-size':size,'text-anchor':'middle'};
  const ticks=(sc,axis)=>{
@@ -883,7 +953,7 @@ function renderPlot(plan,el,legend,frame=null){
     svg(el,'text',{...text,x:l-10,y:cy+4,'text-anchor':'end'},name)
    }else{
     svg(el,'path',{d:`M${cx} ${b}v5`,stroke:'#6d8588'});
-    svg(el,'text',{...text,x:cx,y:b+(frame?25:18)},name)
+    svg(el,'text',{...text,x:cx,y:b+(frame?.single?31:frame?25:18)},name)
    }
   }
  };
@@ -1278,7 +1348,7 @@ function setCount(count,preset){
   const nameLabel=element('label','图例 '+(i+1)),field=element('input','');
   field.id='tag'+i;field.maxLength=20;field.placeholder='系列名称';
   field.value=preset?.labels[i]||retained[i]?.label||lookup(sel.value)?.quantity||'';
-  field.oninput=()=>update();nameLabel.append(field);
+  field.oninput=()=>{if(phasedMode())refreshPhaseLabels();update()};nameLabel.append(field);
   if(count>1)row.append(nameLabel);else row.style.gridTemplateColumns='1fr';
   sel.onchange=()=>{
    field.value=lookup(sel.value)?.quantity||'';
@@ -1292,6 +1362,7 @@ function setCount(count,preset){
    }else if(!st.proposal?.draft||committedBindings||st.proposal.choice.y){
     delete explicitUnits.y_unit;resetWidths();resetFit()
    }
+   if(phasedMode())refreshPhaseLabels(true);
    $('connect').checked=false;updateCommon();
    if(st.proposal?.draft&&explicitUnits.y_unit)$('y_unit').value=explicitUnits.y_unit;
    update(0);
@@ -1371,7 +1442,7 @@ function syncFit(){
  $('roleFields').hidden=kinetic()||$('fitScope').value!=='role';
  $('fitReview').hidden=true;
  for(const b of $('seriesCount').children)b.disabled=(active&&b.dataset.count!=='1')||(errors&&Number(b.dataset.count)!==seriesCount)||(paired()&&b.dataset.count==='1');
- for(const b of $('plotMode').children)b.disabled=(active||repeated())&&b.dataset.kind!=='scatter'||(partitionMode()&&sampleCount()>3&&b.dataset.kind==='line');
+ for(const b of $('plotMode').children)b.disabled=(active||repeated())&&b.dataset.kind!=='scatter'||((phasedMode()||partitionMode()&&sampleCount()>3)&&b.dataset.kind==='line');
  syncStudyInputs();
  $('segControls').hidden=separate||seriesCount!==1||active;
  $('analysis').disabled=separate||errors||seriesCount!==1||chartKind!=='scatter'||segments().length>0;
@@ -1535,6 +1606,7 @@ function choose(){
  return c
 }
 function unavailable(msg,bad=false){
+ $('traceBar').hidden=true;
  clearScienceSummary();
  $('inverseResult').hidden=$('toInverse').hidden=true;
  $('levelCursor').hidden=true;
@@ -1571,8 +1643,10 @@ function update(delay=130){
  set('layoutHint',sized||wide?'实绘前需具备可选的 PDF 版式依赖。':'85 mm 仅限含 PDF 的交付。');
  $('pageWidth').options[1].disabled=formats==='png'&&!sized;
  $('save').disabled=$('draw').disabled=true;$('result').hidden=true;
+ $('traceBar').hidden=true;$('chooseFinish').disabled=true;
  const c=choose();set('kindTag',c.data_kind==='MEASURED'?'实验测量':c.data_kind==='PROCESSED'?'已处理实验数据':c.data_kind==='SIMULATED'?'模拟数据':'类别待确认');
  refreshReorder(c);
+ earlyVariableHint(c);
  beginRefresh(c);
  if(mappingWait)return unavailable('请先完成选列并核对外观。不会把旧样式自动套给新样品。',true);
  const studyIssue=studyGap(c);
@@ -1582,7 +1656,9 @@ function update(delay=130){
   const pending=missingJob(c);if(pending)return unavailable(pending)
  }else{
  if(grouped()&&(!c.group_by||c.group_values.length<2||c.group_values.some(v=>!v)))return unavailable('请选择样品列，再逐组指定原文与图例。');
- if(!c.data_kind||[...xs(),...ys()].some(sel=>!sel.value))return unavailable('请先核对数据类别，并为每个系列选择坐标列');
+ if(!c.data_kind)return unavailable('请先核实数据类别。');
+ if([...xs(),...ys()].some(sel=>!sel.value))return unavailable($('structureChoices').hidden||$('guide').hidden?
+  '请为每个系列选择坐标列。':'本表已有组合建议。请先采用坐标与分组，或手动选列。');
  if(paired()&&!c.x_quantity)return unavailable('请输入各组共用的 X 量名，如时间或电位。');
  for(const header of [...xs(),...ys()].map(v=>v.value)){
   const col=lookup(header);
@@ -1612,6 +1688,7 @@ function update(delay=130){
    set('size',penEntries(p).length>1?penEntries(p).length+' 组外观 · 可按系列细调':penText(p.style,chartKind));
    set('facts',chartFacts(p));
    showScienceSummary(p,c);
+   traceShortcut(p);
    const outputs=(p.corrected_rows?'双图 · ':'')+['OPJU',...p.delivery.formats.map(v=>v.toUpperCase())].join(' + ');
    set('summary',(st.native?outputs:(p.corrected_rows?'双图 · ':'')+'拟导出 '+p.delivery.formats.map(v=>v.toUpperCase()).join(' + ')+' · 本次仅保存计划')+(sized?'　·　85 mm':wide?'　·　16∶9 宽屏':''));
    set('detail',p.native_issue||(!st.native?'本次仅生成离线计划':'原生绘制后重开并检查可编辑性'));
@@ -1717,12 +1794,18 @@ async function sendTable(file){
 }
 async function load(kind,file,supplied=null){
  if(busy)return;clearTimeout(timer);++sequence;lock(true);problem();
+ $('retryPrepare').hidden=true;$('retryPrepare').pending=null;
  const loadedAt=performance.now();
  let reset=false,loadError='';
  try{
   const data=supplied||(file?await sendTable(file):kind==='range'?await selectArea():await api(kind,kind==='state'?null:{}));
   if(!['range','resume'].includes(kind))browserFile=file;
   reset=kind==='resume'||st?.session!==data.session;st=data;
+  $('preparedInfo').hidden=!data.prepared;
+  if(data.prepared){
+   set('preparedName','本次使用值表副本 · '+data.prepared.name);
+   $('preparedFolder').value=data.prepared.folder;$('preparedFolder').onclick=()=>$('preparedFolder').select()
+  }
   if(st.browser_import&&!browserFile){
     st.source=null;st.session=null;loadError='刷新后需要重新选择文件原件。已保存的工程和图件仍在本机。';
   }
@@ -1780,6 +1863,9 @@ async function load(kind,file,supplied=null){
  }catch(e){loadError=e.message}finally{
   lock(false);
   if(loadError){
+   if(file&&/\.(csv|txt|tsv)$/i.test(file.name)&&file.size>0&&file.size<=16777216){
+    $('retryPrepare').pending=file;$('retryPrepare').hidden=false
+   }
    plan=null;$('draw').disabled=$('save').disabled=true;
    if(st?.source)unavailable('未能读取新表，仍显示上次的文件名。请重新选择或重新读取。',true);
    problem(loadError)
@@ -1986,6 +2072,7 @@ async function submit(action){
    set('mode','一次性任务已结束');$('downloads').hidden=true;$('folder').hidden=true;
    for(const el of document.querySelectorAll('button,input,select,textarea'))el.disabled=true;
    for(const el of $('takeaway').querySelectorAll('button,input'))el.disabled=false;
+   $('continueRoot').disabled=false;$('preparedFolder').disabled=false;
    set('detail',action==='plan'?'请在下方查看本次计划状态与记录。':'可在下方查看结果，图件仍需目检。')
   }
   $('result').scrollIntoView({block:'start'})
@@ -2014,5 +2101,8 @@ $('close').onclick=async()=>{
 /*__WORKSPACE_JS__*/
 /*__STUDY_JS__*/
 /*__INVERSE_JS__*/
+/*__PHASE_PICKER_JS__*/
+/*__INSTRUMENT_JS__*/
+/*__FINISH_JS__*/
 window.addEventListener('resize',()=>preview());load('state');
 </script></body></html>

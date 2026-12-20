@@ -12,6 +12,7 @@ from .scientific_checks import QUANTITIES, STANDARD, key as field_key, norm
 from .selection import ChoiceError, KEYS, request_for, require
 from .source import SourceError, describe
 from .style_presets import apply_style
+from .structure_advice import structures
 from .xlsx_loader import rectangle
 
 VOLTAGE = re.compile(r"电压|电势|电位|voltage", re.I)
@@ -169,7 +170,7 @@ def _rank_scan(source,given,columns,ordered):
 def suggestions(source, given=None, *, included=None):
     """Return alternatives only. Column order, monotonicity and filenames are not intent."""
     given=given or {}
-    result = dict(x=[], y=[], stages=[], excluded=[], choice={}, groups=[],evidence=[],decisions=[])
+    result = dict(x=[], y=[], stages=[], excluded=[], choice={}, groups=[],evidence=[],decisions=[],structures=[])
     if not source:
         return result
     if isinstance(given.get("job"),dict):
@@ -187,6 +188,7 @@ def suggestions(source, given=None, *, included=None):
         return result
     if _calibration_hint(source,given,result):
         return result
+    result["structures"]=structures(source,given)
     numeric = set(source.get("numeric_columns", []))
     candidates = []
     for col in source["columns"]:
@@ -301,6 +303,8 @@ def _style(studio, choice):
         count = 2
     if "partition" in choice and "groups" in choice["partition"]:
         count=len(choice["partition"]["groups"])
+    if "phases" in choice and "values" in choice["phases"]:
+        count=2*len(choice["phases"]["values"])
     if "replicates" in choice:
         count=1
     if not segments and ys is None and not {"job","group_values","x_quantity"}&choice.keys():
@@ -347,7 +351,7 @@ def _draft(studio, request):
     if problem := validate_kind(source,choice):
         problems.append(problem)
     check_connection(choice,problems)
-    problems = [p for p in problems if p["code"] not in {"CONNECT_REQUIRED","REASON_REQUIRED","ARRHENIUS_REQUIRED","JOB_REQUIRED","PARTITION_REQUIRED","REPLICATE_REQUIRED","INVERSE_REQUIRED"}]
+    problems = [p for p in problems if p["code"] not in {"CONNECT_REQUIRED","REASON_REQUIRED","ARRHENIUS_REQUIRED","JOB_REQUIRED","PARTITION_REQUIRED","REPLICATE_REQUIRED","INVERSE_REQUIRED","PHASE_REQUIRED"}]
     if problems:
         for item in problems:
             if item["code"]=="PAGE_REQUIRES_PDF":
@@ -371,6 +375,15 @@ def _draft(studio, request):
                 "选区与草稿摘要不一致")
     waiting = book and not source.get("cell_range")
     bound = dict(choice,expected_sha256=source["sha256"]) if waiting else request_for(source,choice)
+    if "phases" in choice and "y" not in choice and "labels" in choice:
+        values=choice["labels"]
+        require(len(values)==2,"双列阶段需要两个样品名称")
+        seen,invalid={},[]
+        for i,value in enumerate(values):
+            check_label(value,f"labels[{i}]",seen,invalid)
+        if invalid:
+            raise ChoiceError(invalid[0]["reason"],diagnostics=invalid)
+        bound.pop("labels")
     if "y" not in choice and "y_quantity" in choice and not set(choice).intersection(
             ("job","group_by","group_values","standards_only","fit","segments")):
         quantity=choice["y_quantity"]
@@ -425,7 +438,7 @@ def _draft(studio, request):
             field = re.search(r"(x_unit|y_unit|error_unit) column\[",loc)[1]
         if problem.get("level")=="needs_review":
             seed["missing"].append(problem["field"])
-        elif code in ("JOB_REQUIRED","PARTITION_REQUIRED","REPLICATE_REQUIRED","INVERSE_REQUIRED"):
+        elif code in ("JOB_REQUIRED","PARTITION_REQUIRED","REPLICATE_REQUIRED","INVERSE_REQUIRED","PHASE_REQUIRED"):
             seed["missing"].append(loc)
         elif code=="JOB_SPECIES_REQUIRED":
             seed["missing"].append("job.species_basis")

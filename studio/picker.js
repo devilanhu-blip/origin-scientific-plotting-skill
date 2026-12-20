@@ -52,6 +52,7 @@ function clearWorkspace(){
  displayCache=null;sketch=null;sourceKey='';cachedStats=null;boundSlots='';lastRun='';inherited='';
  savedMap=null;$('labMap').replaceChildren();$('labSwatches').replaceChildren();
  resetCompare();clearHistory();clearRoleReview();guideVisible(false);announce();
+ resetStructureCards();$('evidenceRows').open=true;
  $('publishedView').hidden=true;$('actual').removeAttribute('src');$('actualCorrected').removeAttribute('src');$('otherImage').hidden=true;$('work').classList.remove('finished');
  set('binding','');set('workspaceTitle','核对与选图');$('compare').disabled=true;
  $('quickFiles').value=formats='both';$('quickPage').value='origin_default';++historyEpoch
@@ -127,6 +128,7 @@ function bindSuggestion(c){
  update(0)
 }
 function suggestTable(auto){
+ resetStructureCards();
  $('guideEvidence').replaceChildren();
  if(studyMode()){
   guideVisible(false);
@@ -159,13 +161,14 @@ function suggestTable(auto){
   if(auto)guideVisible(true);
   return
  }
+ const joined=showStructureCards(src,s,given);
  const knownX=given.x||$('x').value||c.x;
  const selectedY=given.y;
  let mixed=false;
  if(!plan&&(!st.proposal||st.proposal.draft&&!Object.keys(given).some(k=>!['formats','page','preset','data_kind'].includes(k)))&&
     !selectedY&&!hasScreen()&&!$('useWidth').checked&&!segments().length&&
     !refStyle&&!Object.keys(overrides).length&&chartKind==='scatter'){
-  suggestReadings(src,buttons,why);
+  if(!joined)suggestReadings(src,buttons,why);
   if(seriesCount===1&&!$('x').value&&!$('y').value)mixed=inverseSuggestion(src,s,buttons,why)
  }
  for(const group of (s.groups||[])){
@@ -210,6 +213,12 @@ function suggestTable(auto){
  [['原行',...columnNames],...src.preview.slice(0,4).map((row,i)=>[src.preview_rows[i],...row])].forEach((row,i)=>{
    const tr=element('tr','');for(const cell of row)tr.append(element(i?'td':'th',cell));tbl.append(tr)
  });
+ if(joined){
+  buttons.replaceChildren();$('evidenceRows').open=false;
+  set('guideTitle','先选本表的读法');set('guideText','先看原值散点。采用后仍可改列，拟合、统计和连接需要另行选择。');
+  if(auto)guideVisible(true);
+  return
+ }
  const ok=buttons.childElementCount;
  if(plan){
   set('guideTitle','核对本次选择');
@@ -253,6 +262,7 @@ function syncTools(){
  $('adoptB').disabled=!plan||!anchor;$('adoptA').disabled=!anchor;
  $('pinB').disabled=!plan||!anchor;
  $('compare').disabled=!plan||!!anchor;
+ $('chooseFinish').disabled=!plan||!!anchor||busy||mappingWait;
  $('save').hidden=!!anchor;$('draw').hidden=!!anchor||!st?.native;
  $('versions').hidden=!st?.source;
  $('workspaceTitle').textContent=anchor?'比较两份草图':'核对与选图'
@@ -309,8 +319,9 @@ function compareCaption(p){
  set('difference',changes.length?'变化项　'+changes.join('　／　'):'两版当前点线和交付规格相同。可在下方调整 B 版。');
  set('bDetail',layoutName($('pageWidth').value)+' · '+formatName(formats));
 }
+let compareUndo=null;
 function resetCompare(){
- anchor=null;$('work').classList.remove('comparing');
+ compareUndo=null;anchor=null;$('work').classList.remove('comparing');
  $('work').classList.remove('pageComparison','penComparison');
  for(const el of ['reference','bFoot','sameSource','difference','narrowCompare'])$(el).hidden=true;
  $('refChart').replaceChildren();$('refLegend').replaceChildren();$('work').classList.remove('seeA');
@@ -328,6 +339,7 @@ async function beginCompare(){
  clearTimeout(timer);++sequence;lock(true);
  try{await api('cancel',{})}catch(e){problem(e.message);return}finally{lock(false)}
  originalLook=selectedLooks();
+ compareUndo={before:historyBefore.slice(),after:historyAfter.slice(),inherited};
  comparisonView='page';
  anchor={selection:selectedLooks(),signature:signature(initial),key:core(initial),
          style:copyValue(initial.style),caption:$('presetBadge').textContent};
@@ -348,15 +360,21 @@ function adopt(which){
  const from=anchor.selection;
  if(which==='A')restoreLook(from);
  const note=which==='A'?'A':'B';
+ const prior=compareUndo,changed=JSON.stringify(selectedLooks())!==JSON.stringify(originalLook);
  resetCompare();clearHistory();
- if(which==='B'&&JSON.stringify(selectedLooks())!==JSON.stringify(from))historyBefore=[from];
+ historyBefore=prior.before;
+ if(changed){historyBefore=[...historyBefore,originalLook].slice(-35);inherited=''}
+ else{historyAfter=prior.after;inherited=prior.inherited}
  announce('已采用 '+note+' 版，正在重新核验来源和选择。未启动 Origin。');
  update(0);$('work').scrollIntoView({block:'start'})
 }
 $('compare').onclick=beginCompare;
 $('exitCompare').onclick=()=>{
  if(busy||!anchor)return;
- restoreLook(originalLook);resetCompare();clearHistory();announce('已取消比较，恢复进入比较前的选择。');update(0)
+ const prior=compareUndo;
+ restoreLook(originalLook);resetCompare();clearHistory();
+ historyBefore=prior.before;historyAfter=prior.after;inherited=prior.inherited;
+ announce('已取消比较，恢复进入比较前的选择和撤销记录。');update(0)
 };
 $('pinB').onclick=()=>{
  if(!anchor||busy||!plan)return;
@@ -458,7 +476,7 @@ function chartFacts(p){
  const count=observedCount(p);
  const extra=(pos.size<count?'　·　'+pos.size+' 组不同坐标，重合点均保留':'')+(unique.size<p.rows.length?'　·　重复 X 已保留':'');
  const info=(p.arrhenius?'温区内':p.traces?p.traces.length+' 个样品':p.segments?.length?p.segments.length+' 个阶段':seriesCount+' 个系列 × '+p.rows.length+' 行')+'　·　'+count+' 点'+extra;
- const text=p.inverse?p.calibration.n+' 个标准点拟合 · '+p.inverse.unknowns.length+' 份未知样另列'+extra:p.partition?info.replace('个样品','条轨迹'):p.replicates?
+ const text=p.inverse?p.calibration.n+' 个标准点拟合 · '+p.inverse.unknowns.length+' 份未知样另列'+extra:p.partition||p.phases?info.replace('个样品','条轨迹'):p.replicates?
     statName(p.replicates.mode)+'　·　'+p.replicates.levels.length+' 个水平　·　'+count+' 点'+extra:info;
  cachedStats={rows:p.rows,text,overlaps:count-pos.size};return text
 }
@@ -550,9 +568,15 @@ function presentResult(r){
  announce();$('sourceAssist').hidden=true;
  const native=r.action==='native',entries=r.files.filter(v=>v.purpose==='delivery');
  lastRun=r.folder.split(/[\\/]/).pop();$('publishedView').hidden=false;
- $('work').classList.add('finished');
+ $('work').classList.add('finished');$('traceBar').hidden=true;
  $('publishedImage').hidden=!native;
  $('revise').hidden=once;
+ $('afterPlan').hidden=native;$('afterPlan').open=false;
+ if(!native){
+  $('continueRoot').value=r.folder.slice(0,-lastRun.length-1);
+  $('continueRoot').onclick=()=>$('continueRoot').select();
+  set('continueFile',(st.prepared?'重选本次整理后的值表　':'重新核对来源　')+st.source.name+'。任务　'+lastRun)
+ }
  set('selectedFiles',native?'本次交付　'+entries.map(v=>v.name).join(' · '):'仅保存选图记录，未生成图件或工程。');
  showCorrectedResult(r);
  if(native&&r.files.some(f=>f.path==='arrhenius.txt'))$('selectedFiles').append(element('span','另有 arrhenius.txt 分析报告与 JSON 明细，可在本次目录查看。'));
