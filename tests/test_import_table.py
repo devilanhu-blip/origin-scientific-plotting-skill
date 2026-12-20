@@ -120,7 +120,10 @@ class InstrumentTable(unittest.TestCase):
         with self.assertRaises(ChoiceError):
             save(t)
         copy=self.s.path
-        self.assertTrue(copy.is_relative_to(self.ws))
+        # The temporary parent can be an alternate spelling of the same directory
+        # (e.g. a Windows short name). Check the actual destination and its identity.
+        self.assertEqual(copy.resolve(strict=True).parents[1],self.ws.resolve(strict=True)/"prepared")
+        self.assertTrue(copy.parents[2].samefile(self.ws))
         self.assertEqual((copy.parent/"original.bin").read_bytes(),RAW)
         mapping=json.loads((copy.parent/"source-map.json").read_text('utf8'))
         self.assertEqual(mapping['values_sha256'],digest(copy.read_bytes()))
@@ -133,6 +136,21 @@ class InstrumentTable(unittest.TestCase):
         save(preview())
         self.assertNotEqual(self.s.path,copy)
         self.assertEqual(copy.read_bytes(),self.s.path.read_bytes())
+
+    def test_resolved_workspace_is_the_original_directory(self):
+        marker=self.root/"other"
+        marker.mkdir()
+        alias=marker/".."/self.ws.name
+        s=Studio(runs=alias)
+        app=App(s)
+        proof=app.instrument("preview-table",NAME,RAW,OPTS)["proof"]
+        app.instrument("prepare-table",NAME,RAW,OPTS,proof)
+        self.assertEqual(s.path.resolve(strict=True).parents[1],self.ws.resolve(strict=True)/"prepared")
+        self.assertTrue(s.path.parents[2].samefile(alias))
+        self.assertFalse(s.path.parents[2].samefile(marker))
+        self.assertFalse(any(marker.iterdir()))
+        self.assertEqual((s.path.parent/"original.bin").read_bytes(),RAW)
+        verify_copy(app.prepared)
 
     def test_changes_to_any_of_the_three_files_invalidate_confirm(self):
         t=self.app.instrument("preview-table",NAME,RAW,OPTS)["proof"]
