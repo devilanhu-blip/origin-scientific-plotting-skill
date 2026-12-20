@@ -10,20 +10,30 @@ function showMapping(saved,item){
  const entries=penEntries(plan).filter(e=>e.key!=='fit_line');
  savedMap={bound:boundSlots,digest:item.ref.sha256,slots:saved.slots,controls:[]};
  const box=$('labMap');box.replaceChildren();
+ $('byPosition').hidden=entries.length<2;
  if(entries.length<2)return;
  for(const [i,s] of saved.slots.entries()){
   const label=element('label','预设位置 '+(i+1)+' → ');
   const select=element('select','');select.setAttribute('aria-label','预设位置 '+(i+1)+' 的目标');
+  select.add(new Option('请选择实际目标',''));
   entries.forEach((target,j)=>{
    const part=plan.segments?.[j],col=plan.ys?.[j];
    const source=plan.traces?evidenceFor(plan.traces[j]):part?'原行 '+part.start+'–'+part.end:col?columnName(col):'';
    select.add(new Option(target.name+' · '+source,target.key))
   });
-  select.selectedIndex=i;label.append(select);box.append(label);savedMap.controls.push(select)
+  select.onchange=()=>{set('labStatus','请确认各支画笔的目标不重不漏。');updateLabState()};
+  label.append(select);box.append(label);savedMap.controls.push(select)
  }
 }
+$('byPosition').onclick=()=>{
+ if(!savedMap||!plan||savedMap.bound!==boundSlots||selectedLook()?.ref.sha256!==savedMap.digest)return;
+ savedMap.controls.forEach((control,i)=>control.selectedIndex=i+1);
+ set('labStatus','已明确选择当前顺序。请核对每组目标后应用。');updateLabState()
+};
 function mappingReady(item){
- return savedMap&&item?.ref.sha256===savedMap.digest&&boundSlots===savedMap.bound
+ const targets=(savedMap?.controls||[]).map(c=>c.value);
+ return savedMap&&item?.ref.sha256===savedMap.digest&&boundSlots===savedMap.bound&&
+    targets.every(Boolean)&&new Set(targets).size===targets.length
 }
 function readMapping(){
  const targets=savedMap.controls.map(c=>c.value);
@@ -91,9 +101,9 @@ function applyDraft(seed){
  $('pageWidth').value=c.page||'origin_default';overrides=copyValue(c.style_overrides||{});
  styleOrder=c.style_order?.slice()||null;
  refStyle=c.style_ref||null;refName=seed.preset_name||'已存版本';styleScope=lookContext();
- $('proposalNote').hidden=false;set('proposalNote','Agent 草稿 · 等待补充');
+ $('proposalNote').hidden=false;set('proposalNote',seed.local_draft?'本机草稿 · 等待补充':'Agent 草稿 · 等待补充');
  guideVisible(true);
- let fields=seed.missing.map(k=>actionNames[k]||k);
+ let fields=seed.missing.map(k=>draftField(k));
  set('guideTitle',fields.length?'待确认 · '+fields.join('、'):'复核草稿');
  set('guideText','已带入 '+label[style]+' · '+formatName(formats)+' · '+layoutName($('pageWidth').value)+'。'+
    (c.x?'X 为 '+c.x+'。':'')+(c.y?'Y 为 '+[c.y].flat().join('、')+'。':'')+'请依据原表补齐或调整。')
@@ -265,6 +275,8 @@ function syncTools(){
  $('chooseFinish').disabled=!plan||!!anchor||busy||mappingWait;
  $('save').hidden=!!anchor;$('draw').hidden=!!anchor||!st?.native;
  $('versions').hidden=!st?.source;
+ $('park').disabled=!!anchor||busy||mappingWait;
+ $('borrowLook').disabled=!plan||!!anchor||busy||mappingWait;
  $('workspaceTitle').textContent=anchor?'比较两份草图':'核对与选图'
 }
 function clearHistory(){
@@ -285,7 +297,10 @@ function restoreLook(v){
 }
 function travel(from,to){
  if(!from.length||busy)return;
- to.push(selectedLooks());restoreLook(from.pop());lastEdit='';update(0)
+ const undo=from===historyBefore;
+ to.push(selectedLooks());restoreLook(from.pop());lastEdit='';
+ announce(undo?'已撤销上一次外观或图页调整。':'已重做外观或图页调整。');
+ update(0)
 }
 $('undo').onclick=()=>travel(historyBefore,historyAfter);
 $('redo').onclick=()=>travel(historyAfter,historyBefore);
@@ -424,7 +439,7 @@ function beginRefresh(c){
  const key=pictureKey(c);
  if(sourceKey!==key){
   displayCache=null;sketch=null;sourceKey=key;cachedStats=null;clearHistory();
-  timings=[];lookClick=null;resetReadyTiming();$('speed').hidden=true;
+  resetReadyTiming();$('speed').hidden=true;
   if(anchor)resetCompare()
  }
  syncTools();
@@ -508,6 +523,7 @@ function recordPicture(p){
 const changeKey={data_analysis:'数据与分析',chart_semantics:'图形含义',appearance:'外观',delivery:'交付'};
 function changeSummary(a,b){
  const keys=Object.keys(changeKey).filter(k=>a[k]!==b[k]);
+ if(keys.length===1&&keys[0]==='appearance')return '仅变外观，数据、分析、图形含义与交付不变';
  if(keys.includes('data_analysis')&&sourceMetadataOnly(st,b)){
   const others=keys.filter(k=>k!=='data_analysis').map(k=>changeKey[k]);
   return '仅来源标识不同，数据与分析相同'+(others.length?'。另已改变 '+others.join('、'):'')
@@ -674,37 +690,7 @@ function drawDense(p,el,w,h,xx,yy,sx,sy,box){
  if(layerCache.size>=5)layerCache.delete(layerCache.keys().next().value);
  layerCache.set(key,scene);return mount(scene)
 }
-let timings=[],lookClick=null;
-let readyTimings=[],pendingLook=null;
-function resetReadyTiming(){readyTimings=[];pendingLook=null;set('readyLook','')}
-function timingStart(){
- lookClick=performance.now();pendingLook={started:lookClick,serial:sequence+1}
-}
-function timingReady(seq,p){
- if(!pendingLook||seq!==pendingLook.serial||seq!==sequence)return;
- const delta=Math.round((performance.now()-pendingLook.started)*10)/10;
- pendingLook=null;
- if(p.rows.length<=2400)return;
- readyTimings=[...readyTimings.slice(-29),delta];
- const sorted=readyTimings.slice().sort((a,b)=>a-b);
- const stat=q=>sorted[Math.ceil(sorted.length*q)-1];
- $('speed').hidden=false;
- set('readyLook','已完成 '+sorted.length+' 次。操作至复核结束中位 '+stat(.5)+' ms，P95 '+stat(.95)+' ms。包含防抖、来源核对与传输，不含正式绘制。')
-}
-function timingEnd(){
- const ts=lookClick;lookClick=null;
- if(ts==null||!displayCache||displayCache.rows.length<=2400)return;
- const onRows=displayCache.rows,workMs=Math.round((performance.now()-ts)*10)/10;
- requestAnimationFrame(()=>requestAnimationFrame(()=>{
-  if(displayCache?.rows!==onRows||!$('speed'))return;
-  timings=[...timings.slice(-29),[Math.round((performance.now()-ts)*10)/10,workMs]];
-  const sorted=timings.map(pair=>pair[0]).sort((a,b)=>a-b);
-  const sync=timings.map(pair=>pair[1]).sort((a,b)=>a-b);
-  const q=p=>sorted[Math.ceil(p*sorted.length)-1];
-  $('speed').hidden=false;
-  set('elapsedLook','最近 '+sorted.length+' 次切换 · 预览中位 '+q(.5)+' ms，P95 '+q(.95)+' ms。绘制逻辑 P95 '+sync[Math.ceil(sync.length*.95)-1]+' ms。预览按两次动画帧回调估计，后台节流会延长等待。不含原表重编和正式绘制。')
- }))
-}
+// Per-action timing is recorded in response.js.
 function prepareDraftBook(){
  const seed=st.proposal;
  if(!seed?.draft)return;

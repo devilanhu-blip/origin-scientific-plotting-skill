@@ -1,5 +1,5 @@
 {
-  "candidate": "v0.16.0-alpha.1",
+  "candidate": "v0.17.0-alpha.1",
   "authorization": "MAINTAINER_REQUESTED_STAGED_RELEASE",
   "scope": "Origin Studio and the offline two-series workflow. Only listed project files and simulated examples. Third-party software, workstations, experiments and private outcomes excluded.",
   "groups": [
@@ -446,6 +446,23 @@
         "tests/test_p16_advice.py",
         "tests/test_p16_phases.py",
         "tools/prepare_table.py"
+      ]
+    },
+    {
+      "purpose": "v0.17.0-alpha.1 new files",
+      "rights_review": "Project-authored resources, simulated data or tests only.",
+      "files": [
+        "docs/continue.md",
+        "studio/continuation.py",
+        "studio/continue.css",
+        "studio/continue.js",
+        "studio/draft_store.py",
+        "studio/look_transfer.py",
+        "studio/response.js",
+        "studio/timing.py",
+        "tests/test_continuation.py",
+        "tests/test_p17_refresh.py",
+        "tests/test_p17_transfer.py"
       ]
     }
   ]

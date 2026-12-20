@@ -1,0 +1,49 @@
+.returnNote,#whereAmI,.resumeLine{padding:12px 15px;background:#eef7f5;color:#24554e;border:1px solid #cbe4dd;border-radius:10px;overflow-wrap:anywhere;line-height:1.65;margin:10px 0}
+.resumeLine,.resumeBar{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.resumeBar{justify-content:space-between;margin:10px 0}
+#drawerNav .toggle{gap:5px;background:#e4eeec;padding:3px}
+#drawerNav .toggle button{padding:4px 12px;line-height:1.5;min-height:32px}
+#drawerNav .toggle button[aria-pressed=true]{font-weight:700;color:#0b5750}
+#jobCards .showPast{margin-top:auto;align-self:start}
+#drawerNav p{line-height:1.45}
+#jobCards .pastCard{gap:4px}
+#drawerStatus{overflow-wrap:anywhere}
+#targetMap .inkColumn strong{font-size:13px}
+#lookSection .checks{margin:14px 0}
+.scopeCount{display:block;color:#46635f;margin-top:5px;font-variant-numeric:tabular-nums}
+.scopeCount:empty{display:none}
+.resumeLine span{flex:1 1 190px;font-size:13px}
+#draftForm{padding:24px;width:min(570px,94vw);overflow-wrap:anywhere;max-height:88vh}
+#draftForm>label,#draftForm p{margin:15px 0;line-height:1.6}
+#draftReport{flex:1 1 12rem;color:#315e54;max-width:100%}
+#draftForm .row{flex-wrap:wrap}
+#whereAmI input{background:#fff;width:100%;margin:6px 0 12px;font-family:Consolas,monospace}
+#whereAmI p{margin:5px 0}
+#drawerStatus:empty{display:none}
+#drawerStatus{position:static;background:#e6f6f0;color:#164b43;padding:10px 14px;border-radius:8px;z-index:1;overflow-wrap:anywhere}
+#jobCards .verifying{border:1px dashed #c8d8d6;box-shadow:none;min-height:100px;align-items:flex-start;justify-content:flex-start}
+#jobCards .verifying h3{color:#59736e}
+#lookSection,#takeSnapshot,#draftActions{border-top:1px solid #cfddd9;margin-top:17px;padding:15px 2px 6px}
+#lookSection h3{margin:0}
+#targetRows{display:grid;gap:9px;margin:12px 0}
+.mapLine{background:#fff;border:1px solid #d1e0de;display:grid;grid-template-columns:minmax(0,.91fr) minmax(0,1.12fr);align-items:center;border-radius:11px;padding:14px;gap:18px}
+.inkColumn,.inkColumn label,.inkColumn select{min-width:0;width:100%;max-width:100%;line-height:1.5;overflow-wrap:anywhere}
+.inkColumn label{margin:0}
+.penLine{display:flex;align-items:center;gap:8px;font-size:13px;color:#415654;line-height:1.5;margin:6px 0 0}
+.penLine i{display:inline-block;flex:0 0 15px;height:15px;border-radius:50%}
+#targetMap>.row,#draftActions>.row{display:flex;flex-wrap:wrap;gap:12px;margin-top:14px}
+#oldActions .checks{align-items:flex-start;display:flex;gap:9px;line-height:1.6}
+#openSnapshot,#matchPens,#byPosition{margin-top:10px}
+.shareNotes{border-top:1px solid #c8dcda;padding:12px 0 0;margin:12px 0;font-size:13px;overflow-wrap:anywhere}
+.shareNotes summary{color:#175e54;font-weight:600;cursor:pointer}
+.shareNotes code{display:inline-block;margin:0 8px 4px 0;border:1px solid #d9e0df;background:white;border-radius:6px;padding:5px}
+.shareNotes p{line-height:1.65;margin:8px 0}
+#responseDetail{margin-top:10px}
+.perfTable{max-height:240px;overflow:auto;max-width:100%}
+.perfTable td,.perfTable th{font-size:12px;font-variant-numeric:tabular-nums}
+#timingText{min-height:70px;font-size:12px}
+@media(max-width:610px){.mapLine{grid-template-columns:minmax(0,1fr);gap:10px}
+#workDrawer .toolbar,#workDrawer .row{flex-wrap:wrap}
+#workDrawer button{max-width:100%;white-space:normal}
+#drawerStatus{position:static}
+#draftForm{padding:16px}}

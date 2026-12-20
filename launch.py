@@ -40,6 +40,8 @@ def main(argv=None):
                          help="预填完整绘图选项，仍需在页面确认")
     handoff.add_argument("--draft", type=Path, metavar="DRAFT.json",
                          help="带入部分选项，打开页面补齐缺项")
+    handoff.add_argument("--resume-draft", metavar="DRAFT_ID",
+                         help="核对原件后取回本机未完成草稿。可从 --archive 查找。")
     handoff.add_argument("--resume", metavar="RUN_ID",
                          help="重新核对同一原件，取回本地已完成版本的选择，不沿用执行许可")
     handoff.add_argument("--relink", metavar="RUN_ID",
@@ -73,9 +75,9 @@ def main(argv=None):
         return 0
     from studio.selection import ChoiceError, DEMO, RUNS, Studio
 
-    if any(a is not None for a in (args.review, args.draft, args.resume, args.relink)) and (
+    if any(a is not None for a in (args.review, args.draft, args.resume, args.relink, args.resume_draft)) and (
             not args.csv or args.demo or args.worker is not None):
-        parser.error("--review、--draft、--resume 或 --relink 需要单独提供本机 CSV 或 XLSX 数据路径")
+        parser.error("--review、--draft、--resume、--resume-draft 或 --relink 需要单独提供本机 CSV 或 XLSX 数据路径")
     if any(a is not None and not RUN_NAME.fullmatch(a) for a in (args.resume,args.relink)):
         parser.error("--resume 和 --relink 仅接受本机任务编号，请不要提供目录或路径")
     if args.sheet is not None or args.cell_range is not None:
@@ -143,6 +145,9 @@ def main(argv=None):
                 from studio.drafts import draft
                 from studio.review import read_request
                 draft(studio, read_request(args.draft, draft=True))
+            if args.resume_draft is not None:
+                from studio.draft_store import restore
+                restore(studio, archive or studio.runs, args.resume_draft, session=studio.session_id)
             if args.resume is not None:
                 from studio.versions import resume
                 resume(studio, args.resume)
@@ -156,6 +161,9 @@ def main(argv=None):
             if args.review and "仅接受绘图选项" in msg:
                 msg += "。只给用途或使用 purpose 字段时请用 --draft。"
             blocked(msg, "prepare", exc.diagnostics)
+    if not args.start:
+        where = "明确指定的工作区" if workspace else "本次解压目录中的 runs。启动向导默认用另一目录"
+        print("结果保存在" + where + "。可在页面的“最近工作”核对所在位置。",file=sys.stderr,flush=True)
     return serve(studio, show=not args.no_browser, once=args.once)
 
 

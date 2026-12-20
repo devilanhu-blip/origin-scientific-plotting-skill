@@ -1,6 +1,8 @@
 """Read verified local publications in place and rebuild unprivileged selections."""
 from copy import deepcopy
 from datetime import datetime
+import hashlib
+import heapq
 from pathlib import Path, PureWindowsPath
 import re
 
@@ -257,13 +259,33 @@ def _visible_pens(plan):
     return pens
 
 
+def _verified_parent_relocation(previous,parent,marker,receipt,prior,plan,index):
+    """Check a data-only claim using just the direct parent's local publication."""
+    current=plan["data_analysis"]
+    if not _data_relocated(prior["data_analysis"],current,plan["digests"]["data_analysis"]):
+        return False
+    hashes=marker["sha256"]
+    require(marker["action"] in ("plan","native") and all(_digest(h) for h in hashes.values()),
+            "父版记录不完整")
+    require(prior["digests"]["data_analysis"]==digest(prior["data_analysis"])
+            and plan["digests"]["data_analysis"]==digest(current),"来源与数据摘要不符")
+    # No inspect_run or description here: parent paths from older generations
+    # cannot extend this check beyond the current result root.
+    _,evidence,read_only=_check_record(previous,marker,hashes,receipt,prior)
+    checked={**hashes,**index,"published.json":parent["published_sha256"]}
+    if marker["action"]=="native":
+        checked.update(evidence["generated_sha256"])
+    _check_again(previous,checked)
+    return not read_only
+
+
 def _parent_pens(folder,parent,plan,pens):
     """Check one local parent directly. Never walk its ancestry or open its source."""
     previous=_folder(folder.parent,parent["run"])
     marker=_read(previous/"published.json",parent["published_sha256"])
     require(marker["schema"]=="studio.published/1" and marker["status"]=="done"
             and marker["plan_id"]==parent["plan_id"],"父版记录不一致")
-    _check_index(previous,marker)
+    index=_check_index(previous,marker)
     hashes=marker["sha256"]
     require(_digest(hashes["plan.json"]) and _digest(hashes["confirmation.json"]),"父版摘要不完整")
     receipt=_read(previous/"confirmation.json",hashes["confirmation.json"])
@@ -283,11 +305,17 @@ def _parent_pens(folder,parent,plan,pens):
         pairs.append(("fit_line",earlier[-1],pens[-1]))
     changes=[dict(slot=slot,field=key,before=a[key],after=b[key])
              for slot,a,b in pairs for key in sorted(a.keys() & b.keys()) if a[key]!=b[key]]
+    try:
+        relocated=_verified_parent_relocation(previous,parent,marker,receipt,prior,plan,index)
+    except FAILURES:
+        # Historical pens have their own proof. Never infer equality of
+        # measurements from it when the separate data check is incomplete.
+        relocated=False
     require(_folder(folder.parent,parent["run"])==previous
             and _hash(previous/"published.json")==parent["published_sha256"]
             and _hash(previous/"confirmation.json")==hashes["confirmation.json"]
             and _hash(previous/"plan.json")==hashes["plan.json"],"父版在核验中发生变化")
-    return changes
+    return changes,relocated
 
 
 def description(plan,marker,run_id,*,folder=None):
@@ -307,14 +335,15 @@ def description(plan,marker,run_id,*,folder=None):
         summary+=" · 含半宽"
     pens=_visible_pens(plan)
     changed_pens=[]
+    relocated=False
     if parent is not None and folder is not None:
         try:
-            changed_pens=_parent_pens(folder,parent,plan,pens)
+            changed_pens,relocated=_parent_pens(folder,parent,plan,pens)
         except FAILURES:
             # A missing, moved or damaged parent cannot invalidate this verified run.
             pass
     return dict(method=method,title=title,summary=summary,changed=changed,
-                pens=pens,changed_pens=changed_pens)
+                pens=pens,changed_pens=changed_pens,data_relocated=relocated)
 
 
 def _published_files(hashes):
@@ -401,6 +430,38 @@ def inspect_run(runs,run_id,*,details=False):
                     title="无法核对的任务",summary="请保留原目录，核对原件和发布记录。")
 
 
+def browse(runs,*,limit=7,offset=0):
+    """Page opaque receipt fingerprints only. Every detail still requires _inspect."""
+    require(type(limit) is int and 1<=limit<=20 and type(offset) is int and 0<=offset<=1_000_000,
+            "请按每页 1–20 条查询历史记录。")
+    base=_root(runs)
+    if not base.exists():
+        return []
+    try:
+        ids=(p.name for p in base.iterdir() if _run(p.name))
+        selected=heapq.nlargest(offset+limit,ids,key=lambda n:n.split("_",1)[1])[offset:]
+    except OSError as exc:
+        raise ChoiceError("无法列出所选工作区") from exc
+    entries=[]
+    for identifier in selected:
+        row=dict(run_id=identifier,can_view=False,can_relink=False)
+        try:
+            folder=_folder(base,identifier)
+            marker=folder/"published.json"
+            require(not redirected(marker) and marker.is_file(),"未找到完成记录。")
+            with marker.open("rb") as stream:
+                raw=stream.read(65537)
+            require(0<len(raw)<=65536 and not redirected(marker) and _folder(base,identifier)==folder,
+                    "完成记录大小或位置异常。")
+            row.update(status="pending",pending=True,published_sha256=hashlib.sha256(raw).hexdigest(),
+                       title="待核对的历史记录",summary="核验成功后可查看详情。")
+        except FAILURES:
+            row.update(status="invalid",pending=False,published_sha256=None,title="无法核对的任务",
+                       summary="请核对任务目录和完成记录。")
+        entries.append(row)
+    return entries
+
+
 def recent(runs,*,limit=20,offset=0):
     require(type(limit) is int and limit>0 and type(offset) is int and offset>=0,"分页范围无效")
     base=_root(runs)
@@ -416,13 +477,17 @@ def recent(runs,*,limit=20,offset=0):
     return [inspect_run(base,identifier) for identifier in ids[offset:offset+limit]]
 
 
-def _location_only(data,source,data_sha256,changed):
+def _data_relocated(data,source,data_sha256):
     """Compare every stored field using the same canonical digest as the compiler."""
-    if changed!=["data_analysis"] or data_sha256 is None:
+    if not _digest(data_sha256):
         return False
     location={k:source[k] for k in ("name","source_ref")}
     return (any(data[k]!=v for k,v in location.items())
             and digest({**data,**location})==data_sha256)
+
+
+def _location_only(data,source,data_sha256,changed):
+    return changed==["data_analysis"] and _data_relocated(data,source,data_sha256)
 
 
 def relink(studio,runs,run_id,*,browser_sha256=None,replacement_preset=None,expected_published_sha256=None):
@@ -470,9 +535,10 @@ def relink(studio,runs,run_id,*,browser_sha256=None,replacement_preset=None,expe
             if seed["style"]!=plan["appearance"]:
                 changed.append("appearance")
         data_sha256=now["digests"]["data_analysis"] if now else None
+        relocated=_data_relocated(data,candidate.source,data_sha256)
         rebinding=dict(source_changed=str(original.resolve())!=data["source_ref"],
                        data_sha256=data_sha256,
-                       location_only=_location_only(data,candidate.source,data_sha256,changed),
+                       data_relocated=relocated,location_only=relocated and changed==["data_analysis"],
                        location_changed=str(folder.resolve())!=receipt["target"],
                        mode_changed=studio.browser_import!=(receipt["source_mode"]=="browser"),
                        style_replaced=replacement_preset is not None,changed=changed,

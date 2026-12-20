@@ -36,9 +36,9 @@ def _restore_form_types(studio, session, choice):
     """
     prior = getattr(studio, "proposal", None)
     if (not prior or session != studio.session_id or prior[0] != session
-            or not isinstance(choice, dict) or prior[1].get("draft")):
+            or not isinstance(choice, dict) or (prior[1].get("draft") and not prior[1].get("local_draft"))):
         return choice
-    seed = prior[1]
+    seed = prior[1].get("choice",{}) if prior[1].get("local_draft") else prior[1]
     result = choice.copy()
 
     def restore_number(sent, original):
@@ -240,7 +240,8 @@ def picker_page(token):
     page = HTML.read_text("utf8")
     for name in ("picker.css", "picker.js", "samples.js", "kinetics.js", "continuous.js", "checks.js",
                  "composition.css", "composition.js", "workspace.css", "workspace.js", "study.css", "study.js",
-                 "inverse.css", "inverse.js", "instrument.js", "finish.js", "finish.css", "phase_picker.js"):
+                 "inverse.css", "inverse.js", "instrument.js", "finish.js", "finish.css", "phase_picker.js",
+                 "continue.js", "continue.css", "response.js"):
         text = HTML.with_name(name).read_text("utf8")
         flag = "/*__" + name.upper().replace(".", "_") + "__*/"
         require(page.count(flag) == 1 and text.strip(), "选图台组件不完整")
@@ -289,6 +290,7 @@ class App:
         self.studio = studio
         self.once = once
         self.lock = threading.RLock()
+        self.card_checks = threading.BoundedSemaphore(2)
         self.files = {}
         self.access = {}
         self.job = {"status": "idle"}
@@ -381,7 +383,7 @@ class App:
             same_inputs = False
             if parent:
                 rebind = self.studio.proposal[1].get("rebinding") or {}
-                if rebind.get("location_only"):
+                if rebind.get("location_only") or rebind.get("data_relocated"):
                     same_inputs = rebind.get("data_sha256") == json.loads(
                         (folder / "plan.json").read_text("utf8"))["digests"]["data_analysis"]
             index = seal_publication(folder, action, approved_id, written, docs, receipt["native_execution"], parent)
@@ -592,8 +594,24 @@ class App:
             "folder": set(),
             **{name: fields.copy() for name,fields in workspace_api.ACTIONS.items()},
         }
+        if key == "verify-card":
+            # A slow historical snapshot must not monopolize the active selection.
+            # No names or file links are issued until a complete, fresh verification.
+            with self.card_checks:
+                with self.lock:
+                    require(set(data)==keys[key] and not self.closing and not self.complete
+                            and self.job["status"]!="running","记录查看已失效。")
+                    self.check_location()
+                    root=workspace_api._root(self.studio,data["scope"])
+                card=workspace_api.continuation._verified(
+                    root,data["run_id"],data["published_sha256"],False)[0]
+                with self.lock:
+                    require(not self.closing and not self.complete and self.job["status"]!="running"
+                            and root==workspace_api._root(self.studio,data["scope"]),
+                            "工作区状态已变化。")
+                    return card
         with self.lock:
-            if key in ("submit", "range", "source-page", "group-options", "phase-options", "partition-options", "recipe-area", "resume", "versions", "relink") and self.studio.browser_import:
+            if (key in workspace_api.continuation.USES_FILE or key in ("submit", "range", "source-page", "group-options", "phase-options", "partition-options", "recipe-area", "resume", "versions", "relink")) and self.studio.browser_import:
                 keys[key].add("browser_sha256")
             require(key in keys and set(data) == keys[key], "不支持的请求")
             require(not self.closing and not self.complete, "当前选择会话已结束")
@@ -602,8 +620,8 @@ class App:
             if key not in ("close","cancel","environment"):
                 self.check_location()
             if (self.prepared and self.prepared["source"]==s.path and
-                    key in ("offer","preview","refresh-look","submit","save-style","save-finish","source-page",
-                            "resume","reload","group-options","phase-options","partition-options")):
+                    (key in workspace_api.continuation.USES_FILE or key in ("offer","preview","refresh-look","submit","save-style","save-finish","source-page",
+                            "resume","reload","group-options","phase-options","partition-options"))):
                 try:
                     import_table.verify_copy(self.prepared)
                 except (OSError, ChoiceError) as exc:

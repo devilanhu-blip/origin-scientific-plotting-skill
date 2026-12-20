@@ -7,7 +7,7 @@ function timeText(value){
  return value.replace('T',' ').slice(0,16)
 }
 function versionChanges(row){
- const changes=(row.changed||[]).map(k=>k==='data_analysis'?'来源、数据或分析':changeKey[k]||'其他设置');
+ const changes=(row.changed||[]).map(k=>k==='data_analysis'?(row.data_relocated?'仅来源位置或名称':'来源、数据或分析'):changeKey[k]||'其他设置');
  const precise=(row.changed_pens||[]).slice(0,4).map(formatPenChange);
  if((row.changed_pens||[]).length>4)precise.push('另有 '+(row.changed_pens.length-4)+' 项');
  return changes.length?'相较上版 · '+[...changes,...precise].join('、'):''
@@ -51,7 +51,7 @@ function workspaceSetup(data){
 }
 function sourceMetadataOnly(data,digests){
  const r=data.proposal?.rebinding;
- return !!(r?.location_only&&r.data_sha256&&r.data_sha256===digests?.data_analysis)
+ return !!((r?.location_only||r?.data_relocated)&&r.data_sha256&&r.data_sha256===digests?.data_analysis)
 }
 function sourceRevision(data,current=null){
  const node=$('sourceRenewed');node.replaceChildren();
@@ -69,9 +69,16 @@ function sourceRevision(data,current=null){
      '本次输入或分析已调整，请核对当前选项与原行。':
      relink.data_sha256?'已按同一份原件重新计算。'+(note.length?'请核对以下类别的差异　'+note.join('、')+'。':''):
      '原表字节一致，仍有科学条件需要重新确认。');
- node.append(part('strong','从旧版重新关联'),
-  part('span',changes.length?'这次已改变 '+changes.join('、')+'。':'原件位置与选入方式相同。'),
-  part('span',proof+relink.notice))
+ const archived=data.proposal.from_snapshot;
+ node.append(part('strong',archived?'继续归档版':'从旧版重新关联'));
+ if(archived){
+  node.append(part('span',relink.notice));
+  const modified=current&&relink.data_sha256&&current.digests.data_analysis!==relink.data_sha256;
+  if(modified||!relink.data_sha256)node.append(part('span',modified?'当前分析已调整，请按本表核对。':'方法仍需重新核对。'))
+ }else{
+  node.append(part('span',changes.length?'这次已改变 '+changes.join('、')+'。':'原件位置与选入方式相同。'),
+   part('span',proof+relink.notice))
+ }
  if(relink.pen_changes?.length&&(!current||current.plan_id===data.proposal.plan_id)){
   const list=part('ul','');
   for(const item of relink.pen_changes){
@@ -130,6 +137,7 @@ function showDelivery(r){
  set('indexHint',(once?'会话结束后仍可打开索引。':'可直接打开下列文件，也可保留索引路径。')+
     '移动时保留整个任务目录，含原件副本。对外分享前请单独选择允许提供的文件。');
  groupFiles($('itemLinks'),r.files,!once);
+ shareNote($('itemLinks'),r.action==='native',r.files,isWorkbook(),true);
  $('checkList').append(part('dt','本机索引　result.html'),part('dd',r.index.sha256))
 }
 async function openCheck(){
@@ -210,7 +218,7 @@ function makeCard(row,seq){
    }).catch(e=>{if(seq===drawerSeq)display.textContent=e.message})
   }
   const choice=part('button',row.read_only?'查看旧记录':row.action==='native'?'查看已验成果':'查看已验计划','showPast');
-  choice.setAttribute('aria-label',choice.textContent+' · '+row.title+' · '+row.summary);
+  choice.setAttribute('aria-label',choice.textContent+' · '+row.title+' · '+row.summary+' · '+brief(row)+' · '+row.run_id.slice(-8));
   choice.onclick=()=>openDetails(row);card.append(choice)
  }else{
   card.append(part('p',row.issue,'blocked'),part('small',row.run_id))
@@ -218,30 +226,63 @@ function makeCard(row,seq){
  return card
 }
 async function listJobs(){
- const seq=++drawerSeq;
- $('archiveView').hidden=true;$('drawerNav').hidden=false;$('fallbackSource').hidden=false;
+ const seq=++drawerSeq,started=performance.now(),waitLabel=draftTab?'草稿':'记录';
+ const focused=document.hasFocus(),visible=document.visibilityState==='visible';
+ $('historyPerf').hidden=true;set('scopeCount','');
+ cancelBrushMap();focusedDraft=focusedVersion=null;
+ $('archiveView').hidden=true;$('drawerNav').hidden=false;$('fallbackSource').hidden=draftTab;
  $('localScope').setAttribute('aria-pressed',String(scope==='current'));
  $('pastScope').setAttribute('aria-pressed',String(scope==='archive'));
  $('pastScope').hidden=!archiveAvailable;
- $('jobCards').replaceChildren();$('jobsPager').hidden=true;
- set('drawerTitle','最近工作');set('drawerStatus','正在按目录核对任务记录和文件摘要…');
- set('archiveNote',scope==='archive'?'旧工作区只读。重新关联后，保存到当前工作区。':
-    '点开单项查看表名和样品。若工作区不同，请在启动向导中指定旧目录。');
+ $('draftTab').setAttribute('aria-pressed',String(draftTab));
+ $('jobTab').setAttribute('aria-pressed',String(!draftTab));
+ $('manageLooks').hidden=draftTab;$('revealPage').closest('label').hidden=draftTab;
+ $('jobCards').replaceChildren();$('jobsPager').hidden=true;$('jobCards').removeAttribute('aria-busy');
+ set('drawerTitle',draftTab?'草稿':borrowIntent?'选择要借用点线的记录':'最近工作');
+ set('drawerStatus','正在查找本页'+waitLabel+'…');
+ set('archiveNote',scope==='archive'?'仅查看指定的旧工作区。取回或借用后，新版写入当前工作区。':
+    draftTab?'草稿仅保留已填选项，补齐时需要同内容的原表。':'只查当前工作区。默认隐藏表名与样品。未核完的记录不能取用。');
  try{
-  const list=await api('recent',{scope,offset});
+  const list=await api(draftTab?'draft-list':'browse',{scope,offset});
   if(seq!==drawerSeq)return;
-  for(const item of list.entries)$('jobCards').append(makeCard(item,seq));
-  if(list.entries.length){
-   set('jobsPage','第 '+(offset/6+1)+' 页');
-   $('newerJobs').disabled=offset===0;$('olderJobs').disabled=!list.more;
-   $('jobsPager').hidden=offset===0&&!list.more;set('drawerStatus','')
-  }else{
-   $('jobsPager').hidden=offset===0;$('olderJobs').disabled=true;$('newerJobs').disabled=offset===0;
-   set('drawerStatus',scope==='archive'?'旧目录没有可识别的任务。':'还没有保存过任务。选入一张表，先试一份离线计划。')
+  set('scopeCount',list.entries.length?'第 '+(offset+1)+'–'+(offset+list.entries.length)+' 条'+(list.more?'　·　还有较早记录':'　·　共 '+(offset+list.entries.length)+' 条'):'');
+  const pending=[];
+  for(const item of list.entries){
+   if(draftTab){$('jobCards').append(draftCard(item));continue}
+   if(!item.pending){$('jobCards').append(makeCard({...item,issue:'无法核对发布记录或位置。'},seq));continue}
+   const slot=part('article','','pastCard verifying');
+   slot.append(part('span','待核对','pastTag'),part('h3','核对中…'),part('small',item.run_id.slice(-8)));
+   $('jobCards').append(slot);pending.push({item,slot})
   }
+  set('jobsPage','第 '+(offset/8+1)+' 页');
+  $('jobsPager').hidden=offset===0&&!list.more;
+  $('newerJobs').disabled=offset===0;$('olderJobs').disabled=!list.more;
+  const first=Math.round(performance.now()-started);
+  if(!list.entries.length){
+   set('drawerStatus',(scope==='archive'?'指定旧工作区':'当前工作区')+'没有'+(offset?'更早的':'可列出的')+waitLabel+'。请检查上方目录，或从原表开始。');
+   await showWhere(true);return
+  }
+  $('jobCards').setAttribute('aria-busy',String(!!pending.length));
+  if(!pending.length){set('drawerStatus',draftTab?'':'没有可核对的完整发布记录。');return}
+  set('drawerStatus','已列出本页。逐项复核文件，先核完的可先打开。');
+  let count=0,firstChecked;
+  for(const {item,slot} of pending){
+   if(seq!==drawerSeq)return;
+   let checked;
+   try{checked=await api('verify-card',inspectInput(item))}
+   catch(e){checked={run_id:item.run_id,issue:e.message,title:'未能核对本版',summary:'文件或位置发生变化，请重新核对。'}}
+   if(seq!==drawerSeq)return;
+   slot.replaceWith(makeCard(checked,seq));count++;
+   if(count===1)firstChecked=Math.round(performance.now()-started)
+  }
+  $('jobCards').setAttribute('aria-busy','false');
+  const elapsed=Math.round(performance.now()-started);
+  set('drawerStatus','本页核对结束。');
+  recordHistory(scope,offset,pending.length,first,firstChecked,elapsed,focused,visible)
  }catch(e){if(seq===drawerSeq)set('drawerStatus',e.message)}
 }
-function openWork(){
+function openWork(borrow=false){
+ borrowIntent=borrow===true;draftTab=false;showWhere(false);
  if(busy)return;
  if(anchor)return announce('请先采用一版或取消比较，再打开最近工作。',true);
  $('revealPage').checked=false;offset=0;scope='current';
@@ -254,7 +295,8 @@ async function openDetails(row){
  try{
   const item=await api('inspect-run',inspectInput(row));
   if(seq!==drawerSeq)return;
-  focusedVersion=item;
+  focusedDraft=null;focusedVersion=item;cancelBrushMap();
+  $('draftActions').hidden=true;
   $('jobCards').replaceChildren();
   $('drawerNav').hidden=$('jobsPager').hidden=$('fallbackSource').hidden=true;$('archiveView').hidden=false;
   set('drawerTitle',item.title);
@@ -280,8 +322,11 @@ async function openDetails(row){
   $('oldActions').hidden=!!item.read_only||(!item.can_relink&&!item.missing_style);
   $('legacyFallback').hidden=!!item.read_only||!item.style_ref;$('fallbackLook').value='';
   $('useOpened').disabled=!st?.source||!st?.session;
+  shareNote(dst,item.action==='native',item.files,item.source_format==='xlsx',true);
+  snapshotOptions(item);
   set('drawerStatus',item.issue||(item.style_ref?'若当前工作区没有原预设，请明确指定替代外观。':''));
-  $('workDrawer').scrollTop=0;$('backList').focus({preventScroll:true})
+  $('workDrawer').scrollTop=0;$('backList').focus({preventScroll:true});
+  if(borrowIntent&&!$('matchPens').disabled)await $('matchPens').onclick()
  }catch(e){if(seq===drawerSeq)set('drawerStatus',e.message)}
 }
 function closeDrawer(){
@@ -292,12 +337,14 @@ $('openWorkspace').onclick=openWork;
 $('closeDrawer').onclick=closeDrawer;
 $('workDrawer').oncancel=ev=>{if(changingLink)ev.preventDefault()};
 $('workDrawer').onclose=()=>{
- ++drawerSeq;focusedVersion=null;$('jobCards').replaceChildren();$('oldDetails').replaceChildren();
+ ++drawerSeq;focusedDraft=focusedVersion=null;cancelBrushMap();$('jobCards').replaceChildren();$('oldDetails').replaceChildren();
+ if(refreshAfterDrawer&&!busy&&st?.source)update(0);
+ refreshAfterDrawer=false;borrowIntent=false;
  $('revealPage').checked=false
 };
 $('backList').onclick=$('reloadJobs').onclick=$('revealPage').onchange=listJobs;
-$('olderJobs').onclick=()=>{offset+=6;listJobs()};
-$('newerJobs').onclick=()=>{offset=Math.max(0,offset-6);listJobs()};
+$('olderJobs').onclick=()=>{offset+=8;listJobs()};
+$('newerJobs').onclick=()=>{offset=Math.max(0,offset-8);listJobs()};
 for(const id of ['localScope','pastScope'])$(id).onclick=()=>{
  scope=id==='localScope'?'current':'archive';offset=0;$('revealPage').checked=false;listJobs()
 };
@@ -306,10 +353,17 @@ $('locateOriginal').onclick=()=>{$('linkFile').value='';$('linkFile').click()};
 $('linkFile').onchange=()=>{const f=$('linkFile').files[0];if(f)associate(f)};
 $('useOpened').onclick=()=>associate(null);
 
-async function associate(file){
- if(busy||!focusedVersion||changingLink||focusedVersion.read_only)return;
- const choice=focusedVersion,drawer=$('workDrawer');
- const req={...inspectInput(choice),replacement_preset:$('fallbackLook').value||null};
+async function associate(file,useSnapshot=false){
+ if(busy||(!focusedVersion&&!focusedDraft)||changingLink||focusedVersion?.read_only)return;
+ const choice=focusedDraft||focusedVersion,drawer=$('workDrawer');
+ const req=focusedDraft?{scope,draft_id:focusedDraft.draft_id}:
+     {...inspectInput(choice),replacement_preset:$('fallbackLook').value||null};
+ if(useSnapshot){
+  if(!choice.can_use_snapshot||!$('allowSnapshot').checked)return;
+  req.use_snapshot=true
+ }
+ refreshAfterDrawer=false;cancelBrushMap();
+ $('backList').disabled=$('closeDrawer').disabled=true;
  changingLink=true;clearTimeout(timer);++sequence;plan=null;lock(true);
  $('save').disabled=$('draw').disabled=true;
  set('drawerStatus','核对原件、选区、画笔与原始记录…');$('archiveView').inert=true;
@@ -322,19 +376,25 @@ async function associate(file){
   }
   const current=imported||st;
   const args={...req,session:current.session};
-  if(current.browser_import)args.browser_sha256=await originalDigest(current.source);
-  const result=await api('relink',args);
+  if(!useSnapshot&&current.browser_import)args.browser_sha256=await originalDigest(current.source);
+  const result=await api(focusedDraft?'restore-draft':useSnapshot?'from-snapshot':'relink',args);
+  if(useSnapshot)browserFile=null;
   drawer.close();lock(false);clearHomeChoice();
   await load('resume',null,{...result.state,proposal:result.proposal});
   $('work').scrollIntoView({block:'start'})
  }catch(e){
   set('drawerStatus',e.message);
   lock(false);
+  const why=(focusedDraft?'草稿':'旧版')+'未取回。'+e.message;
+  announce(why,true);
   if(imported){
    await load('import',file,imported)
-  }else if(st?.source)unavailable('旧版未取回。请核对所选的文件、区域和预设。',true)
+  }else if(st?.source)unavailable(why,true)
  }finally{
-  $('archiveView').inert=false;changingLink=false;lock(false);$('useOpened').disabled=!st?.source
+  $('archiveView').inert=false;changingLink=false;lock(false);$('useOpened').disabled=!st?.source;
+  $('backList').disabled=$('closeDrawer').disabled=false;
+  if(focusedDraft)$('draftHere').disabled=!st?.source;
+  if(focusedVersion&&st?.source?.sha256!==focusedVersion.source_digest)$('useOpened').disabled=true;
  }
 }
 

@@ -99,6 +99,27 @@ def inverse_details(data, native):
     return ''.join(sections)
 
 
+def sharing(data, docs, native):
+    """Show the smallest useful file set without moving or transmitting anything."""
+    figures = [item["path"] for item in docs if item["purpose"] == "delivery" and
+               item["path"].endswith((".png", ".pdf"))]
+    parts = []
+    if native:
+        parts.append("只给图时，核对图题、图例与样品名后，从交付目录单选一份所需图件。")
+        parts.extend(figures)
+        parts.append("需要对方改图时再加工程。OPJU 内含数值、列名和图例，可能含样号。")
+    else:
+        parts.append("本版只存选择，没有可分享的正式图件或工程。需实绘时，请从最近工作取回并重新确认。")
+    if data.get("format") == "xlsx":
+        parts.append("本机保留整本工作簿副本，包含本次未选区域以及可能存在的其他工作表。")
+    else:
+        parts.append("本机保留整份 CSV 或本次整理值表，可能含未选择的列和备注。")
+    if data.get("inverse") or data.get("job") or data.get("replicates"):
+        parts.append("本版记录包含样号、原行或重复编号等明细。")
+    parts.append("报告与索引只记录生成时的结果。另存或编辑 OPJU 后不会同步更新。整包和工作区包含私有记录，请勿直接对外提供。")
+    return parts
+
+
 def document(folder, action, plan_id, written, docs):
     plan_raw=(folder/"plan.json").read_bytes()
     require(hashlib.sha256(plan_raw).hexdigest()==written["plan.json"],"索引待核的计划已变化")
@@ -141,6 +162,7 @@ def document(folder, action, plan_id, written, docs):
         if groups[key]:
             sections.append(f'<section><h2>{name}</h2><div class="links">{"".join(groups[key])}</div></section>')
     require(bool(groups["delivery"])==native,"交付项与本次动作不匹配")
+    sharing_note="".join("<p>"+escape(line)+"</p>" for line in sharing(d,docs,native))
     snapshot=snapshot_name(d)
     data_section=f'<p>横轴　{escape(x)}　　纵轴　{escape(y)}</p>'+(
         f'<p>系列　{escape(labels)}</p>' if labels else '')
@@ -205,6 +227,7 @@ th{{position:sticky;top:0;background:#e1efeb}}td:first-child{{white-space:pre-wr
 <h1>{result}</h1><p>{escape(title)}　·　{escape(description)}</p>
 {data_section}<p class="detail">{guide}</p>
 {"".join(sections)}
+<details><summary>要给别人看，最少选哪些文件？</summary>{sharing_note}</details>
 <div class="images">{"".join(previews)}</div>
 <details><summary>任务与文件校验</summary><p>{escape(folder.name)}</p><dl><dt>计划编号</dt><dd>{escape(plan_id)}</dd>
 {"".join(proofs)}</dl></details>

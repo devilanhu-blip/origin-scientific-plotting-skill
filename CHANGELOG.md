@@ -1,5 +1,9 @@
 # Changes
 
+## v0.17.0-alpha.1 · Resume verified work and match pens by sample
+
+[Return to a draft or an archived measurement](docs/continue.md). Keep your workspace in view, verify a past input before continuing and map pens onto a new table by sample. Check the sharing guidance before giving anyone an editable project.
+
 ## v0.16.0-alpha.1 · Compare output layouts using your own measurements
 
 [Choose a finished layout from the same data](docs/this-table.md). Preview two measurements across shared phases, inspect each original row and adjacent pair, and compare print, single-column and presentation layouts. A separate instrument-text assistant can prepare a traceable value copy after review. Neither suggested columns nor a layout choice authorize a scientific operation.

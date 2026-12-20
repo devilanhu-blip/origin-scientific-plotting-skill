@@ -5,6 +5,8 @@ description: Plot experimental CSV or XLSX data with Origin Studio. 核对实验
 
 # Origin scientific plotting
 
+Check [workspace continuity](../../../docs/continue.md) before reopening any work. Supply a workspace explicitly across launches. A draft or a verified archived snapshot never carries permission to draw. A snapshot represents the earlier input and can differ from the current file. For changed data, build a fresh selection and confirm every sample before borrowing pens. Share only the explicitly requested outputs.
+
 Run from the root of the complete checkout using the operator's Python. Check [available profiles](../../../docs/capabilities.md) when a task is ambiguous. Keep all source and output files local. Use SIMULATED for synthetic examples, MEASURED for acquired readings and PROCESSED for previously calculated real columns. Never infer upstream measurements, units, errors or a model.
 
 ## Handoff to the local picker

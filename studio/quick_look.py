@@ -1,4 +1,4 @@
-"""One bounded, immutable cache for verified large CSV scatter previews."""
+"""One immutable cache for verified shared-X CSV scatter and line+symbol previews."""
 from dataclasses import dataclass
 import hashlib
 import json
@@ -9,7 +9,7 @@ from .source import is_managed_csv
 
 VISUAL = frozenset(("preset","page","formats","style_order","style_overrides","style_ref"))
 BASIC = frozenset(("data_kind","x","y","x_unit","y_unit","y_quantity","labels",
-                   "kind","connect","expected_sha256"))
+                   "kind","connect","connect_reason","expected_sha256"))
 TTL = 600
 MIN_ROWS = 2400
 
@@ -19,8 +19,15 @@ def _encoded(value):
 
 
 def _science(request):
-    if (set(request)-BASIC-VISUAL or request.get("kind","scatter")!="scatter"
-            or request.get("connect",False) is not False or type(request.get("x")) is not str):
+    if set(request)-BASIC-VISUAL or type(request.get("x")) is not str:
+        return None
+    if request.get("kind","scatter")=="scatter":
+        if request.get("connect",False) is not False or "connect_reason" in request:
+            return None
+    elif request.get("kind")=="linesymbol":
+        if request.get("connect") is not True or type(request.get("connect_reason")) is not str:
+            return None
+    else:
         return None
     return _encoded({k:v for k,v in request.items() if k not in VISUAL})
 
@@ -62,8 +69,10 @@ class VerifiedScatter:
     def capture(cls,session,path,browser_import,request,plan,now):
         data=plan["data_analysis"]
         chart=plan["chart_semantics"]
-        if (path.suffix.casefold()!=".csv" or is_managed_csv(path) or plan["compiler_version"] not in ("P1","P2")
-                or len(data["rows"])<=MIN_ROWS or chart["kind"]!="scatter" or chart["connect"]
+        profile=(plan["compiler_version"],chart["kind"],chart["connect"])
+        if (path.suffix.casefold()!=".csv" or is_managed_csv(path)
+                or profile not in (("P1","scatter",False),("P2","scatter",False),("P3","linesymbol",True))
+                or len(data["rows"])<=MIN_ROWS
                 or data["model"]!="none" or data["error_bindings"] or data["transformations"]
                 or "traces" in chart or "segments" in chart or data.get("format")=="xlsx"):
             return None

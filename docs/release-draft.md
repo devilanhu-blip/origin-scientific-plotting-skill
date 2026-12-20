@@ -1,11 +1,11 @@
-# v0.16.0-alpha.1 · Compare output layouts using your own measurements
+# v0.17.0-alpha.1 · Resume verified work and match pens by sample
 
-[Choose a finished layout from the same data](https://github.com/devilanhu-blip/origin-scientific-plotting-skill/blob/v0.16.0-alpha.1/docs/this-table.md). Preview two measurements across shared phases, inspect each original row and adjacent pair, and compare print, single-column and presentation layouts. A separate instrument-text assistant can prepare a traceable value copy after review. Neither suggested columns nor a layout choice authorize a scientific operation.
+[Return to a draft or an archived measurement](https://github.com/devilanhu-blip/origin-scientific-plotting-skill/blob/v0.17.0-alpha.1/docs/continue.md). Keep your workspace in view, verify a past input before continuing and map pens onto a new table by sample. Check the sharing guidance before giving anyone an editable project.
 
-[用自己的表选成品](https://github.com/devilanhu-blip/origin-scientific-plotting-skill/blob/v0.16.0-alpha.1/docs/this-table.md)。双列温程和样品循环可以一起核对坐标、分组与原行，先看原始点，再决定是否相连。在同一张表上比较黑白打印、论文单栏和组会宽屏。仪器导出的文本可以先查看读法，再确认创建有行号对照的新副本。
+[隔天继续工作](https://github.com/devilanhu-blip/origin-scientific-plotting-skill/blob/v0.17.0-alpha.1/docs/continue.md)。选项没填完可存为草稿。完成的计划可以明确选择归档快照，重新核对后绘制。换表时按样品、原列和阶段确认点线对应。交付页会标明只分享图件时应选哪些文件。
 
-Simulated checks cover two Y columns with two or three explicit phases, acquisition-order trace boundaries, repeated positions, CSV origin rows and selected XLSX regions. A preparation preview requires explicit acceptance and unchanged inputs before writing a new value table. Browser page frames are estimates. Actual output size and editable plots require the supported local Windows and Origin profile. No claims about external human success rates, other instruments or other hosts.
+Simulated checks cover original input and range verification, opt-in snapshot recovery, missing styles, same-unit channel changes, independent pen mapping, read-only archives and draft integrity. Ordinary shared-X CSV point-and-line plots can reuse checked rows during appearance changes. Confirming an output always recompiles its data. Page timing is local, device dependent and separate from native rendering.
 
-[User guide](https://github.com/devilanhu-blip/origin-scientific-plotting-skill/blob/v0.16.0-alpha.1/README.md) · [中文说明](https://github.com/devilanhu-blip/origin-scientific-plotting-skill/blob/v0.16.0-alpha.1/README.zh-CN.md) · [Changes](https://github.com/devilanhu-blip/origin-scientific-plotting-skill/blob/v0.16.0-alpha.1/CHANGELOG.md) · [Test scope](https://github.com/devilanhu-blip/origin-scientific-plotting-skill/blob/v0.16.0-alpha.1/docs/validation.md)
+[User guide](https://github.com/devilanhu-blip/origin-scientific-plotting-skill/blob/v0.17.0-alpha.1/README.md) · [中文说明](https://github.com/devilanhu-blip/origin-scientific-plotting-skill/blob/v0.17.0-alpha.1/README.zh-CN.md) · [Changes](https://github.com/devilanhu-blip/origin-scientific-plotting-skill/blob/v0.17.0-alpha.1/CHANGELOG.md) · [Test scope](https://github.com/devilanhu-blip/origin-scientific-plotting-skill/blob/v0.17.0-alpha.1/docs/validation.md)
 
 Windows native profile requires Origin 2026b 10.3.5.243 and CPython 3.12 x64. Offline previews do not run Origin. The checksum is for the named release ZIP.

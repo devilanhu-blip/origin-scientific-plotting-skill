@@ -371,14 +371,14 @@ $('overlapRecords').onclick=showOverlaps;
 $('overlapClose').onclick=()=>$('overlapDialog').close();
 let waitingFirst=null;
 function startFrameTimer(loaded){
- waitingFirst=loaded;
+ waitingFirst=loaded;firstElapsed=null;
  for(const id of ['firstSketch','elapsedLook','readyLook'])set(id,'')
 }
 function firstFrameReady(p){
  if(waitingFirst===null)return;
- const elapsed=Math.round(performance.now()-waitingFirst);
+ const elapsed=Math.round(performance.now()-waitingFirst);firstElapsed=elapsed;
  waitingFirst=null;
  set('firstSketch','请求载入至首张已核对草图就绪 '+elapsed+' ms，包含手动补选时间。计至完成草图绘制逻辑，不含浏览器呈现时间。');
- if(p.rows.length>2400)$('speed').hidden=false
+ if(p.rows.length>=2400)$('speed').hidden=false
 }
 instrumentChoices();

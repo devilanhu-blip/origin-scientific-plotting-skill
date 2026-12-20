@@ -216,6 +216,7 @@ dialog{width:min(580px,96vw);max-height:90vh;border:1px solid var(--line);paddin
 /*__STUDY_CSS__*/
 /*__INVERSE_CSS__*/
 /*__FINISH_CSS__*/
+/*__CONTINUE_CSS__*/
 </style></head><body>
 <header><div><div class="logo"><svg viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" rx="10" fill="#075e57"/><path d="M8 8v20h21" stroke="#fff" stroke-width="1.6" fill="none"/><g fill="#a4efc9"><circle cx="13" cy="21" r="2.4"/><circle cx="19" cy="15" r="2.4"/><circle cx="25" cy="10" r="2.4"/><circle cx="26" cy="19" r="1.6"/></g></svg>Origin Studio<small>科研选图台</small></div>
 <div class="flow"><span class="badge green" id="mode">本机运行</span><button id="openWorkspace" class="link">最近工作</button><button id="environment" class="link">环境与目录</button><button id="close" class="quiet">结束会话</button></div></div></header>
@@ -327,9 +328,10 @@ dialog{width:min(580px,96vw);max-height:90vh;border:1px solid var(--line);paddin
 <div id="work" hidden>
 <div class="row intro">
  <div class="headingGroup"><h1 id="workspaceTitle">核对与选图</h1><span class="badge" id="kindTag"></span><span class="badge green" id="proposalNote" hidden></span></div>
- <div class="toolbar"><button class="link" id="versions">本表历史版本</button><button id="compare" disabled>并排比较</button><button class="primary" id="chooseFinish" disabled>用本表选成品</button></div>
+ <div class="toolbar"><button id="park" class="link">存为草稿</button><button class="link" id="versions">本表历史版本</button><button id="compare" disabled>并排比较</button><button class="primary" id="chooseFinish" disabled>用本表选成品</button></div>
 </div>
 <div class="originNote" id="originNote" hidden></div>
+<div id="sourceBasis" class="returnNote" hidden></div>
 <div id="sourceAssist" class="sourceAssist" hidden></div>
 <details class="preparedInfo" id="preparedInfo" hidden>
  <summary id="preparedName">已整理的值表</summary>
@@ -636,6 +638,7 @@ dialog{width:min(580px,96vw);max-height:90vh;border:1px solid var(--line);paddin
   </div>
  </div>
  <div id="lab" hidden>
+  <div class="resumeLine"><button id="borrowLook">从已完成记录借点线</button><span>可按样品找回颜色。只改变点线，先逐组确认。</span></div>
   <div class="labGrid">
    <div class="row"><label>本机版本<select id="styleList"></select></label><button id="useLab" disabled>应用版本</button></div>
    <div class="row"><label>预设名称<input id="labName" autocomplete="off" placeholder="例如 光谱组" maxlength="36"></label><button id="saveLab" disabled>保存新版</button></div>
@@ -648,11 +651,17 @@ dialog{width:min(580px,96vw);max-height:90vh;border:1px solid var(--line);paddin
   <div class="transferTools"><button id="exportLook" class="link" disabled>导出点线</button><button id="exportFinish" class="link" hidden>连同图页偏好导出</button><button id="importLook" class="link">导入外观文件</button>
    <input type="file" id="styleFile" accept=".json,application/json" hidden></div>
   <p id="libraryWarning" role="status" hidden></p>
-  <p id="labStatus" role="status"></p><div id="labSwatches"></div><div id="labMap"></div>
-  <p class="dim">默认只存点线。相同名称追加版本，换表时核对应用顺序。图页与格式可另存、另选。预设不含原始数据、单位和分析依据。</p>
+  <p id="labStatus" role="status"></p><div id="labSwatches"></div><div id="labMap"></div><button id="byPosition" hidden>明确按当前次序对应</button>
+  <p class="dim">预设没有样品身份。请逐项指定目标，或明确采用当前次序。相同名称会另存新版。图页与格式可另存、另选。预设不含原始数据、单位和分析依据。</p>
  </div>
  <div class="styleReadout"><span id="presetBadge">清晰</span><span id="size"></span></div>
- <details id="speed" hidden><summary>本机绘图响应</summary><p class="dim" id="firstSketch"></p><p class="dim" id="elapsedLook"></p><p class="dim" id="readyLook"></p></details>
+ <details id="speed" hidden><summary>本机绘图响应</summary><p class="dim" id="firstSketch"></p><p class="dim" id="elapsedLook"></p><p class="dim" id="readyLook"></p>
+  <details id="responseDetail"><summary>本页最近 40 次切换 · 毫秒</summary>
+   <p class="dim">计时从本次操作开始。绘制逻辑、两帧估计和后端复核分别计时。页面焦点不代表系统前台，未完成的帧不计为零。记录只存在本次页面。</p>
+   <div class="perfTable"><table><thead><tr><th>次序</th><th>页面</th><th>初次重画</th><th>两帧估计</th><th>核对就绪</th></tr></thead><tbody id="responseRows"></tbody></table></div>
+   <p class="dim">另存时只写入耗时、页状态、行数和图型，不含表名与读数。文件仅放在当前工作区的 timing 目录，不自动发送。</p>
+   <button id="copyTimings" class="link">选取本轮时间数据</button><button id="saveTimings" class="link">另存本机计时</button><span id="timingNote" role="status"></span><textarea id="timingText" aria-label="时间记录" readonly hidden></textarea>
+  </details></details>
  <p id="styleNotice" hidden></p>
 </div>
 <div id="jobReview" hidden>
@@ -762,6 +771,14 @@ dialog{width:min(580px,96vw);max-height:90vh;border:1px solid var(--line);paddin
  <div class="stage"><svg id="zoomChart" role="img" aria-label="全幅页面草图"></svg></div>
  <div id="zoomLegend" class="legend"></div><p id="zoomCaption"></p>
 </dialog>
+<dialog id="draftForm" aria-labelledby="draftTitle">
+ <div class="row"><h2 id="draftTitle">把当前选择留到下次</h2><button id="closeDraft" class="link">返回选图</button></div>
+ <p>另存已填写的选项和原表摘要。下次从“最近工作 → 草稿”选择同内容的原表，再确认缺项。草稿没有图件、工程或绘制许可。</p>
+ <p id="draftDesc" class="returnNote"></p>
+ <label>草稿备注（可选）<input id="draftLabelText" autocomplete="off" maxlength="60" placeholder="例如　等同组合作者核对稀释倍数"></label>
+ <p class="dim">内容只保存在当前工作区，可能包含样号、列名和方法。近似角色需要重新核对。</p>
+ <div class="row"><span role="status" id="draftReport"></span><button id="storeDraft" class="primary">另存本机草稿</button></div>
+</dialog>
 <dialog id="workDrawer" aria-labelledby="drawerTitle">
  <div class="row drawerHead"><div><span class="dim">ORIGIN STUDIO　/　本机资料</span><h2 id="drawerTitle">最近工作</h2></div><button id="closeDrawer">返回选图</button></div>
  <div id="drawerNav">
@@ -772,7 +789,17 @@ dialog{width:min(580px,96vw);max-height:90vh;border:1px solid var(--line);paddin
    </div>
    <div class="toolbar"><button id="manageLooks">预设交换</button><button id="reloadJobs" class="link">重新核对</button></div>
   </div>
+  <div class="resumeBar">
+   <div class="toggle"><button id="jobTab" aria-pressed="true">已完成</button><button id="draftTab" aria-pressed="false">草稿</button></div>
+   <button id="viewLocation" class="link" aria-expanded="false" aria-controls="whereAmI">查找范围与旧目录</button>
+  </div>
+  <div id="whereAmI" hidden></div>
+  <details id="historyPerf" hidden><summary>查看查找耗时</summary><p class="dim" id="pageTiming"></p>
+    <p class="dim">列表先核目录标记，再逐件核对输入快照、计划和交付。记录只含本页数量和计时，另存到当前工作区的 timing 目录。</p>
+    <button id="savePageTiming" class="link">另存历史计时</button><span id="pageTimingNote" role="status"></span>
+  </details>
   <p class="dim" id="archiveNote"></p>
+  <span class="small scopeCount" id="scopeCount"></span>
   <label class="checks"><input type="checkbox" id="revealPage">显示本页的表名、样品与核验图</label>
  </div>
  <div id="jobCards"></div>
@@ -780,10 +807,28 @@ dialog{width:min(580px,96vw);max-height:90vh;border:1px solid var(--line);paddin
  <div id="archiveView" hidden>
   <button id="backList" class="link">← 全部记录</button>
   <div id="oldDetails"></div>
+  <div id="draftActions" hidden>
+   <p>草稿要对照原表重新检查。选入同一份工作簿时，整簿摘要和选区都要一致。</p>
+   <div class="row"><button id="draftHere">用当前原表补齐</button><button id="draftPick" class="primary">选择原表继续</button></div>
+  </div>
   <div id="oldActions">
    <label id="legacyFallback" hidden>预设替代<select id="fallbackLook"><option value="">保留原版引用</option><option value="clean">明确改用清晰</option><option value="mono">明确改用单色</option><option value="talk">明确改用汇报</option></select></label>
    <p class="dim">只取回选择，手改工程请单独保存。重选时须使用与原表内容相同的文件；原来是工作簿则核对整簿与原选区。取回后会显示变更，另存新版本须重新确认。</p>
    <div class="row"><button id="useOpened" class="quiet" disabled>用当前原表另存</button><button id="locateOriginal" class="primary">另选文件重新关联</button></div>
+   <section id="takeSnapshot">
+    <label class="checks"><input id="allowSnapshot" type="checkbox">我选用记录中的输入快照。只核对归档时的数据，不读取外部文件的新改动。</label>
+    <button id="openSnapshot" disabled>从输入快照继续</button>
+   </section>
+   <section id="lookSection">
+    <h3>只借点线到当前表</h3>
+    <p class="dim" id="lookHelp">保留正在选图的这张表、分析、图页和文件格式。逐条核对样品与原列，不能带入旧许可。</p>
+    <button id="matchPens">核对两张表的样品</button>
+    <div id="targetMap" hidden>
+     <p id="mapSource"></p><div id="targetRows"></div><div id="fitTarget"></div>
+     <label class="checks"><input type="checkbox" id="mapConfirmed">我已逐条核对本次样品与原列，包括需要手选的项目。</label>
+     <div class="row"><button id="discardMap">取消借用</button><button class="primary" id="applyPens" disabled>仅将点线带入当前表</button></div>
+    </div>
+   </section>
   </div>
  </div>
  <input id="linkFile" type="file" accept=".csv,.xlsx" hidden>
@@ -978,7 +1023,7 @@ function renderPlot(plan,el,legend,frame=null){
   svg(svg(b,'svg',{viewBox:'0 0 18 18','aria-hidden':'true'}),'path',{d:'M0 9H18',stroke:line.color,'stroke-width':line.line_width});
   b.append(element('span','线性拟合'));legend.append(a,b);
  }
- const dense=rows.length>2400&&drawDense(plan,el,w,h,xx,yy,sx,sy,[l,r,t,b]);
+ const dense=rows.length>=2400&&drawDense(plan,el,w,h,xx,yy,sx,sy,[l,r,t,b]);
  for(let i=0;i<styles.length;i++){
   const s=styles[i],r=s.symbol_size*.78,tag=plan.legend?.[i]?.label||y.quantity;
   const seriesRows=dense?[]:sampleRows(plan,i),idx=sampleAxis(plan,i);
@@ -1215,7 +1260,7 @@ function updateLabState(){
 async function inspectLab(){
  const n=++librarySeq,item=selectedLook();
  clearFinish();
- $('labSwatches').replaceChildren();$('labMap').replaceChildren();savedMap=null;$('useLab').disabled=true;
+ $('labSwatches').replaceChildren();$('labMap').replaceChildren();savedMap=null;$('useLab').disabled=true;$('byPosition').hidden=true;
  if(!item)return;
  try{
   const saved=await api('read-style',{ref:item.ref});if(n!==librarySeq)return;
@@ -1228,7 +1273,7 @@ async function inspectLab(){
    $('labSwatches').append(tag)
   });
   if(matchingLook(item)&&plan)showMapping(saved,item);
-  set('labStatus',!matchingLook(item)?'与当前系列数、图型、误差棒或拟合不匹配。':plan?'请先核对每组外观的目标。默认按本次选择次序应用。':'请先完成当前数据核对。');
+  set('labStatus',!matchingLook(item)?'与当前系列数、图型、误差棒或拟合不匹配。':plan?(item.count===1?'请核对外观属性。':'预设不含样品身份，请逐组指定或明确采用当前顺序。'):'请先完成当前数据核对。');
   updateLabState()
  }catch(e){if(n===librarySeq)set('labStatus',e.message)}
 }
@@ -1614,7 +1659,7 @@ function unavailable(msg,bad=false){
  $('overlapRecords').hidden=true;
  $('inkNotice').hidden=true;
  sketch=null;syncTools();samplePreview(null);$('jobReview').hidden=true;
- if(st?.proposal)set('proposalNote',st.proposal.draft?'Agent 草稿 · 请补全选择':'Agent 方案 · 当前选项待核对');
+ if(st?.proposal)set('proposalNote',st.proposal.draft?(st.proposal.local_draft?'本机草稿 · 请补全选择':'Agent 草稿 · 请补全选择'):'Agent 方案 · 当前选项待核对');
  drawCards(null);updateLabState();set('presetBadge',refStyle?refName+' v'+refStyle.version:label[style]);
  $('legend').replaceChildren();
  $('legend').classList.toggle('reserved',seriesCount>1||segments().length>0||fitEnabled());
@@ -1810,7 +1855,7 @@ async function load(kind,file,supplied=null){
     st.source=null;st.session=null;loadError='刷新后需要重新选择文件原件。已保存的工程和图件仍在本机。';
   }
   if(kind==='state'){once=!!data.once;workspaceSetup(data)}
-  sourceRevision(data);
+  sourceRevision(data);restoredSource(data);
   set('mode',st.native?'本机 Origin 模式':'离线计划模式');
   $('save').classList.toggle('primary', !st.native);
   $('draw').hidden=!st.native;
@@ -1982,6 +2027,8 @@ $('draw').onclick=()=>{
    ['横轴',p.x.column?axis(p.x):axisCaption(p.x)],['纵轴',p.y.column?axis(p.y):axisCaption(p.y)],
    ['图形',kinds[chartKind]+(p.traces?' · 各样品组内原序':' · 原序')+(p.connect?' · '+p.connect_reason:' · 不连线')],
    ['风格',$('presetBadge').textContent+' · 源自'+label[p.style.preset]+' v'+p.style.revision]];
+ if(st.proposal?.from_snapshot)show.splice(1,0,['数据来源','使用归档输入快照，不含外部原件的后续更新。请确认本次确实使用归档数据。']);
+ if(st.proposal?.local_draft)show.splice(1,0,['本机草稿','已重读整份输入文件，以下为本次补充后重新核对的选择。']);
  if(p.style.style_ref)show.push(['版本摘要',p.style.style_ref.sha256.slice(0,16)]);
  if(!p.legend)show.push(['数据样式',penText(p.style,chartKind)]);
  if(p.style.fit_line)show.push(['拟合线',penText(p.style.fit_line,'line')]);
@@ -2104,5 +2151,7 @@ $('close').onclick=async()=>{
 /*__PHASE_PICKER_JS__*/
 /*__INSTRUMENT_JS__*/
 /*__FINISH_JS__*/
+/*__CONTINUE_JS__*/
+/*__RESPONSE_JS__*/
 window.addEventListener('resize',()=>preview());load('state');
 </script></body></html>

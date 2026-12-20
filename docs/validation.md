@@ -1,5 +1,9 @@
 # Validation record
 
+## v0.17.0-alpha.1 · Resume verified work and match pens by sample
+
+Simulated checks cover original input and range verification, opt-in snapshot recovery, missing styles, same-unit channel changes, independent pen mapping, read-only archives and draft integrity. Ordinary shared-X CSV point-and-line plots can reuse checked rows during appearance changes. Confirming an output always recompiles its data. Page timing is local, device dependent and separate from native rendering.
+
 ## v0.16.0-alpha.1 · Compare output layouts using your own measurements
 
 Simulated checks cover two Y columns with two or three explicit phases, acquisition-order trace boundaries, repeated positions, CSV origin rows and selected XLSX regions. A preparation preview requires explicit acceptance and unchanged inputs before writing a new value table. Browser page frames are estimates. Actual output size and editable plots require the supported local Windows and Origin profile. No claims about external human success rates, other instruments or other hosts.

@@ -7,7 +7,7 @@ import sys
 import tempfile
 from .selection import ChoiceError, ROOT, RUNS, require, redirected
 
-VERSION = "v0.16.0-alpha.1"
+VERSION = "v0.17.0-alpha.1"
 JOB = re.compile(r"(?:SIMULATED|MEASURED|PROCESSED)_\d{8}_\d{6}_[0-9a-f]{8}")
 
 
@@ -101,6 +101,7 @@ def start(path, archive, *, input_fn=None, output=None):
         path=ROOT.parent/"OriginStudio-workspace"
     while True:
         say("本机工作区　"+str(path))
+        say("直接运行 launch.py 时请用 --workspace 指定同一目录。未指定时直接启动用包内 runs。")
         if archive is not None:
             say("只读旧目录　"+str(archive))
         say("选入的文件与整本工作簿副本保存在这里，建议使用个人专用目录。")

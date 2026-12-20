@@ -6,11 +6,13 @@ import re
 import secrets
 
 from .agent_entry import _unique_fields
+from . import continuation
 from .selection import ChoiceError, file_hash, require, redirected
 from .result_index import FILE
 from .workspace import JOB, VERSION, root_path, safe_job, startup_info
 
 ACTIONS = {
+    **continuation.ACTIONS,
     "environment": set(),
     "recent": {"scope","offset"},
     "inspect-run": {"scope","run_id","published_sha256"},
@@ -96,6 +98,8 @@ def _style_blob(text):
 
 def dispatch(app,key,request):
     s=app.studio
+    if key in continuation.ACTIONS:
+        return continuation.dispatch(app,key,request)
     if key=="environment":
         from .diagnostics import doctor
         return dict(startup=startup_info(doctor()), workspace=str(s.runs.absolute()),
@@ -133,7 +137,7 @@ def dispatch(app,key,request):
     expected=request["published_sha256"]
     _assert_id(run,expected)
     if key=="inspect-run":
-        data=_checked(runs,run,expected)
+        data=continuation.details(s,runs,run,expected)
         data["directory"]=str(runs/run)
         data["files"]=[dict(item,url=_grant(app,runs,data,item)) for item in data["files"]]
         return data
