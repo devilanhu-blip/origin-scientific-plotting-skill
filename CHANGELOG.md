@@ -1,5 +1,9 @@
 # Changes
 
+## v0.15.1-alpha.1 · Check experimental scope before drawing
+
+[Check what will be plotted](docs/scientific-checks.md) against the selected rows and the stated method. Inspect phase boundaries, input quantities, shared conditions and calibration limits before confirming. Reopen a compatible choice without changing numeric conventions. Earlier records with detected scope conflicts stay available for inspection only.
+
 ## v0.15.0-alpha.1 · Trace unknown concentrations to a bounded linear calibration
 
 [Review a mixed calibration table](docs/inverse.md) before estimating any unknown concentration. Choose a standards-only view, a linear fit, or an explicit inverse method. Trace each result through the measured interval, dilution, quality controls and response uncertainty. The optional Origin worker links an editable Prediction sheet to FitLinear.

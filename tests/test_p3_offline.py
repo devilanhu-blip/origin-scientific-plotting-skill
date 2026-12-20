@@ -70,8 +70,8 @@ ORACLE = [
     [9, "2", "1.1", "9", "3"], [10, "0", "0.25", "10", "2"],
 ]
 TWO = [dict(start=2, end=6, label="加载"), dict(start=7, end=10, label="卸载")]
-THREE = [dict(start=2, end=4, label="初始"), dict(start=5, end=7, label="转折"),
-         dict(start=8, end=10, label="恢复")]
+THREE = [dict(start=2, end=4, label="初始"), dict(start=5, end=6, label="转折"),
+         dict(start=7, end=10, label="恢复")]
 REASON = "连续采样，按采集顺序连接同一行程内的相邻读数"
 
 
@@ -80,7 +80,8 @@ def spec(count=1, kind="linesymbol", **edits):
     if count > 1:
         options.update(y=[Y, Y3, Y2][:count], labels=["主通道", "复测", "参照"][:count], y_quantity="载荷")
     if kind != "scatter":
-        options.update(kind=kind, connect=True, connect_reason=REASON)
+        options.update(kind=kind, connect=True, connect_reason=REASON if edits.get("segments")
+                       else "连续采样，按原始记录顺序相连，保留转向和重复位移。")
     return {**options, **edits}
 
 
@@ -177,7 +178,7 @@ class OrderedPlots(unittest.TestCase):
     def test_segment_bindings(self):
         save(self.folder / "oracle.json", ORACLE)
         edges = []
-        for parts, indices in ((TWO, [(1, 4), (5, 8)]), (THREE, [(1, 2), (3, 5), (6, 8)])):
+        for parts, indices in ((TWO, [(1, 4), (5, 8)]), (THREE, [(1, 2), (3, 4), (5, 8)])):
             for kind in ("line", "linesymbol", "scatter"):
                 with self.subTest(kind=kind, parts=len(parts)):
                     plan = self.check_saved(spec(kind=kind, segments=parts, preset="talk"), 1, f"{kind}-{len(parts)}")
@@ -299,12 +300,27 @@ class OrderedPlots(unittest.TestCase):
         self.assertEqual(len(list(self.studio.runs.iterdir())), 2 * len(valid))
         save(self.folder / "reason-guard.json", results)
 
+    def test_conflicting_stage_edits_cancel_prior_offer(self):
+        moved = [dict(TWO[0], end=5), dict(TWO[1], start=6)]
+        across = [THREE[0], dict(THREE[1], end=7), dict(THREE[2], start=8)]
+        for request in (spec(segments=moved), spec(segments=across), spec(connect_reason=REASON)):
+            old = self.studio.offer(self.studio.session_id, spec(segments=TWO))
+            result = prepare(self.path, request)
+            self.assertEqual(result["diagnostics"][0]["blocked_edges"], [[6, 7]])
+            self.assertIsNone(result["plan"])
+            with self.assertRaises(ChoiceError):
+                self.studio.offer(self.studio.session_id, request)
+            with self.assertRaises(ChoiceError):
+                self.studio.confirm(old["token"], old["plan_id"], "plan")
+            self.assertIsNone(self.studio.current)
+        self.assertFalse(self.studio.runs.exists())
+
     def test_identity_and_confirmation(self):
         base = prepare(self.path, spec(segments=TWO))["plan"]
-        moved = [dict(TWO[0], end=5), dict(TWO[1], start=6)]
+        renamed = [dict(TWO[0], label="第一段"), dict(TWO[1], label="第二段")]
         cases = [
             (dict(kind="line"), "chart_semantics"), (dict(connect_reason="独立记录本轮载荷随位移变化"), "chart_semantics"),
-            (dict(segments=moved), "chart_semantics"), (dict(preset="mono"), "appearance"),
+            (dict(segments=renamed), "chart_semantics"), (dict(preset="mono"), "appearance"),
             (dict(formats=["pdf"]), "delivery"),
         ]
         evidence = []

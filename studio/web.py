@@ -25,6 +25,49 @@ from .agent_entry import _unique_fields
 from .plan import appearance, EXTRA_COLORS
 
 HTML = ROOT / "studio/index.html"
+
+
+def _restore_form_types(studio, session, choice):
+    """Undo JSON number spelling loss only for a matching server-side seed.
+
+    A JS form sends 1 for 1.0. Preserve a previously verified numeric type only
+    at known method fields. No user value, identity, authorization, computed
+    output or missing key is filled from a proposal.
+    """
+    prior = getattr(studio, "proposal", None)
+    if (not prior or session != studio.session_id or prior[0] != session
+            or not isinstance(choice, dict) or prior[1].get("draft")):
+        return choice
+    seed = prior[1]
+    result = choice.copy()
+
+    def restore_number(sent, original):
+        if (type(sent) is int and abs(sent) < 2**53 and type(original) is float
+                and original == sent):
+            return original
+        return sent
+
+    for section in ("inverse", "replicates", "job"):
+        source, fields = seed.get(section), choice.get(section)
+        if not isinstance(source, dict) or not isinstance(fields, dict):
+            continue
+        fields = result[section] = fields.copy()
+        # A textarea exposes LF for both CRLF and CR. Preserve the line
+        # endings of the server copy only if the complete text agrees.
+        for key in ("reason", "species_basis"):
+            old = source.get(key)
+            if isinstance(old, str) and fields.get(key) == old.replace("\r\n", "\n").replace("\r", "\n"):
+                fields[key] = old
+        if section == "inverse":
+            for key in ("min_abs_slope", "qc_tolerance", "dilution"):
+                if key in fields:
+                    fields[key] = restore_number(fields[key], source.get(key))
+            old, sent = source.get("x_range"), fields.get("x_range")
+            if isinstance(old, list) and isinstance(sent, list) and len(sent) == len(old) == 2:
+                fields["x_range"] = [restore_number(v, u) for v, u in zip(sent, old)]
+    return result
+
+
 CHANNELS = ROOT / "examples/SIMULATED_sensor_channels.csv"
 CYCLE = ROOT / "examples/SIMULATED_cycle.csv"
 CALIBRATION = ROOT / "examples/SIMULATED_calibration.csv"
@@ -648,6 +691,8 @@ class App:
                 return preferences.describe(s.runs, s.read_style(data["ref"]))
             if key in ("offer", "preview", "refresh-look"):
                 params = dict(data)
+                if "choice" in params:
+                    params["choice"] = _restore_form_types(s, params.get("session"), params["choice"])
                 known = params.pop("known", None)
                 if key != "offer":
                     require(isinstance(known, list) and len(known) in (0, 2)

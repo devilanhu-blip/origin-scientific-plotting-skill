@@ -195,10 +195,11 @@ function identification(v){
 function makeCard(row,seq){
  const card=part('article','','pastCard'),ok=row.status==='verified'&&row.can_view;
  const heading=part('div','','row');
- heading.append(part('span',ok?(row.action==='native'?'已核实绘':'已核计划'):'已隔离',ok?'pastTag':'pastTag bad'),
+ heading.append(part('span',row.read_only?'旧版 · 只读':ok?(row.action==='native'?'已核实绘':'已核计划'):'已隔离',ok&&!row.read_only?'pastTag':'pastTag bad'),
      part('time',timeText(row.confirmed)));
  card.append(heading,part('h3',row.title),part('p',row.summary));
  if(ok){
+  if(row.read_only)card.append(part('p',row.issue||'本版仅核对文件完整性，不可沿用此方案。','blocked'));
   card.append(styleTags(row),part('p',brief(row),'dim'));
   const diff=versionChanges(row);if(diff)card.append(part('p',diff,'altered'));
   if($('revealPage').checked){
@@ -208,7 +209,7 @@ function makeCard(row,seq){
     display.replaceChildren(part('p',identification(detail)));chartImages(detail,display,false)
    }).catch(e=>{if(seq===drawerSeq)display.textContent=e.message})
   }
-  const choice=part('button',row.action==='native'?'查看已验成果':'查看已验计划','showPast');
+  const choice=part('button',row.read_only?'查看旧记录':row.action==='native'?'查看已验成果':'查看已验计划','showPast');
   choice.setAttribute('aria-label',choice.textContent+' · '+row.title+' · '+row.summary);
   choice.onclick=()=>openDetails(row);card.append(choice)
  }else{
@@ -267,10 +268,17 @@ async function openDetails(row){
    location.value=item.directory;location.readOnly=true;location.setAttribute('aria-label','本版目录');
    location.onclick=()=>location.select();area.append(location);dst.append(area)
   }
+  if(item.read_only){
+   dst.append(part('p','仅限查阅。这是当时的记录，旧结果不能作为重新分析的依据。请用原表重新选列并核对方法。','blocked'));
+   for(const d of (item.diagnostics||[]).slice(0,6)){
+    const where=issueLocation(d);
+    dst.append(part('p',[where,d.reason,d.reason?.includes(d.recovery)?'':d.recovery].filter(Boolean).join('　'),'blocked'))
+   }
+  }
   chartImages(item,dst,true);
   const links=part('div','');groupFiles(links,item.files,true);dst.append(links);
-  $('oldActions').hidden=!item.can_relink&&!item.missing_style;
-  $('legacyFallback').hidden=!item.style_ref;$('fallbackLook').value='';
+  $('oldActions').hidden=!!item.read_only||(!item.can_relink&&!item.missing_style);
+  $('legacyFallback').hidden=!!item.read_only||!item.style_ref;$('fallbackLook').value='';
   $('useOpened').disabled=!st?.source||!st?.session;
   set('drawerStatus',item.issue||(item.style_ref?'若当前工作区没有原预设，请明确指定替代外观。':''));
   $('workDrawer').scrollTop=0;$('backList').focus({preventScroll:true})
@@ -299,7 +307,7 @@ $('linkFile').onchange=()=>{const f=$('linkFile').files[0];if(f)associate(f)};
 $('useOpened').onclick=()=>associate(null);
 
 async function associate(file){
- if(busy||!focusedVersion||changingLink)return;
+ if(busy||!focusedVersion||changingLink||focusedVersion.read_only)return;
  const choice=focusedVersion,drawer=$('workDrawer');
  const req={...inspectInput(choice),replacement_preset:$('fallbackLook').value||null};
  changingLink=true;clearTimeout(timer);++sequence;plan=null;lock(true);

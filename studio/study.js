@@ -189,20 +189,24 @@ for(const id of Object.values(roleElements))$(id).onchange=clearRoutes;
 $('readSets').onclick=readRoutes;
 function applyStudy(c){
  if(partitionMode()){
-  c.partition={...routeSpec(),groups:routes.map(({key,label})=>({...key,label:(label||'').trim()}))};
+  c.partition={...routeSpec(),groups:routes.map(({key,label})=>({...key,label:label||''}))};
   return
  }
  if(!repeated())return;
  const r={layout:wideReadings()?'wide':'long',mode:statMode()};
  if(wideReadings()){
-  if(c.labels&&c.labels.every((text,i)=>text===c.y[i]))delete c.labels
+  const original=st?.proposal?.replicates;
+  const explicit=original?.layout==='wide'&&original.labels?.length===c.y.length&&
+    original.axes?.length===c.y.length&&original.axes.every((a,i)=>
+      a.header===c.y[i]&&original.labels[i]===c.labels?.[i]);
+  if(!explicit&&c.labels?.every((text,i)=>text===c.y[i]))delete c.labels
  }else{
   r.level_column=$('levelKey').value;r.unit_column=$('repeatKey').value;
   if($('yQuantity').value.trim())c.y_quantity=$('yQuantity').value.trim()
  }
  if(statError()){
   r.independent=$('independent').checked;
-  r.reason=$('studyReason').value.trim()
+  r.reason=$('studyReason').value
  }
  c.replicates=r
 }
@@ -213,7 +217,7 @@ function studyGap(c){
  }
  if(c.replicates){
   if(!wideReadings()&&(!c.replicates.level_column||!c.replicates.unit_column))return '请分开指定水平标识和独立单元编号。';
-  if(statError()&&(!c.replicates.independent||!c.replicates.reason))return '请在图型分析中填写独立重复的依据并确认，或先按原始值查看。'
+  if(statError()&&(!c.replicates.independent||!c.replicates.reason?.trim()))return '请在图型分析中填写独立重复的依据并确认，或先按原始值查看。'
  }
  return ''
 }

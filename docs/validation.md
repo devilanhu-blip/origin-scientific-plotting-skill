@@ -1,5 +1,9 @@
 # Validation record
 
+## v0.15.1-alpha.1 · Check experimental scope before drawing
+
+SIMULATED comparisons exercise phase and cycle boundaries, honest variable selection, measurement conditions, equilibrium and kinetic inputs, calibration limits, quality controls, independent replicates and restoring complete choices. Confirmation still requires a current source and a new validated plan. Checks cover selected headings and recognized statements only. No model inference, automatic optical conversion or validation of external laboratory methods is implied. Windows CI uses offline checks and test doubles.
+
 ## v0.15.0-alpha.1 · Trace unknown concentrations to a bounded linear calibration
 
 Synthetic checks cover positive and negative slopes, repeated standard levels, exact interval endpoints, failed controls, excluded samples, unequal dilution factors and negligible residuals. Only standards enter the fit. The native checks change an unknown and a standard in separate copies, test control failure when present and restore the original. The uncertainty model assumes one independent response per unknown, equal variance and fixed reference values and dilution. No automatic blank subtraction, external method validation or multi-host verification is claimed.

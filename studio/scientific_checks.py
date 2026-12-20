@@ -506,6 +506,22 @@ def job_checks(snapshot,job,recipe):
 
 def check_selection(snapshot,request,recipe=None):
     """Return additional scientific contradictions; structural validation still belongs to prepare()."""
+    from .scientific_scope import scope_checks
+    existing=_original_checks(snapshot,request,recipe)
+    if existing and not all(d["code"]=="PARTITION_MIXED" for d in existing):
+        return existing
+    extra=list(scope_checks(snapshot,request,recipe))
+    if existing:
+        for old in existing:
+            for item in extra:
+                if item.get("header")==old.get("header") and item["code"]=="TRACE_CONDITION":
+                    old.update(item,code=old["code"])
+        return existing
+    return extra
+
+
+def _original_checks(snapshot,request,recipe=None):
+    """P15 checks also used to verify the identity of a read-only archive."""
     if isinstance(request.get("partition"),dict):
         from .partitions import conditions
         return list(conditions(snapshot,request))

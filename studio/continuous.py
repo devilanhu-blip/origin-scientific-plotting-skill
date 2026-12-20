@@ -405,6 +405,10 @@ def _prepare_group(points,job,group,reading,recipe):
 
 
 def build(snapshot,request):
+    return _build(snapshot,request,check_selection)
+
+
+def _build(snapshot,request,checks):
     job=deepcopy(request["job"])
     source=snapshot.source
     if job["recipe_sheet"]==source["sheet"]:
@@ -420,7 +424,7 @@ def build(snapshot,request):
     index,recipes,problems=match(reading,recipe,job["groups"])
     if problems:
         return None,None,problems
-    problems=check_selection(snapshot,request,recipe=other)
+    problems=checks(snapshot,request,recipe=other)
     if problems:
         return None,None,problems
     units={key:col["unit"] for t in (reading,recipe) for key,col in t["axes"].items()

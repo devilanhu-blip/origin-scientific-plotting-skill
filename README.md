@@ -1,8 +1,8 @@
 # Origin scientific plotting skill
 
-[简体中文](README.zh-CN.md) · **v0.15.0-alpha.1** · [Download](https://github.com/devilanhu-blip/origin-scientific-plotting-skill/releases/tag/v0.15.0-alpha.1) · [MIT](LICENSE) · [Validation](docs/validation.md)
+[简体中文](README.zh-CN.md) · **v0.15.1-alpha.1** · [Download](https://github.com/devilanhu-blip/origin-scientific-plotting-skill/releases/tag/v0.15.1-alpha.1) · [MIT](LICENSE) · [Validation](docs/validation.md)
 
-[Review a mixed calibration table](docs/inverse.md) before estimating any unknown concentration. Choose a standards-only view, a linear fit, or an explicit inverse method. Trace each result through the measured interval, dilution, quality controls and response uncertainty. The optional Origin worker links an editable Prediction sheet to FitLinear.
+[Check what will be plotted](docs/scientific-checks.md) against the selected rows and the stated method. Inspect phase boundaries, input quantities, shared conditions and calibration limits before confirming. Reopen a compatible choice without changing numeric conventions. Earlier records with detected scope conflicts stay available for inspection only.
 
 Open a local CSV or select an XLSX area, check the axes and compare three styles in a browser. With the optional Windows connector, Studio creates an editable Origin project, exports PNG and PDF, then reopens a copy to test a cell edit and an axis-title edit. All examples are simulated.
 

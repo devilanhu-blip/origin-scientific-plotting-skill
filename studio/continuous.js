@@ -187,8 +187,8 @@ function jobChoices(){
             groups:[0,1].map(i=>$('jobGroup'+i).groupName()),fraction:$('fraction').value,
             baseline:$('jobBaseline').value};
  if(recipeMeta)job.expected_recipe_sha256=recipeMeta.range_sha256;
- const species=$('jobSpecies').value.trim();if(species)job.species_basis=species;
- if(job.baseline==='endpoints'){job.confirm_baseline=$('jobApproval').checked;job.reason=$('jobReason').value.trim()}
+ const species=$('jobSpecies').value;if(species.trim())job.species_basis=species;
+ if(job.baseline==='endpoints'){job.confirm_baseline=$('jobApproval').checked;job.reason=$('jobReason').value}
  const c={data_kind:$('dataKind').value,preset:style,formats:formats==='both'?['png','pdf']:[formats],
           labels:[0,1].map(i=>$('jobLabel'+i).value.trim()),job};
  if($('pageWidth').value!=='origin_default')c.page=$('pageWidth').value;
@@ -205,7 +205,7 @@ function missingJob(c){
  if(!j.fraction)return '配对列已选。请在“图型分析”选择横坐标方向。';
  if(j.baseline==='endpoints'){
   if(!j.reading.wavelength||!j.reading.reference)return '校正前请回到“数据列”选择波长和参比列。也可明确改选仅原始吸光度。';
-  if(!j.reason||!j.confirm_baseline)return '请先填入校正依据，再确认同一波长、参比和每组端点基线。'
+  if(!j.reason?.trim()||!j.confirm_baseline)return '请先填入校正依据，再确认同一波长、参比和每组端点基线。'
  }
  return ''
 }

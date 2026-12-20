@@ -1,8 +1,8 @@
 # Origin 科研绘图 Skill
 
-[English](README.md) · **v0.15.0-alpha.1** · [下载](https://github.com/devilanhu-blip/origin-scientific-plotting-skill/releases/tag/v0.15.0-alpha.1) · [MIT 许可证](LICENSE) · [验收范围](docs/validation.md)
+[English](README.md) · **v0.15.1-alpha.1** · [下载](https://github.com/devilanhu-blip/origin-scientific-plotting-skill/releases/tag/v0.15.1-alpha.1) · [MIT 许可证](LICENSE) · [验收范围](docs/validation.md)
 
-从[标准曲线反算未知样](docs/inverse.md)，先核对样号、空白、质控和测液范围。超限样只标方向，范围内逐样给出测液与原样浓度和适用的标准不确定度。首页仍可直接[找回任务](docs/start.md)、[分圈绘图](docs/cycles.md)或[核对独立重复](docs/repeats.md)。
+先[核对原列与实际处理](docs/scientific-checks.md)，再确认绘制。升降温错段时可按原列重填，并重新确认连接。测液区间、质控容差、稀释倍数或变量与依据冲突时会提示核对。表单能保留等值写法，旧记录若与当前规则冲突，只供查阅。
 
 选入 UTF-8 CSV 或 XLSX，核对坐标和单位，在浏览器比较三种风格。装有受支持版本 Origin 的 Windows 用户，可以让 Studio 创建原生工作簿和图页、导出图件，并在副本上验证保存后仍能编辑。所有公开样例均为模拟数据。
 

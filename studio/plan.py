@@ -432,6 +432,10 @@ def appearance(preset, count, kind, segmented):
 
 
 def compile_plan(snapshot, request, *, runs=None):
+    return _assemble(snapshot,request,runs,check_selection)
+
+
+def _assemble(snapshot,request,runs,checks):
     source = snapshot.source
     diagnostics = list(validate_options(request))
     is_excel = source.get("format") == "xlsx"
@@ -451,7 +455,7 @@ def compile_plan(snapshot, request, *, runs=None):
     elif problem := validate_kind(source, request):
         diagnostics.append(problem)
     if "job" in request:
-        return compile_job(snapshot,request,diagnostics,runs)
+        return _assemble_job(snapshot,request,diagnostics,runs,checks)
     stats="replicates" in request
     if stats:
         if any(d["code"].startswith("REPLICATE_") for d in diagnostics):
@@ -496,7 +500,7 @@ def compile_plan(snapshot, request, *, runs=None):
             diagnostics.extend(problems)
             dual.append(column)
     if not diagnostics or all(d["code"].endswith("_REQUIRED") for d in diagnostics):
-        diagnostics.extend(check_selection(snapshot,request))
+        diagnostics.extend(checks(snapshot,request))
     if diagnostics:
         unit_evidence(source, request, diagnostics)
         pending = {
@@ -512,7 +516,8 @@ def compile_plan(snapshot, request, *, runs=None):
             "PARTITION_REQUIRED",
             "INVERSE_REQUIRED",
         }
-        status = "NEEDS_CONFIRMATION" if all(d["code"] in pending for d in diagnostics) else "REJECTED"
+        status = "NEEDS_CONFIRMATION" if all(d["code"] in pending or d.get("level")=="needs_review"
+                                              for d in diagnostics) else "REJECTED"
         return status, None, diagnostics
 
     calibration = standards = analysis = None
@@ -738,15 +743,19 @@ def delivery_for(request):
 
 
 def compile_job(snapshot,request,diagnostics,runs):
+    return _assemble_job(snapshot,request,diagnostics,runs,check_selection)
+
+
+def _assemble_job(snapshot,request,diagnostics,runs,checks):
     source=snapshot.source
     if source.get("format")!="xlsx":
         diagnostics.append(issue("JOB_WORKBOOK","source","连续变化法须选择同一 XLSX 内两张可见表。"))
     if diagnostics:
         pending=all(d["code"] in {"DATA_KIND_REQUIRED","JOB_REQUIRED"} for d in diagnostics)
         return "NEEDS_CONFIRMATION" if pending else "REJECTED",None,diagnostics
-    result,traces,problems=continuous.build(snapshot,request)
+    result,traces,problems=continuous._build(snapshot,request,checks)
     if problems:
-        pending=all(d["code"]=="JOB_SPECIES_REQUIRED" for d in problems)
+        pending=all(d["code"]=="JOB_SPECIES_REQUIRED" or d.get("level")=="needs_review" for d in problems)
         return "NEEDS_CONFIRMATION" if pending else "REJECTED",None,problems
     job,rows=result
     corrected=job["baseline"]=="endpoints"

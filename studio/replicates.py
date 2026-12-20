@@ -88,6 +88,11 @@ def _text(value):
 def _asserted(pattern,text):
     for match in affirmative(pattern,text):
         before=text[:match.start()].rstrip()
+        if pattern is INCOMPATIBLE and re.match(r"置信|confidence",match[0]) and re.search(
+                r"(?:不|未|无需|不再|不得|禁止|拒绝)(?:作|作为|给出?|提供|报告|计算|估算|绘制|展示|求|使用|将\s*(?:sem|sd|标准误|标准差)\s*(?:当作|作为|视为))"
+                r"\s*(?:\d+(?:\.\d+)?\s*%\s*(?:的)?)?$"
+                r"|\b(?:no|not|without|never|do not)(?: (?:report|calculate|give|use|compute|provide|plot|a|the|as))*\s*(?:\d+(?:\.\d+)?\s*%)?$",before):
+            continue
         if EXCLUSION.search(before):
             continue
         if re.search(r"\b(?:not|no|without) repeated (?:readings|injections) (?:of|from)(?: the)?$",before):

@@ -137,6 +137,9 @@ function issueLocation(d){
 }
 function diagnosticTarget(d){
  const key=d.field||d.location||'';
+ if(/^segments/.test(key))return ['analysis','segmentMode'];
+ if(key==='connect_reason')return ['analysis','reason'];
+ if(key==='temperature_range_k')return ['analysis','lowerK'];
  if(/^partition/.test(key))return ['data','sampleKey'];
  if(/^inverse\./.test(key))return ['analysis',inverseFields[key.slice(8)]||'inverseLow'];
  if(/^replicates/.test(key))return /reason|independent/.test(key)?['analysis','studyReason']:['data','dataShape'];
@@ -153,20 +156,29 @@ function diagnosticTarget(d){
  return ['data',key==='x'?'x':'y']
 }
 function scientificIssues(diagnostics){
- const list=diagnostics.filter(d=>d.recovery||d.operation||d.observed!==undefined);
+ const list=diagnostics.filter(d=>d.recovery||d.operation||d.observed!==undefined||d.consequence||d.expected_segments);
  if(!list.length)return;
  const box=$('reviewIssues');box.replaceChildren();box.hidden=false;
- const title=element('h3','先核对实验条件');box.append(title);
+ const title=element('h3',list.every(d=>d.level==='needs_review')?'请补充实验依据':'先核对实验条件');box.append(title);
  const selected=list.slice(0,6);
  for(const d of selected){
   const item=element('div','');item.className='checkIssue';
   const place=issueLocation(d);
   const line=element('b',d.operation&&d.header?d.operation+' · '+d.header:issueText(d.reason,360));
   item.append(line);
-  const facts=[['位置',place],['当前',issueText(d.observed)],['需要',issueText(d.expected)]];
+  if(d.operation&&d.header&&d.reason&&(!d.observed||!d.expected||!d.consequence)){
+   item.append(element('p',issueText(d.reason,360)))
+  }
+  const facts=[['位置',place],['当前',issueText(d.observed)],['需要',issueText(d.expected)],
+    [d.basis_field==='fit_reason'?'拟合依据':'方法依据',issueText(d.basis,500)]];
+  if(d.sample_ids?.length)facts.push(['涉及样号',d.sample_ids.slice(0,8).map(v=>issueText(v,64)).join('、')+
+       (d.sample_ids.length>8?' 等 '+d.sample_ids.length+' 份':'')]);
   for(const [name,v] of facts)if(v){
    const row=element('div','');row.append(element('span',name),element('strong',v));item.append(row)
   }
+  if(d.consequence)item.append(element('strong',issueText(d.consequence)));
+  if(d.expected_segments?.length)item.append(element('p','原表阶段　'+segmentEvidence(d.expected_segments)));
+  if(d.blocked_edges?.length)item.append(element('p','不应相连　'+d.blocked_edges.slice(0,6).map(v=>v.join(' → ')).join('、')));
   if(d.recovery)item.append(element('p',issueText(d.recovery)));
   if(d.source_rows?.length>1)item.append(element('p','涉及原行 '+rowList(d.source_rows)));
   if(isWorkbook()&&d.cells?.length>1)item.append(element('p','涉及单元格 '+rowList(d.cells)));
@@ -183,6 +195,34 @@ function scientificIssues(diagnostics){
   target.scrollIntoView({block:'center'});target.focus({preventScroll:true})
  };
  commands.append(edit);
+ const proposed=list.find(item=>item.expected_segments?.length)?.expected_segments;
+ if(proposed&&seriesCount===1&&!studyMode()&&!jobMode()&&[2,3].includes(proposed.length)){
+  const src=st.source.columns.filter(c=>{
+   const parts=c.segment_candidates||[];
+   return parts.length===proposed.length&&parts.every((p,i)=>p.start===proposed[i].start&&
+     p.end===proposed[i].end&&p.label===proposed[i].label)
+  });
+  if(src.length===1){
+   const propose=element('button','按「'+src[0].header+'」重填分段');
+   propose.onclick=()=>{
+    if(busy||anchor||box.hidden)return;
+    showPanel('analysis');$('segmentMode').value=String(src[0].column);renderSegments();
+    $('connect').checked=false;update(0);
+    const target=$('segmentMode');target.scrollIntoView({block:'center'});target.focus({preventScroll:true})
+   };
+   commands.append(propose)
+  }
+ }
+ if(chartKind!=='scatter'&&!studyMode()&&!jobMode()&&!fitEnabled()&&!$('useWidth').checked&&
+    /^(segments|connect)/.test(d.field||d.location||'')){
+  const scatter=element('button','先看不连线的原始点');
+  scatter.onclick=()=>{
+   if(busy||anchor||box.hidden)return;
+   $('segmentMode').value='';renderSegments();$('reason').value='';
+   chooseKind('scatter');update(0);announce('已按你的选择只看原始点。请核对图例和原行后再确认。')
+  };
+  commands.append(scatter)
+ }
  const recipe=String(d.field||'').startsWith('job.recipe');
  if(!recipe){
   const pos=st.source.record_lines?.indexOf(row)??-1;
@@ -191,6 +231,12 @@ function scientificIssues(diagnostics){
   commands.append(original)
  }
  box.append(commands);
+ const jump=$('showConflict');jump.hidden=false;
+ jump.textContent=list.every(d=>d.level==='needs_review')?'查看待补条件 ↑':'查看冲突与修正方法 ↑';
+ jump.onclick=()=>{
+  if(box.hidden)return;
+  box.scrollIntoView({block:'center'});box.focus({preventScroll:true})
+ };
  $('empty').hidden=true;
  set('chartTitle','已暂停当前方案');
  set('facts','不删除记录，不自动更改计算方法');
@@ -204,6 +250,62 @@ function describeFailure(r){
 }
 function resetConflictView(){
  $('reviewIssues').hidden=true;$('reviewIssues').replaceChildren();
+ $('showConflict').hidden=true;$('showConflict').onclick=null;
+ clearScienceSummary()
+}
+
+function segmentEvidence(parts){
+ return parts.map(p=>p.label+' '+p.start+'–'+p.end).join('　·　')
+}
+function clearScienceSummary(){
+ $('scienceSummary').hidden=true;$('scienceBody').replaceChildren()
+}
+function scienceFacts(p,c){
+ const rows=[],add=(name,value)=>rows.push([name,String(value)]);
+ if(p.inverse){
+  const v=p.inverse;
+  add('入模原列',p.x.header+' → '+p.y.header+'，使用所选响应原值，不自动换算');
+  add('测液范围',v.x_range.join(' 至 ')+' '+v.x_unit+'，先判区间再还原倍数');
+  add('稀释',v.dilution_column?'逐行取「'+v.dilution_column+'」':'统一 '+v.dilution+' 倍');
+  add('空白',v.blank==='none'?'方法无需扣除':'已在上游扣除，本次不再扣');
+  add('质控',v.qc_value?'绝对偏差 ≤ '+v.qc_tolerance+' '+v.x_unit:'未指定质控，不作合格判定');
+  add('方法',v.reason);
+ }else if(p.job){
+  add('读数',p.job.reading.absorbance+' → 原始吸光度 A，不在此处转换透光率');
+  add('配对','按组别和样号核对配方，计算'+(p.job.fraction==='ligand'?'配体':'金属')+'物质的量分数');
+  add('端点',p.corrected_rows?'每组独立基线。'+p.job.reason:'仅展示原始读数')
+ }else if(p.arrhenius){
+  add('入模原列',p.temperature.header+'、'+p.rate.header+' → 1/T、ln[k/(1 s⁻¹)]');
+  add('适用温区',p.arrhenius.temperature_range_k.join(' 至 ')+' K');
+  add('模型',p.arrhenius.reason)
+ }else if(p.replicates){
+  const r=p.replicates;
+  add('原始读数',r.axes.map(col=>col.header).join('、'));
+  add('分组',r.layout==='long'?'水平「'+r.level_column+'」，独立编号「'+r.unit_column+'」':'按原行，重复 X 不合并');
+  add('统计',statName(r.mode)+(r.reason?'。'+r.reason:''))
+ }else if(p.partition){
+  add('分轨迹',[p.partition.sample_column,p.partition.condition_column,p.partition.cycle_column].filter(Boolean).join(' × '));
+  for(const t of p.traces)add(t.label,'原行 '+rowList(t.source_rows)+(p.connect?'，'+t.edges.length+' 对组内连接':'，仅点'))
+ }else if(p.calibration||p.standards){
+  add('参与分析',p.x.header+' → '+p.y.header+'，仅标准点');
+  add('方法',p.calibration?p.calibration.reason:'不计算拟合曲线')
+ }else if(p.connect||p.segments?.length){
+  add('原始坐标',[c.x,c.y].flat().join('、'));
+  if(p.segments?.length)add('原行阶段',segmentEvidence(p.segments));
+  else if(!p.traces)add('行域','按各列原序绘制，未拆阶段')
+ }
+ if(p.connect)add('连接依据',p.connect_reason);
+ return rows
+}
+function showScienceSummary(p,c){
+ const detail=$('scienceSummary'),facts=scienceFacts(p,c);
+ detail.hidden=!facts.length||!!anchor;
+ if(detail.hidden)return;
+ set('scienceHeading','核对原列与实际处理 · '+facts[0][0]);
+ const body=$('scienceBody');body.replaceChildren();
+ for(const [name,v] of facts){
+  const row=element('div','');row.append(element('b',name),element('span',v));body.append(row)
+ }
 }
 
 function moveWidths(previous,order){

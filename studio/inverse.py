@@ -87,6 +87,13 @@ def _basis(spec,fit_reason):
                      r"\b(?:method|protocol|independen\w*|response\w*|measurement\w*|calibration|homoscedastic)\b",evidence):
         return "仅声明确认不足以反算，请给出测量和模型适用依据。"
     text=norm(fit_reason)+"。"+evidence
+    # Scope the exception to the excluded interval itself. A separate request
+    # to report a confidence interval must still be refused.
+    text=re.sub(r"(?:(?:不|未|没有|无需|不再|禁止)(?:要求)?(?:作为|作|做|用|给出?|提供|计算|估算|报告|列出|绘制)?|"
+                r"(?:不|未|不得|禁止)(?:将|把)\s*(?:一阶)?(?:条件)?(?:标准不确定度|u|其)\s*(?:当作|视为|作为))\s*"
+                r"(?:扩展不确定度(?:或|及|和|与|、))?(?:\d+(?:\.\d+)?\s*%\s*(?:的)?)?置信区间|"
+                r"\b(?:no|without|do not (?:report|give|calculate))\s+(?:a\s+)?(?:\d+(?:\.\d+)?\s*%\s*)?confidence intervals?\b",
+                "",text)
     guarded=re.sub(r"(?:不|未|没有)(?:再|进行|报告|给出|给|计算|做|作|采用|使用)?(?=再次扣|二次扣|多次测量|重复进样|技术复测|置信区间|剔除|删点|删除|舍弃|去掉|正交回归)","不采用",text)
     if DENIED.search(text) or any(next(affirmative(pat,guarded),None) for pat in (UNSUPPORTED,MULTI)):
         return "依据与独立同方差、全部标准无权直线拟合或未知样单次测量条件冲突。"
@@ -270,6 +277,8 @@ def _condition_checks(snapshot,request):
 
 
 def _dilution_claim(text):
+    from .scientific_scope import sample_dilution_text
+    text=sample_dilution_text(text)
     values=set()
     for match in affirmative(re.compile(r"(?:稀释(?:倍数|倍率|因子)?(?:为|是|=|:)?\s*|dilution factor\s*(?:of|=)?\s*)(\d+(?:\.\d+)?)\s*(?:倍|[x×])?"),text):
         values.add(Fraction(match[1]))

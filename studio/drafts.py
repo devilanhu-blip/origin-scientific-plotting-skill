@@ -423,7 +423,9 @@ def _draft(studio, request):
         elif code=="UNIT_REQUIRED":
             # A worksheet cell address may precede the request field.
             field = re.search(r"(x_unit|y_unit|error_unit) column\[",loc)[1]
-        if code in ("JOB_REQUIRED","PARTITION_REQUIRED","REPLICATE_REQUIRED","INVERSE_REQUIRED"):
+        if problem.get("level")=="needs_review":
+            seed["missing"].append(problem["field"])
+        elif code in ("JOB_REQUIRED","PARTITION_REQUIRED","REPLICATE_REQUIRED","INVERSE_REQUIRED"):
             seed["missing"].append(loc)
         elif code=="JOB_SPECIES_REQUIRED":
             seed["missing"].append("job.species_basis")

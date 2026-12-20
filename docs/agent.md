@@ -6,6 +6,8 @@ A local agent with filesystem and process access can prepare the picker, wait fo
 
 ## 让 Agent 帮你操作
 
+请先列出原列、已做的变换和实际要拟合的量。分段任务还要核对各段的首行、末行及断点两侧的原记录。对反算逐项比对测液区间、稀释来源和质控容差，不要用说明中的一个数覆盖另一个数。表单会保留原始方法文字及能准确往返的整值浮点表示。样号 `01` 与 `1` 仍逐字区分。若[原表与实际处理](scientific-checks.md)发生冲突，请说明受影响的行和计算，暂停这项操作，保留其他已经核实的选择。
+
 把完整项目作为工作区打开。支持项目级 Skill 的客户端可以调用 `$origin-alpha`。如果没有自动识别，请让 Agent 阅读仓库内的 [SKILL.md](../.agents/skills/origin-alpha/SKILL.md)。
 
 > 用项目里的选图台核对这份表。保留原顺序。先让我比较几种风格，确认后用本机 Origin 绘制。给我可编辑工程和 PDF，并检查工程是否能改数。没有明确的误差或模型依据就只画散点。

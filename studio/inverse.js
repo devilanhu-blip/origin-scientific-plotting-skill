@@ -7,6 +7,17 @@ function inverseNumber(text){
  if(!/^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$/.test(s))return null;
  const n=Number(s);
  if(!Number.isFinite(n)||n===0&&/[1-9]/.test(s.split(/e/i)[0]))return null;
+ // Reject digits that would silently change when the form is sent. This is
+ // value comparison, not display rounding, and never applies to sample IDs.
+ const decimal=value=>{
+  const [m,p='0']=value.toLowerCase().split('e');
+  const [a,b='']=m.replace(/^[+-]/,'').split('.');
+  const raw=(a+b).replace(/^0+/,'');
+  if(!raw)return '0';
+  const digits=raw.replace(/0+$/,'');
+  return (m.startsWith('-')?'-':'')+digits+'e'+(Number(p)-b.length+raw.length-digits.length)
+ };
+ if(decimal(s)!==decimal(String(n)))return null;
  return n
 }
 function inverseSummary(v){
@@ -84,7 +95,7 @@ function collectInverse(){
  const v={id_column:$('inverseId').value,unknown_value:$('inverseUnknown').value,blank:$('inverseBlank').value,
    x_range:[$('inverseLow'),$('inverseHigh')].map(input=>inverseNumber(input.value)),
    min_abs_slope:inverseNumber($('inverseSlope').value),independent:$('inverseIndependent').checked,
-   homoscedastic:$('inverseEqual').checked,reason:$('inverseReason').value.trim()};
+   homoscedastic:$('inverseEqual').checked,reason:$('inverseReason').value};
  if($('inverseBlankValue').value)v.blank_value=$('inverseBlankValue').value;
  if($('inverseQc').value){v.qc_value=$('inverseQc').value;v.qc_tolerance=inverseNumber($('inverseTolerance').value)}
  if($('inverseDSource').value==='column')v.dilution_column=$('inverseCol').value;
@@ -94,11 +105,11 @@ function collectInverse(){
 function inverseIssue(v){
  if(!v.id_column||!v.unknown_value.trim())return '请选择样号列并填写代表未知样的原文。';
  if(!v.blank)return '请核对空白处理方式。原表中的空白不会再次扣除。';
- if(!v.x_range.every(Number.isFinite)||v.x_range[0]<0||v.x_range[1]<=v.x_range[0])return '请填写测液的有效浓度下限和上限。须非负，且下限小于上限。';
+ if(!v.x_range.every(Number.isFinite)||v.x_range[0]<0||v.x_range[1]<=v.x_range[0])return '请填写测液的有效浓度下限和上限。须非负，且下限小于上限。不会自动舍入无法保留的有效数字。';
  if(!(v.min_abs_slope>0))return '请按实验方法填写最小绝对斜率。不能用 R² 代替。';
  if(!v.dilution_column&&!(v.dilution>=1))return '请选择逐样稀释倍数列，或填写统一倍数。未稀释填 1。';
  if(v.qc_value&&(!Number.isFinite(v.qc_tolerance)||v.qc_tolerance<0))return '请按 X 的单位填写质控允许的绝对偏差。';
- if(!v.reason)return '请提供反算、空白与稀释条件的实验依据。';
+ if(!v.reason?.trim())return '请提供反算、空白与稀释条件的实验依据。';
  if(!v.independent||!v.homoscedastic)return '请核实单次独立响应与同方差假设。若方法不适用，可选仅拟合标准曲线。';
  return ''
 }

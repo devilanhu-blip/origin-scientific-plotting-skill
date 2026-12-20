@@ -326,6 +326,15 @@ html{scroll-padding-bottom:128px;scrollbar-gutter:stable}
 #dataTable .checkTarget td{background:#fdf0d9;color:#5e3912}
 #dataTable .checkTarget:focus{outline:2px solid #bd6911;outline-offset:-2px}
 #reviewIssues:not([hidden])~.stage{display:none}
+#scienceSummary{margin:0 16px 10px;padding:7px 12px;border:1px solid #c8deda;border-radius:9px;font-size:13px;line-height:1.55;color:#264d4c;background:#f5fbf9;overflow-wrap:anywhere}
+#scienceSummary summary{cursor:pointer;color:#115d56;font-weight:600}
+#scienceBody>div{display:grid;grid-template-columns:minmax(4em,23%) 1fr;gap:9px;border-top:1px solid #d6e7e1;margin-top:6px;padding-top:6px}
+#scienceBody span{min-width:0;white-space:pre-wrap}
+#scienceSummary p{margin:8px 0 2px}
+#reviewIssues .checkIssue>strong{display:block;color:#8b3617}
+#showConflict{display:block;padding:2px 0;text-align:left;font-size:13px;font-weight:650}
+#showConflict[hidden]{display:none}
+#reviewIssues:focus{outline:2px solid #a65419;outline-offset:2px}
 #reviewIssues .checkIssue b{display:block;overflow-wrap:anywhere}
 #reviewIssues .checkIssue p{font-size:13px}
 #moveDecision{margin:0 16px 12px;background:#fff6e9;padding:14px 17px;border-radius:10px;border:1px solid #f1cf9a;color:#6c340d}

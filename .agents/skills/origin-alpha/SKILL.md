@@ -9,6 +9,8 @@ Run from the root of the complete checkout using the operator's Python. Check [a
 
 ## Handoff to the local picker
 
+Compare the requested operation to the actual column meanings, units and transformations. Trace each phase to its original endpoints and check adjacent rows on both sides of every break. Check stated conditions, dilution factors, reporting intervals and control tolerances against the selected inputs. A matching proposal ID verifies a choice, not the scientific method. Resolve conflicts before offering that operation. Leave read-only historical outcomes unchanged.
+
 For [interleaved cycles](../../../docs/cycles.md), check the complete sample, condition and cycle keys. Preserve order inside each key and stop at its boundary. For [replicates](../../../docs/repeats.md), trace individual readings and counts before offering any summary. Ask which units were independently prepared or allocated. Only compute means with sample SD or SEM when the operator has specified the statistic and verified independence. Keep repeated X values distinct unless the experimental design assigns them to the same level.
 
 Follow [workspaces and recent results](../../../docs/start.md) for a chosen output directory and an optional read-only archive. Treat job IDs as identifiers, never as paths. Check the static index digest and return local file links with their roles. Changing the source path or input method requires deliberate re-selection and confirmation.

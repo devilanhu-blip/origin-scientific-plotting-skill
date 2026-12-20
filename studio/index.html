@@ -454,12 +454,12 @@ dialog{width:min(580px,96vw);max-height:90vh;border:1px solid var(--line);paddin
   <label>稀释倍数来源<select id="inverseDSource"><option value="">请选择</option><option value="column">原表逐样给定</option><option value="common">全部未知样使用同一倍数</option></select></label>
   <label id="inverseColBox" hidden>稀释倍数列<select id="inverseCol"></select></label>
   <label id="inverseFactorBox" hidden>统一稀释倍数<input id="inverseFactor" maxlength="42" inputmode="decimal" placeholder="未稀释请填 1"></label>
-  <p class="small">先按测液判断是否在有效区间，再乘倍数 D。超限不计算原样浓度。</p>
+  <p class="small">上下限均包含端点。先核测液，再乘倍数 D。超限不计算原样浓度。方法若不含端点，请先核实适用条件。</p>
  </fieldset>
  <fieldset><legend>质控与统计条件</legend>
   <label>质控行的角色原文（可选）<input id="inverseQc" maxlength="160" placeholder="没有质控行时留空"></label>
   <label id="inverseToleranceBox" hidden>质控允许的绝对偏差<input id="inverseTolerance" maxlength="42" inputmode="decimal" placeholder="与浓度同单位"></label>
-  <p class="small">质控行使用 X 列中的已知浓度。未通过时停止全部反算。</p>
+  <p class="small">用质控行 X 列的已知浓度核对，绝对偏差 ≤ 允许值才通过。方法若要求严格小于，请先核实。未通过时停止全部反算。</p>
   <label>反算依据<textarea id="inverseReason" maxlength="500" rows="3" placeholder="说明单次测量、适用条件、空白和稀释处理"></textarea></label>
   <label class="checks"><input type="checkbox" id="inverseIndependent">已核对各响应相互独立，每份未知样只测一次。</label>
   <label class="checks"><input type="checkbox" id="inverseEqual">已核对该范围内的响应可采用同方差模型。</label>
@@ -517,7 +517,11 @@ dialog{width:min(580px,96vw);max-height:90vh;border:1px solid var(--line);paddin
 </div>
 <div id="currentPlot">
 <div class="row panelhead"><h2 id="chartTitle">数据预览</h2><div class="previewActions"><span class="badge" id="draftLabel">浏览器离线草图</span><button class="link" id="expandB" aria-label="放大当前草图" disabled>放大</button></div></div>
-<section id="reviewIssues" role="alert" aria-label="实验条件与选列冲突" hidden></section>
+<section id="reviewIssues" role="alert" aria-label="实验条件与选列冲突" tabindex="-1" hidden></section>
+<details id="scienceSummary" hidden><summary id="scienceHeading">核对原列与实际处理</summary>
+ <div id="scienceBody"></div>
+ <p>系统按已选字段核对。未读取选区外的实验规程，请对照原始记录确认方法。</p>
+</details>
 <section id="moveDecision" hidden>
  <h3>核对样品和外观</h3><p id="moveHelp" role="status"></p>
  <div id="moveTargets"></div>
@@ -642,7 +646,8 @@ dialog{width:min(580px,96vw);max-height:90vh;border:1px solid var(--line);paddin
 <p id="fitUnits" class="dim"></p>
 <div id="fitNav" hidden><button id="fitPrev">上一页</button><span id="fitPage" aria-live="polite"></span><button id="fitNext">下一页</button></div>
 <div class="sheet"><table id="fitTable"></table></div><p id="excluded"></p></details></div>
-<div class="submit"><div><p id="summary">等待核对</p><small id="detail">请选择坐标和单位。</small></div>
+<div class="submit"><div><p id="summary">等待核对</p><small id="detail">请选择坐标和单位。</small>
+<button type="button" class="link" id="showConflict" aria-controls="reviewIssues" hidden>查看冲突与修正方法 ↑</button></div>
 <div class="quickSpec">
  <label>页面<select id="quickPage"><option value="origin_default">原生默认页</option><option value="85mm">85 mm 单栏</option><option value="16:9">16∶9 宽屏</option></select></label>
  <label>图件<select id="quickFiles"><option value="both">PNG + PDF</option><option value="pdf">PDF</option><option value="png">PNG</option></select></label>
@@ -1488,7 +1493,8 @@ function verifyProposal(p,choice){
   set('proposalNote','预填计划有变化');
   throw Error('页面重新生成的计划与 Agent 方案不一致，已暂停。请核实原表与选项。')
  }
- set('proposalNote',matches?(st.proposal.resumed_from?'已复核上一版 · 本次需重新确认':st.sample_review?(p.job?'随包模拟示例 · 可核对配方、切换方向与风格':'随包模拟示例 · 可查看配对、改图型和换风格'):'Agent 预填一致 · 请核实单位和实验依据'):'方案已调整 · 请复核设置')
+ const same=p.connect?'已还原 Agent 选项 · 已勾选原序连接':'已还原 Agent 选项 · 请核对实验依据';
+ set('proposalNote',matches?(st.proposal.resumed_from?'已复核上一版 · 本次需重新确认':st.sample_review?(p.job?'随包模拟示例 · 可核对配方、切换方向与风格':'随包模拟示例 · 可查看配对、改图型和换风格'):same):'方案已调整 · 请复核设置')
 }
 function choose(){
  if(jobMode())return jobChoices();
@@ -1496,7 +1502,7 @@ function choose(){
  const c={x:$('x').value,y:seriesCount===1?y[0]:y,data_kind:$('dataKind').value,preset:style,formats:formats==='both'?['png','pdf']:[formats]};
  if(seriesCount>1){
    c.y_quantity=$('yQuantity').value.trim();
-   c.labels=y.map((v,i)=>$('tag'+i).value.trim())
+   c.labels=y.map((v,i)=>wideReadings()?$('tag'+i).value:$('tag'+i).value.trim())
  }
  axesChoice(c);
  applyStudy(c);
@@ -1529,6 +1535,7 @@ function choose(){
  return c
 }
 function unavailable(msg,bad=false){
+ clearScienceSummary();
  $('inverseResult').hidden=$('toInverse').hidden=true;
  $('levelCursor').hidden=true;
  if(st?.proposal?.rebinding)$('sourceRenewed').hidden=true;
@@ -1582,7 +1589,9 @@ function update(delay=130){
   if(col?.unit_conflict)return unavailable('表头“'+col.header+'”出现多个单位，请核对来源。',true);
  }
  if(!$('x_unit').value.trim()||!$('y_unit').value.trim())return unavailable('请输入坐标单位。无量纲请明确填写 1。');
- if(chartKind!=='scatter'&&(!c.connect||!c.connect_reason))return unavailable('请填写连线依据并确认按原始行序连接。');
+ if(chartKind!=='scatter'&&!c.connect_reason)return unavailable('请填写连线依据并确认按原始行序连接。');
+ if(chartKind!=='scatter'&&!c.connect)return unavailable(c.segments?.length?
+  '已保留连线依据。请核对各段首末行，再勾选按原序连接。':'已保留连线依据。请核实原始顺序并勾选连接。');
  if($('useWidth').checked&&halfWidths().some(k=>['Column','Unit','Source','Meaning'].some(f=>!$('width'+f+k).value.trim())))return unavailable('请为每组补充半宽列、单位、来源和定义，或关闭误差棒。');
  if(kinetic()){const pending=kineticIssue(c);if(pending)return unavailable(pending)}
  if(!kinetic()&&hasScreen()&&!$('fitScope').value)return unavailable('请确认标准范围，含未知样的混合表应按角色筛选。');
@@ -1602,6 +1611,7 @@ function update(delay=130){
    set('chartTitle',chartHeading(p,$('presetBadge').textContent));
    set('size',penEntries(p).length>1?penEntries(p).length+' 组外观 · 可按系列细调':penText(p.style,chartKind));
    set('facts',chartFacts(p));
+   showScienceSummary(p,c);
    const outputs=(p.corrected_rows?'双图 · ':'')+['OPJU',...p.delivery.formats.map(v=>v.toUpperCase())].join(' + ');
    set('summary',(st.native?outputs:(p.corrected_rows?'双图 · ':'')+'拟导出 '+p.delivery.formats.map(v=>v.toUpperCase()).join(' + ')+' · 本次仅保存计划')+(sized?'　·　85 mm':wide?'　·　16∶9 宽屏':''));
    set('detail',p.native_issue||(!st.native?'本次仅生成离线计划':'原生绘制后重开并检查可编辑性'));
@@ -1825,7 +1835,7 @@ $('x').onchange=()=>{
 for(const b of $('plotMode').children)b.onclick=()=>{chooseKind(b.dataset.kind);update(0)};
 $('reason').oninput=()=>{$('connect').checked=false;update()};
 $('connect').onchange=()=>update(0);
-$('segmentMode').onchange=()=>{renderSegments();update(0)};
+$('segmentMode').onchange=()=>{renderSegments();$('connect').checked=false;update(0)};
 for(const id of ['x_unit','y_unit','yQuantity'])$(id).oninput=()=>{changedAxis();$('connect').checked=false;update()};
 for(const b of $('seriesCount').children)b.onclick=()=>{
  if(Number(b.dataset.count)!==seriesCount){reconsiderUnits();setCount(Number(b.dataset.count));if(paired())pairedUnit();$('connect').checked=false;update(0)}

@@ -7,10 +7,12 @@ import re
 from .agent_entry import prepare
 from .artifacts import generated_names
 from .calibration import ROLE_ACK, review_roles
-from .plan import PRESETS, digest
+from .plan import PRESETS, digest, _assemble
+from .scientific_checks import _original_checks
 from .review import _seed
 from .selection import ChoiceError, Studio, require, rows_digest, snapshot_name
-from .source import Snapshot, SourceError
+from .source import Snapshot, SourceError, inspect_csv
+from .xlsx_loader import inspect_xlsx
 from .style_presets import (FIELDS, apply_style, capabilities, checked_values, redirected, StyleLibrary)
 from .versions import RUN, INVALID, _hash, _read, _check_index, _verify_native
 
@@ -108,6 +110,19 @@ def _verify_snapshot(folder,plan,request,missing):
         for key in ROLE_ACK:
             options.pop(key,None)
     result=prepare(source,options,runs=folder.parent)
+    review_only=[]
+    if (not result["plan"] and result["diagnostics"]
+            and all(d.get("level") in ("conflict","needs_review") for d in result["diagnostics"])):
+        # Old calculations stay private. This fallback must reproduce the complete historical
+        # identity and row table; no request flag or newly compiled plan leaves this verifier.
+        review_only=result["diagnostics"]
+        archived=(inspect_xlsx(source,options["sheet"],options["cell_range"])
+                  if data.get("format")=="xlsx" else inspect_csv(source))
+        require(archived.source["sha256"]==data["sha256"],"历史原件已变化")
+        def original_proof():
+            _,body,issues=_assemble(archived,options,folder.parent,_original_checks)
+            return dict(plan=body,diagnostics=issues,source=archived.source)
+        result=original_proof()
     if has_ack:
         # Validate the old scope against the old spelling, never granting it to a new session.
         issues=result["diagnostics"]
@@ -118,7 +133,7 @@ def _verify_snapshot(folder,plan,request,missing):
         rows=[dict(source_row=n) for n in warning["standard_rows"]]
         review_roles(Snapshot(facts,[]),request,pending["x"],pending["y"],rows,warning["excluded_rows"])
         options.update(acknowledge_similar_roles=True,similar_roles_sha256=warning["similar_roles_sha256"])
-        result=prepare(source,options,runs=folder.parent)
+        result=original_proof() if review_only else prepare(source,options,runs=folder.parent)
     fresh=result["plan"]
     require(fresh is not None,"当前规则无法核对已保存的选择")
     rebuilt=fresh["data_analysis"]
@@ -133,7 +148,7 @@ def _verify_snapshot(folder,plan,request,missing):
     require(digest(body)==plan["plan_id"] and
             digest(body)==digest({k:v for k,v in plan.items() if k not in ("digests","plan_id")})
             and plan["digests"]=={k:digest(fresh[k]) for k in GROUPS},"历史计算、图义或版式不符")
-    return rows_digest(fresh)
+    return rows_digest(fresh),review_only
 
 
 def _check_record(folder,marker,hashes,receipt,plan):
@@ -161,7 +176,7 @@ def _check_record(folder,marker,hashes,receipt,plan):
     ref=request.get("style_ref")
     require(ref==plan["appearance"].get("style_ref"),"预设版本不符")
     missing=_unavailable(folder.parent,ref)
-    rows=_verify_snapshot(folder,plan,request,missing)
+    rows,review_only=_verify_snapshot(folder,plan,request,missing)
     require(rows==receipt["rows_sha256"]==hashes["rows.csv"]==_hash(folder/"rows.csv"),
             "行表与来源或选择不符")
     evidence=_read(folder/"evidence.json",hashes["evidence.json"])
@@ -174,7 +189,7 @@ def _check_record(folder,marker,hashes,receipt,plan):
     else:
         require(evidence["status"]=="OFFLINE_ONLY","离线回执不符")
     require(set(hashes)==expected,"交付项目不完整或含未知项目")
-    return missing,evidence
+    return missing,evidence,review_only
 
 
 def _title(plan):
@@ -348,7 +363,7 @@ def _inspect(runs,run_id,details):
     receipt=_read(folder/"confirmation.json",hashes["confirmation.json"])
     plan=_read(folder/"plan.json",hashes["plan.json"])
     confirmed=datetime.fromisoformat(receipt["confirmed"]).isoformat()
-    missing,evidence=_check_record(folder,marker,hashes,receipt,plan)
+    missing,evidence,review_only=_check_record(folder,marker,hashes,receipt,plan)
     checked={**hashes,**index,"published.json":checksum}
     if marker["action"]=="native":
         checked.update(evidence["generated_sha256"])
@@ -361,6 +376,11 @@ def _inspect(runs,run_id,details):
                 preset=plan["appearance"]["preset"],**description(plan,marker,run_id,folder=folder),
                 page=delivery["page"],formats=delivery["formats"],pages=2 if "corrected.pdf" in generated_names(plan) else 1,
                 series=chart["series"],has_index=bool(index),missing_style=missing)
+    if review_only:
+        result.update(read_only=True,can_relink=False,
+                      issue="旧版判定仅供查阅。当前科学核对未通过，请从原表重新选择，不可续用。")
+        if details:
+            result["diagnostics"]=review_only
     if details:
         result.update(source_name=data["name"],sheet=data.get("sheet"),cell_range=data.get("cell_range"),
                       labels=[item["label"] for item in chart.get("legend",[])],
@@ -413,6 +433,7 @@ def relink(studio,runs,run_id,*,browser_sha256=None,replacement_preset=None,expe
         session=studio.session_id
         original=studio.path
         old,folder,receipt,plan,checked=_inspect(runs,run_id,False)
+        require(old["can_relink"],old["issue"])
         if expected_published_sha256 is not None:
             require(old["published_sha256"]==expected_published_sha256,"所选历史记录已变化，请重新查看")
         data=plan["data_analysis"]
