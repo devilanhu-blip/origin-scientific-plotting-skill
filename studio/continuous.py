@@ -6,6 +6,7 @@ import re
 import unicodedata
 
 from .calibration import unresolved_role
+from . import optical
 from .source import SourceError, issue, read_number
 from .scientific_checks import check_selection
 from .xlsx_loader import inspect_xlsx
@@ -17,7 +18,7 @@ RECIPE = ("group","sample","metal_volume","ligand_volume","metal_concentration",
 FIELDS = ("reading","recipe","recipe_sheet","recipe_range","groups","fraction","baseline")
 OPTIONAL = ("reason","confirm_baseline","expected_recipe_sha256","species_basis")
 TOP = {"data_kind","labels","job","kind","connect","preset","formats","page","style_ref","style_overrides","style_order",
-       "sheet","cell_range","expected_sha256","expected_range_sha256"}
+       "sheet","cell_range","expected_sha256","expected_range_sha256","optical"}
 TOL = Decimal("1e-9")
 VOLUME = {"mL":Decimal("0.001")}
 CONCENTRATION = {"mol/L":Decimal(1),"mmol/L":Decimal("0.001"),"mM":Decimal("0.001")}
@@ -48,7 +49,7 @@ PROHIBITION = re.compile(
 )
 
 
-def reason_issue(value):
+def reason_issue(value,*,converted=False):
     if unknown(value) or not any(c.isalpha() for c in value):
         return True
     normalized=" ".join(unicodedata.normalize("NFKC",value).casefold().split())
@@ -59,6 +60,8 @@ def reason_issue(value):
         if NO_CORRECTION.search(clause):
             return True
         for match in WRONG_METHOD.finditer(clause):
+            if converted and match[0].startswith(("共用","混用","共享")) and clause[:match.start()].endswith("不允许"):
+                continue
             if not PROHIBITION.search(clause[:match.start()]):
                 return True
     return False
@@ -191,7 +194,7 @@ def options(request,check_label):
             yield issue("JOB_CONFIRM","job.confirm_baseline","端点校正须明确确认，不能静默切换原图。")
         if "reason" in job:
             reason=job["reason"]
-            if reason_issue(reason):
+            if reason_issue(reason,converted="optical" in request):
                 yield issue("JOB_REASON","job.reason","请说明同一条件下采用两端点线性基线的实验依据。")
             elif direction_conflict(reason,job.get("fraction")):
                 yield issue("JOB_DIRECTION","job.reason","依据指定的横轴分数与所选方向相反，请核对金属与配体。")
@@ -224,7 +227,7 @@ def _address(table,line,field):
     return f"{table['sheet']}!{table['axes'][field]['excel_column']}{line}"
 
 
-def _bind(snapshot,mapping,role):
+def _bind(snapshot,mapping,role,*,transmission=False):
     source=snapshot.source
     result={k:deepcopy(source[k]) for k in ("sheet","cell_range","headers","header_row","column_letters",
                                           "range_sha256","sha256","record_lines")}
@@ -242,6 +245,8 @@ def _bind(snapshot,mapping,role):
                               f"原表头「{name}」与 {field} 的配料角色相反，请核对金属、配体和定容列。")
         supported=(VOLUME if field.endswith("_volume") else CONCENTRATION if field.endswith("_concentration")
                    else ("nm",) if field=="wavelength" else ("1","无量纲","dimensionless"))
+        if field=="absorbance" and transmission:
+            supported=(*supported,"%")
         if col["unit"] not in supported or col.get("unit_conflict") or col.get("unit_hints"):
             raise SourceError("JOB_UNIT",f"{source['sheet']}!{col['header_cell']}",
                               f"请核对「{name}」的单位，可用 {'、'.join(supported)}。")
@@ -381,7 +386,7 @@ def _endpoint(point):
                 sample=point["sample"])
 
 
-def _prepare_group(points,job,group,reading,recipe):
+def _prepare_group(points,job,group,reading,recipe,*,converted=False):
     _group_check(points,recipe)
     ends=[[p for p in points if p["x"]==n] for n in (0,1)]
     enabled=job["baseline"]=="endpoints"
@@ -399,8 +404,11 @@ def _prepare_group(points,job,group,reading,recipe):
     detail=dict(group=group,n=len(points),total_mol=float(points[0]["total_mol"]),
                 final_volume=float(points[0]["final_volume"]))
     for field in (("y","corrected") if enabled else ("y",)):
-        maximum=max(p[field] for p in points)
-        detail[field+"_max_rows"]=[p["source_row"] for p in points if p[field]==maximum]
+        # Conversion produces floating-point A. Compare exactly what is published;
+        # tiny differences from the intermediate Decimal baseline are not extra digits.
+        values=[float(p[field]) if converted else p[field] for p in points]
+        maximum=max(values)
+        detail[field+"_max_rows"]=[p["source_row"] for p,v in zip(points,values) if v==maximum]
     return detail,endpoints
 
 
@@ -408,7 +416,7 @@ def build(snapshot,request):
     return _build(snapshot,request,check_selection)
 
 
-def _build(snapshot,request,checks):
+def _build(snapshot,request,checks,*,conversion=None):
     job=deepcopy(request["job"])
     source=snapshot.source
     if job["recipe_sheet"]==source["sheet"]:
@@ -419,7 +427,7 @@ def _build(snapshot,request,checks):
     expected=job.pop("expected_recipe_sha256",other.source["range_sha256"])
     if expected!=other.source["range_sha256"]:
         raise SourceError("JOB_CHANGED","job.expected_recipe_sha256","配方选区与原摘要不符。")
-    reading=_bind(snapshot,job["reading"],"reading")
+    reading=_bind(snapshot,job["reading"],"reading",transmission="optical" in request)
     recipe=_bind(other,job["recipe"],"recipe")
     index,recipes,problems=match(reading,recipe,job["groups"])
     if problems:
@@ -430,6 +438,17 @@ def _build(snapshot,request,checks):
     units={key:col["unit"] for t in (reading,recipe) for key,col in t["axes"].items()
            if key not in ("group","sample","reference")}
     units.setdefault("wavelength",None)
+    readings={}
+    precise={}
+    if "optical" in request:
+        axis=dict(reading["axes"]["absorbance"],unit_source="header",role_source="request")
+        # Do not reconstruct endpoints from a rounded display value. Keep all 80
+        # decimal digits through baseline interpolation and subtraction.
+        _,derived,block=optical.convert(snapshot,request,axis,precise=precise)
+        readings={r["source_row"]:r for r in block["records"]}
+        units["absorbance"]=derived["unit"]
+        if conversion is not None:
+            conversion.update(axis=derived,block=block)
     conditions,warnings=_conditions(reading,job)
     job.update(reading_source=reading,recipe_source=recipe,recipe_range_sha256=recipe["range_sha256"],
                units=units,unit_keys={k:("mmol/L" if v=="mM" else v) for k,v in units.items()},
@@ -445,12 +464,23 @@ def _build(snapshot,request,checks):
                     continue
                 p=recipes[key]
                 values=_mixture(recipe,p,units,job["fraction"])
+                original=readings.get(r["source_row"])
+                if original is None:
+                    value=_number(reading,r,"absorbance")
+                    text=_token(reading,r,"absorbance")
+                else:
+                    text=str(original["absorbance"])
+                    value=precise[r["source_row"]]
+                    values.update(raw_y=original["raw_value"],raw_y_text=original["raw_text"])
+                    endpoint="x0" if values["x"]==0 else "x1" if values["x"]==1 else None
+                    original.update(group=group,sample=key[1],id=key[1],recipe_row=p["source_row"],
+                                    endpoint=endpoint,included=True,role="observation",exclusion_reason=None)
                 points.append(dict(**values,source_row=r["source_row"],recipe_row=p["source_row"],group=group,
                                    sample=key[1],trace_id=identifier,cell_refs=r["cell_refs"],
-                                   recipe_cell_refs=p["cell_refs"],y=_number(reading,r,"absorbance"),
-                                   y_text=_token(reading,r,"absorbance"),reference=r.get("reference"),
+                                   recipe_cell_refs=p["cell_refs"],y=value,
+                                   y_text=text,reference=r.get("reference"),
                                    wavelength=r.get("wavelength")))
-            detail,ends=_prepare_group(points,job,group,reading,recipe)
+            detail,ends=_prepare_group(points,job,group,reading,recipe,converted=bool(readings))
             job["group_details"].append(detail)
             job["endpoints"].append(ends)
             traces.append(dict(id=identifier,label=request["labels"][i].strip(),group_value=group,

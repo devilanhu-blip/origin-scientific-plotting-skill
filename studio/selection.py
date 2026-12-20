@@ -27,7 +27,7 @@ STYLES = {"clean": "清晰", "mono": "单色", "talk": "汇报"}
 KEYS = {"x", "y", "x_unit", "y_unit", "y_quantity", "labels", "data_kind", "formats", "preset",
         "kind", "connect", "connect_reason", "segments", "fit", *FIELDS, *ERROR_FIELDS,
         "style_ref", "style_overrides", "style_order", "page", "error_columns","group_by","group_values","x_quantity",
-        "same_reaction","reaction_order","transform","all_temperatures","temperature_range_k","job","partition","replicates","inverse","phases"}
+        "same_reaction","reaction_order","transform","all_temperatures","temperature_range_k","job","partition","replicates","inverse","phases","optical"}
 
 
 class ChoiceError(ValueError):
@@ -69,7 +69,7 @@ def persist(path, obj):
 def request_for(source, choice):
     require(type(choice) is dict and not set(choice) - KEYS, "请求含未登记的选项，请重新选择")
     for k, v in choice.items():
-        if k in ("style_ref", "style_overrides","job","partition","replicates","inverse","phases"):
+        if k in ("style_ref", "style_overrides","job","partition","replicates","inverse","phases","optical"):
             require(type(v) is dict, f"{k} 需要明确的字段对象")
         elif k=="style_order":
             require(isinstance(v,list),"画笔位置需要由整数构成的列表")
@@ -361,6 +361,8 @@ class Studio:
             response["partition"]=data["partition"]
         if "phases" in data:
             response["phases"]=data["phases"]
+        if "optical" in data:
+            response.update(optical=data["optical"],source_rows=data["source_rows"])
         if "replicates" in data:
             response["replicates"]=data["replicates"]
         if "group_by" in data:

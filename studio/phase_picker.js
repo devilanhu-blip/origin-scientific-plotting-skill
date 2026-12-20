@@ -83,7 +83,7 @@ function earlyVariableHint(c){
  const headers=[selected].flat().filter(v=>typeof v==='string'&&v);
  const rate=c.fit==='arrhenius'||kinetic();
  const wrong=rate?headers.find(h=>/采样频率|采集频率|频率|帧率|采样率|sampling[ _-]*(?:rate|frequency)|frequency/i.test(h)):
-     c.job?headers.find(h=>/透光率|透射率|透过率|transmittance|已校正|ΔA/i.test(h)):
+     c.job&&!c.optical?headers.find(h=>/透光率|透射率|透过率|transmittance|已校正|ΔA/i.test(h)):
      c.phases?headers.find(h=>/误差|半宽|error[ _-]*bar|half[ _-]*width/i.test(h)):null;
  if(!wrong)return;
  const note=rate?'需要一级反应速率常数 k。仪器采样频率即使同为每秒也不能替代 k。':

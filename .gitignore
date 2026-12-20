@@ -49,6 +49,8 @@ wheelhouse/
 !examples/SIMULATED_replicates*.csv
 !examples/SIMULATED_inverse.csv
 !examples/SIMULATED_phased.csv
+!examples/SIMULATED_optical.csv
+!examples/SIMULATED_job_fraction.csv
 /本机*.cmd
 /本机*.md
 /runs/

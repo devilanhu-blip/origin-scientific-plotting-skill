@@ -134,6 +134,10 @@ def _verify_native(folder,plan,evidence,hashes,expected):
     require(not redirected(delivered) and sorted(p.name for p in delivered.iterdir())==sorted(files),
             "交付目录已改变")
     generated = {name:_hash(folder/name) for name in generated_names(plan)}
+    if "optical" in plan["data_analysis"]:
+        from .optical import REPORTS
+        require(all(name in generated and name in delivery["attachments"] for name in REPORTS),
+                "光学转换报告登记不完整。")
     require(evidence["generated_sha256"]==generated and evidence["project_sha256"]==generated["project.opju"]
             and evidence["sha256"]=={**generated,"rows.csv":hashes["rows.csv"]},"原生原件与生成记录不符")
     for name in files:

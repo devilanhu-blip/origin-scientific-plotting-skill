@@ -3,6 +3,8 @@
 
 def generated_names(plan):
     extra = ("calibration.json",) if "calibration" in plan["data_analysis"] else ()
+    if "optical" in plan["data_analysis"]:
+        extra += ("optical.json","optical.txt")
     if "inverse" in plan["data_analysis"]:
         extra += ("inverse.json","inverse.txt")
     if "arrhenius" in plan["data_analysis"]:

@@ -8,6 +8,7 @@ import sys
 from fractions import Fraction
 
 from .selection import require, file_hash, persist
+from . import native_optical
 
 TAB = "Prediction"
 NAME = "[StudioData]"+TAB
@@ -113,12 +114,19 @@ def validate(plan,folder,headers):
     if "dilution_column" in q:indices.append(headers.index(q["dilution_column"]))
     require(len(set(indices))==len(indices), "Inverse input columns overlap")
     by_role={key:[] for key in ("standards","unknowns","qc","blank")}
+    optical=native_optical.by_line(data) if "optical" in data else None
     for item in data["source_rows"]:
         row=item["cells"]
         r,sid,x,y=[row[i] for i in indices[:4]]
         require(r in roles and r==item["role"] and item["included"]==(roles[r]=="standards"),
                 "Unreviewed row role")
         yy=float(y)
+        if optical:
+            evidence=optical[item["source_row"]]
+            require(evidence["raw_text"]==y and evidence["id"]==sid and
+                    native_optical.close(evidence["absorbance"],native_optical.reading(data,yy)),
+                    "Changed raw transmittance or inverse role")
+            yy=evidence["absorbance"]
         require(finite(yy), "Missing response")
         record=dict(source_row=item["source_row"],id=sid,y=yy,raw_y=yy)
         label=roles[r]
@@ -184,14 +192,18 @@ def validate(plan,folder,headers):
                 "Quality-control check failed")
     return model
 
-def formulas():
+def formulas(data=None):
     """Fixed LabTalk formulas. Every sheet/column reference and operation is a constant."""
     value="((col(C)-col(S))/col(R))"
     tol="(col(X)/abs(col(R))+1.4210854715202e-14*(abs(col(N))+abs(col(O))))"
     safe=("abs(col(R))<col(P)*(1-1.4210854715202e-14) || "
           "abs(col(R))<=2*col(V)/sqrt(col(U)) || "
           "abs(col(R))<=col(X)/(max(XYData!A)-min(XYData!A)) || col(D)<1")
-    return {
+    optical=bool(data and "optical" in data)
+    if optical:
+        safe="min(XYData!F)<1 || col(AC)!=1 || isna(col(C)) || isna(col(R)) || "+safe
+    extra=native_optical.formulas(data,"prediction") if optical else {}
+    return {**extra,
         "R":"(FitLinearCurve1!col(B)[501]-FitLinearCurve1!col(B)[1])/"
             "(FitLinearCurve1!col(A)[501]-FitLinearCurve1!col(A)[1])+0*col(C)",
         "S":"FitLinearCurve1!col(B)[1]-col(R)*FitLinearCurve1!col(A)[1]",
@@ -261,14 +273,18 @@ def configure(s,data):
     w.activate()
     require(s.op.lt_exec("page.xlcolname=0;"),"Cannot select Origin formula notation")
     base=inputs(a)
-    cols=formulas()
+    optical="optical" in data
+    cols=formulas(data)
     n=len(base["C"])
-    w.cols=len(COLUMNS)
-    for j,(name,unit) in enumerate(zip(COLUMNS,units(a),strict=True)):
-        values=base.get(NAMES[j],[None]*n)
+    keys,titles,labels=layout(data)
+    if optical:
+        base.update(dict(zip(keys[26:],native_optical.vectors(data,base["J"]),strict=True)))
+    w.cols=len(keys)
+    for j,(name,unit) in enumerate(zip(titles,labels,strict=True)):
+        values=base.get(keys[j],[None]*n)
         w.from_list(j,[math.nan if v is None else v for v in values],lname=name,units=unit,axis="N")
     for letter,expression in cols.items():
-        w.set_formula(NAMES.index(letter),expression)
+        w.set_formula(keys.index(letter),expression)
     recalculate(s)
     s.prediction_spec=a
     s.prediction_edit=None
@@ -282,17 +298,35 @@ def values(w,i,n):
     return [None if isinstance(v,float) and math.isnan(v) else v for v in col]+[None]*(n-len(col))
 
 
+def layout(data):
+    keys,titles,labels=list(NAMES),list(COLUMNS),units(data["inverse"])
+    if "optical" in data:
+        keys.extend(("AA","AB","AC"))
+        titles[2]="Derived absorbance A"
+        titles.extend(native_optical.labels(data))
+        labels.extend(native_optical.units(data))
+    return keys,titles,labels
+
+
 def inspect_sheet(s,*,source_only=False):
     inv=s.prediction_spec
     w=s.op.find_sheet("w",NAME)
     fields=inputs(inv,s.prediction_edit)
     n=len(fields["C"])
-    require(w is not None and w.cols==len(COLUMNS) and w.rows==n
-            and w.get_labels("L")==list(COLUMNS) and w.get_labels("U")==units(inv),
+    data=getattr(s,"optical_data",None) or dict(inverse=inv)
+    keys,titles,labels=layout(data)
+    require(w is not None and w.cols==len(keys) and w.rows==n
+            and w.get_labels("L")==titles and w.get_labels("U")==labels,
             "Prediction sheet, labels or units changed")
-    expressions=formulas()
+    expressions=formulas(data)
     columns={}
-    for j,letter in enumerate(NAMES):
+    if "optical" in data:
+        fields.pop("C")
+        override=s.prediction_edit
+        originals=native_optical.vectors(data,fields["J"],
+                  {override["source_row"]:override["raw_after"]} if override else {})
+        fields["AA"]=originals[0]
+    for j,letter in enumerate(keys):
         expected=expressions.get(letter,"")
         require(w.obj[j].GetStrProp("formula")==expected, "Prediction formula changed in column "+letter)
         if source_only and expected:
@@ -301,17 +335,27 @@ def inspect_sheet(s,*,source_only=False):
         if letter in fields:
             require(observed==fields[letter], "Inverse input or binding changed in column "+letter)
         columns[letter]=observed
-    return dict(sheet=TAB,n=n,titles=list(COLUMNS),units=units(inv),columns=columns,
+    if "optical" in data and not source_only:
+        native_optical.validate_series(data,fields["J"],[columns[k] for k in keys[26:]],columns["C"],
+                         {override["source_row"]:override["raw_after"]} if override else {})
+    return dict(sheet=TAB,n=n,titles=titles,units=labels,columns=columns,
                 formulas=expressions,input_edit=s.prediction_edit)
 
 
 def verify(obs,data,edit=None,reading_edit=None):
     inv=data["inverse"]
     view=obs["prediction"];cols=view["columns"]
-    require(view["input_edit"]==reading_edit and view["formulas"]==formulas() and view["sheet"]==TAB
-            and tuple(view["titles"])==COLUMNS and view["units"]==units(inv) and set(cols)==set(NAMES)
+    keys,titles,labels=layout(data)
+    require(view["input_edit"]==reading_edit and view["formulas"]==formulas(data) and view["sheet"]==TAB
+            and isinstance(view["titles"],(tuple,list)) and tuple(view["titles"])==tuple(titles)
+            and view["units"]==labels and set(cols)==set(keys)
             and all(len(col)==view["n"] for col in cols.values()),"Prediction worksheet unavailable or altered")
     base=inputs(inv,reading_edit)
+    if "optical" in data:
+        native_optical.validate_series(data,base["J"],[cols[k] for k in keys[26:]],cols["C"],
+                  {reading_edit["source_row"]:reading_edit["raw_after"]} if reading_edit else {})
+        require(all(native_optical.close(v,e) for v,e in zip(cols["C"],base.pop("C"),strict=True)),
+                "Derived unknown or QC response changed")
     require(all(cols[k]==v for k,v in base.items()), "Wrong input row, identity or response")
     model=rebuild(obs["x"],obs["plots"][0]["y"],inv)
     a,b=model["intercept"],model["slope"]
@@ -373,16 +417,27 @@ def change_response(s,inv,*,qc=False):
         mid=lo+(hi-lo)/2
         step=(hi-lo)/15
         choices=(row["y"]+step,row["y"]-step,mid,lo,hi)
+    optical=getattr(s,"optical_data",None)
+    if optical and qc:
+        choices=(*choices, hi+max(0.05,abs(hi)*1e-5), 0.)
     trial=next((x for x in choices if finite(x) and x!=row["y"] and
-                (x<lo or x>hi if qc else lo<=x<=hi)),None)
+                (not optical or native_optical.to_raw(optical,x) is not None)
+                and (x<lo or x>hi if qc else lo<=x<=hi)),None)
     require(trial is not None,"No independent edit possible in this response interval")
     s.check("prediction-edit")
     w=s.op.find_sheet("w",NAME)
     w.activate()
     # The row index and finite numeric literal are generated by this probe.
-    require(s.op.lt_exec(f"col(C)[{j+1}]={trial:.17g};"),"Calibration response edit failed")
-    s.prediction_edit=dict(cell=f"C{j+1}",role="qc" if qc else "unknown",
+    input_column="AA" if optical else "C"
+    value=native_optical.to_raw(optical,trial) if optical else trial
+    require(s.op.lt_exec(f"col({input_column})[{j+1}]={value:.17g};"),"Calibration response edit failed")
+    s.prediction_edit=dict(cell=f"{input_column}{j+1}",role="qc" if qc else "unknown",
                            source_row=row["source_row"],before=row["y"],after=trial)
+    if optical:
+        actual=w.to_list(26)[j]
+        raw=native_optical.by_line(optical)[row["source_row"]]["raw_value"]
+        require(native_optical.close(actual,value) and raw!=actual,"Raw prediction input did not change")
+        s.prediction_edit.update(raw_before=raw,raw_after=actual,derived_cell=f"C{j+1}")
     recalculate(s)
     return s.prediction_edit
 
@@ -407,6 +462,10 @@ def report_text(data):
            f"测液 X 有效闭区间 [{fmt(spec['x_min'])}, {fmt(spec['x_max'])}] {x}",
            f"拟合响应范围 [{fmt(spec['y_range'][0])}, {fmt(spec['y_range'][1])}] {y}",
            "空白处理　"+blank+"。程序未再扣除。"]
+    if "optical" in data:
+        lines.extend(["响应为换算后的吸光度 A。原始透光率、原文、原格和依据见 optical.txt。",
+                      "修改副本时，标准输入在 XYData 的 D 列，未知样与质控输入在 Prediction 的 AA 列。",
+                      "条件标准不确定度只在已确认的吸光度模型下计算，不另传播透光率仪器误差。"])
     if any(v["status"]!="in_range" and any(fmt(v["y"])==fmt(y) for y in spec["y_range"])
            for v in spec["unknowns"]):
         lines.append("有超限响应和端点按显示精度相同。判定用未舍入的拟合系数，不能据显示值改为范围内。")
@@ -447,6 +506,8 @@ def reports(plan,reopened,checks,folder):
                 calibration=data["calibration"],inverse=data["inverse"],
                 operation_uid=reopened["fit"]["uid"],worksheet=reopened["prediction"],
                 edit_checks={k:v for k,v in checks.items() if k.startswith("inverse_")})
+    if "optical" in data:
+        result["optical"]=data["optical"]
     persist(folder/"inverse.json",result)
     with (folder/"inverse.txt").open("x",encoding="utf8",newline="\n") as f:
         f.write(report_text(data))

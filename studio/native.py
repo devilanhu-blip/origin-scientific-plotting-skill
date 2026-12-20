@@ -3,7 +3,7 @@ from __future__ import annotations
 import csv, json, shutil, math
 from contextlib import contextmanager
 
-from . import native_fit, native_errors, native_inverse, native_kinetics, native_replicates, page_layout
+from . import native_fit, native_errors, native_inverse, native_kinetics, native_replicates, native_optical, page_layout
 from .artifacts import generated_names
 from .selection import file_hash, persist, require, revalidate
 from .source import unit_key
@@ -293,6 +293,7 @@ def validate_xy(plan, out):
     if "traces" in plan["chart_semantics"]:
         return validate_traces(plan, out)
     data = plan["data_analysis"]
+    optical = native_optical.validate(plan,out) if "optical" in data else None
     axes = input_axes(data)
     count = len(y_columns(data))
     chart = plan["chart_semantics"]
@@ -303,7 +304,7 @@ def validate_xy(plan, out):
         len(data["rows"]) >= 2
         and data["model"] == ("linear" if "calibration" in data else "none")
         and bool(data["error_bindings"]) == ("error" in data or "errors" in data)
-        and not data["transformations"]
+        and data["transformations"]==(["transmittance_to_absorbance"] if optical else [])
         and chart["kind"] in KINDS
         and chart["connect"] is (chart["kind"]!="scatter")
         and (not chart["connect"] or bool(chart.get("connect_reason","").strip()))
@@ -341,6 +342,8 @@ def validate_xy(plan, out):
         plot_kind=chart["kind"], chart=chart,
         fit={"model": data["model"]},
     )
+    if optical:
+        task["optical"]=data["optical"]
     if "calibration" in data:
         task.update(mode="standards", fit={"model":"linear", **data["calibration"]})
         if "inverse" in data:
@@ -394,6 +397,11 @@ def validate_xy(plan, out):
                 require(row["cell_refs"] == [letter + str(line) for letter in data["column_letters"]],
                         f"Wrong source cell at row {line}")
             actual = [cells[i] for i in indices]
+            if optical:
+                require("calibration" in data and len(actual)==2 and
+                        actual[1]==optical[line]["raw_text"]==row["raw_y_text"] and
+                        row["y"]==optical[line]["absorbance"], "Wrong transmittance for this standard")
+                actual[1]=row["y_text"]
             require(
                 line == row["source_row"]
                 and actual == vectors(row, True)
@@ -406,6 +414,8 @@ def validate_xy(plan, out):
             )
         require(next(reader, None) is None and next(saved, None) is None, "Extra observations in input")
     validation=dict(passed=True, rows=len(data["rows"]), columns=names)
+    if optical:
+        validation["optical_rows"]=len(optical)
     if "inverse" in data:
         validation["inverse_recheck"]=native_inverse.validate(plan,out,headers)
     persist(out / "validation.json", validation)
@@ -468,6 +478,7 @@ def checked_session(folder, plan):
                 self.h_override = None
                 self.kinetic_edits = None
                 self.prediction_edit = None
+                self.optical_edit = None
                 if hasattr(self,"stats_base"):
                     self.stats_edit=None
                     self.stats_expected=self.stats_base
@@ -483,10 +494,12 @@ def checked_session(folder, plan):
             if "replicates" in data:
                 native_replicates.inspect_sheet(self,sheet)
             else:
-                require(sheet.cols == len(self.expected) + 1 and sheet.rows == len(data["rows"]),
+                require(sheet.cols == len(self.expected) + (4 if "optical" in data else 1) and sheet.rows == len(data["rows"]),
                         "已登记工作表的范围发生变化")
                 if "arrhenius" in data:
                     native_kinetics.inspect_sheet(sheet,data,self.kinetic_edits)
+                elif "optical" in data:
+                    native_optical.standards(self,sheet)
                 else:
                     self._check_values(sheet,data)
                 if "error" in data or "errors" in data:
@@ -560,6 +573,8 @@ def build(s, plan):
         sheet.from_list(len(axes), [r["source_row"] for r in rows], lname=origin_label, axis="N")
     if s.arrhenius:
         native_kinetics.configure(s,sheet,d)
+    if "optical" in d:
+        native_optical.configure_standards(s,sheet,d)
     if s.half_width and not s.repeated:
         native_errors.designate(op, sheet, s.dual_errors)
     s.protected = True
@@ -641,6 +656,8 @@ def build(s, plan):
         info["Y error semantics"] = "Symmetric absolute half-width / not a fitting weight"
         info["Y error source"] = d["error"]["source"]
         info["Y error definition"] = d["error"]["definition"]
+    if "optical" in d:
+        info.update(native_optical.metadata(d))
     notes.from_list(0, list(info), lname="Item")
     notes.from_list(1, list(info.values()), lname="Value")
     s.notes = info
@@ -798,15 +815,16 @@ def observe(s):
     if count > 1:
         require(box is not None and box.get_float("show") == 1, "原生图例不可见")
         legend = box.text.replace("\r\n", "\n")
+    last=2 if getattr(s,"optical_data",None) else sheet.cols-1
     result = dict(
         workbooks=[w.name for w in op.pages("w")],
         graph=g.name,
         titles=[layer.axis(a).title for a in ("x", "y")],
-        units=sheet.get_labels("U")[: sheet.cols-1],
-        labels=sheet.get_labels("L")[: sheet.cols-1],
+        units=sheet.get_labels("U")[:last],
+        labels=sheet.get_labels("L")[:last],
         title=layer.label("OA_Title").text,
         x=sheet.to_list(0),
-        source_rows=sheet.to_list(sheet.cols-1),
+        source_rows=sheet.to_list(last),
         legend=legend,
     )
     if s.wide_page:
@@ -816,6 +834,8 @@ def observe(s):
             name: layer.label(name).get_float("fsize")
             for name in (["XB", "YL", "OA_Title", "Legend"] if count > 1 else ["XB", "YL", "OA_Title"])
         }
+    if getattr(s,"optical_data",None):
+        result["optical"]=native_optical.standards(s,sheet)
     if getattr(s,"repeated",False):
         result["statistics"]=native_replicates.inspect_sheet(s,sheet)
     if s.half_width:
@@ -942,6 +962,16 @@ def compare(o, plan, edit=None, h_edit=None, *, temperature_swap=False, reading_
     values = table_vectors(data)
     if kinetic:
         values = [o["kinetics"][k] for k in ("x","y")]
+    if "optical" in data:
+        actual=o["optical"]
+        lines=actual["source_rows"]
+        overrides={lines[0]:actual["input_edit"]["after"]} if edit is not None else {}
+        native_optical.validate_series(data,lines,[actual[k] for k in ("raw","fraction","valid")],
+                                       actual["absorbance"],overrides)
+        require(lines==o["source_rows"] and actual["formulas"]==native_optical.formulas(data,"standards")
+                and all(native_optical.close(u,edit if j==0 and edit is not None else rows[j]["y"])
+                        for j,u in enumerate(actual["absorbance"])), "Standard formula outputs changed")
+        values=[values[0],actual["absorbance"]]
     require(o["x"] == values[0], "X 值或行序不符")
     kind=plan["chart_semantics"]["kind"]
     for i,(actual,style,(col,first,last)) in enumerate(zip(plots,styles,bindings(plan),strict=True),1):
@@ -1126,6 +1156,9 @@ def exercise(s, out, plan):
         checks["raw_input_edit"]=s.stats_edit
     elif s.arrhenius:
         changed=native_kinetics.edit_rate(s,sheet,plan["data_analysis"])
+    elif "optical" in plan["data_analysis"]:
+        changed=native_optical.edit_standard(s,sheet,changed)
+        checks["transmittance_edit"]=dict(s.optical_edit)
     else:
         require(op.lt_exec(f"col(B)[1]={changed};"), "副本数值编辑失败")
         s.y_override = changed
@@ -1176,7 +1209,8 @@ def exercise(s, out, plan):
             after=check["prediction"]["columns"]
             require(prior["C"]==after["C"] and (prior["R"]!=after["R"] or prior["S"]!=after["S"]),
                     "Updating the standard did not refresh the inverse model")
-            checks["inverse_standard"]=dict(cell="XYData!B1",before=first,after=changed,
+            checks["inverse_standard"]=dict(cell="XYData!D1" if "optical" in plan["data_analysis"] else "XYData!B1",
+                before=first,after=changed,
                 status_before=prior["E"],status_after=after["E"],checked=True)
         if s.arrhenius:
             a,b=reopened["kinetics"],check["kinetics"]
@@ -1214,6 +1248,8 @@ def exercise(s, out, plan):
         generated["calibration.json"] = file_hash(out / "calibration.json")
         if "inverse" in plan["data_analysis"]:
             generated.update(native_inverse.reports(plan,restored,checks,out))
+    if "optical" in plan["data_analysis"]:
+        generated.update(native_optical.reports(plan,restored,checks,out))
     return dict(
         project_sha256=sha,
         generated_sha256=generated,

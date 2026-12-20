@@ -189,6 +189,8 @@ def review_roles(snapshot, request, x, y, rows, excluded):
     }
     if request.get("standards_only"):
         binding["standards_only"] = True
+    if "optical" in request:
+        binding["optical"]=request["optical"]
     binding.update(x=x, y=y, data_kind=request["data_kind"], reason=request.get("fit_reason","").strip(),
                    role_column=request["role_column"], standard_value=target,
                    standard_rows=[row["source_row"] for row in rows], similar_roles=similar)

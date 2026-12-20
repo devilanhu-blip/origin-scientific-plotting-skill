@@ -217,6 +217,7 @@ dialog{width:min(580px,96vw);max-height:90vh;border:1px solid var(--line);paddin
 /*__INVERSE_CSS__*/
 /*__FINISH_CSS__*/
 /*__CONTINUE_CSS__*/
+/*__OPTICAL_CSS__*/
 </style></head><body>
 <header><div><div class="logo"><svg viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" rx="10" fill="#075e57"/><path d="M8 8v20h21" stroke="#fff" stroke-width="1.6" fill="none"/><g fill="#a4efc9"><circle cx="13" cy="21" r="2.4"/><circle cx="19" cy="15" r="2.4"/><circle cx="25" cy="10" r="2.4"/><circle cx="26" cy="19" r="1.6"/></g></svg>Origin Studio<small>科研选图台</small></div>
 <div class="flow"><span class="badge green" id="mode">本机运行</span><button id="openWorkspace" class="link">最近工作</button><button id="environment" class="link">环境与目录</button><button id="close" class="quiet">结束会话</button></div></div></header>
@@ -288,7 +289,7 @@ dialog{width:min(580px,96vw);max-height:90vh;border:1px solid var(--line);paddin
     <div id="carryCard" aria-live="polite"></div>
    </div>
   </div>
-  <div class="row examplesHead"><h2>用模拟表试一试</h2><a class="sheetDownload" download="SIMULATED_continuous.xlsx" href="job-example.xlsx">下载连续变化法双表示例 ↧</a></div>
+  <div class="row examplesHead"><h2>用模拟表试一试</h2><div class="sampleBooks"><a class="sheetDownload" download="SIMULATED_job_fraction.xlsx" href="job-optical.xlsx">下载透光率双表 ↧</a><a class="sheetDownload" download="SIMULATED_continuous.xlsx" href="job-example.xlsx">下载连续变化法双表示例 ↧</a></div></div>
   <div class="examples">
    <button data-load="demo" aria-label="单系列示例"><b>单系列散点</b><span>电压与电流</span></button>
    <button data-load="channels" aria-label="体验三系列"><b>三系列对比</b><span>共用 X 轴</span></button>
@@ -296,6 +297,8 @@ dialog{width:min(580px,96vw);max-height:90vh;border:1px solid var(--line);paddin
    <button data-load="widths" aria-label="误差棒示例"><b>对称误差棒</b><span>核对上下端点</span></button>
    <button data-load="calibration" aria-label="标准曲线示例"><b>线性标准曲线</b><span>筛选与拟合标准点</span></button>
    <button data-load="inverse"><b>未知样反算</b><span>量程、稀释与质控</span></button>
+   <button data-load="optical"><b>透光率换算</b><span>从 %T 到 A 和反算</span></button>
+   <button data-load="job-optical"><b>透光率双表</b><span>从比例 T 到 A 和 ΔA</span></button>
    <button data-load="workbook" aria-label="Excel 示例"><b>Excel 选区</b><span>三个工作表</span></button>
    <button data-load="dual"><b>两组误差棒</b><span>共用 X，各有半宽</span></button>
    <button data-load="phased"><b>双列升降温</b><span>两组电压 · 四条独立轨迹</span></button>
@@ -332,6 +335,7 @@ dialog{width:min(580px,96vw);max-height:90vh;border:1px solid var(--line);paddin
 </div>
 <div class="originNote" id="originNote" hidden></div>
 <div id="sourceBasis" class="returnNote" hidden></div>
+<div id="lightNotice" class="returnNote" hidden></div>
 <div id="sourceAssist" class="sourceAssist" hidden></div>
 <details class="preparedInfo" id="preparedInfo" hidden>
  <summary id="preparedName">已整理的值表</summary>
@@ -432,6 +436,7 @@ dialog{width:min(580px,96vw);max-height:90vh;border:1px solid var(--line);paddin
  <p id="jobLocation" class="small"></p>
  <label>横坐标方向<select id="fraction"><option value="">请明确选择</option><option value="ligand">配体物质的量分数</option><option value="metal">金属物质的量分数</option></select></label>
  <div id="fractionRule" class="jobMath"></div>
+ <div id="jobLight"></div>
  <label>测量图页<select id="jobBaseline"><option value="none">仅原始吸光度 A</option><option value="endpoints">原始 A 与校正 ΔA 两张图</option></select></label>
  <div id="jobConfirm" hidden>
   <div class="jobMath">A₀ = (1 − x) A(0) + x A(1)<br>ΔA = A − A₀</div>
@@ -476,6 +481,27 @@ dialog{width:min(580px,96vw);max-height:90vh;border:1px solid var(--line);paddin
 <div class="thermalBounds" id="thermalBounds" hidden><label>下限（K）<input id="lowerK" inputmode="decimal" maxlength="32" placeholder="298.15"></label>
 <label>上限（K）<input id="upperK" inputmode="decimal" maxlength="32" placeholder="338.15"></label></div>
 </div>
+<div id="fitLight">
+ <div id="lightPanel" hidden>
+  <label>光学响应<select id="opticalMode">
+   <option value="">直接使用所选响应，不换算</option>
+   <option value="fraction">比例透光率 T → 吸光度 A</option>
+   <option value="percent">百分透光率 %T → 吸光度 A</option>
+   <option hidden value="pending">先指定原始量</option>
+  </select></label>
+  <p class="small" id="lightHint"></p>
+  <div id="lightChecks" class="lightChecks" aria-live="polite" hidden></div>
+  <div id="lightFields" hidden>
+   <div id="lightFormula" class="lightFormula"></div>
+   <label>实际参比<input id="lightReference" autocomplete="off" maxlength="500" placeholder="按方法填写，如纯水"></label>
+   <label id="lightBlankBox">换算时的空白处理<select id="lightBlank"><option value="">请选择</option><option value="none">方法无需另扣空白</option><option value="already_corrected">已在上游统一处理</option></select></label>
+   <p id="sameBlank" class="small" hidden>空白状态与下方反算共用同一项，换算时不再扣除。</p>
+   <label>透光率换算依据<textarea id="lightReason" rows="4" maxlength="500" placeholder="按材料说明参比、原始尺度与换算依据"></textarea></label>
+   <p id="scaleEvidence" class="small" hidden>反算需要在换算后的吸光度 A 尺度上满足独立和同方差假设。请在依据中说明。</p>
+   <label class="checks"><input id="lightConfirmed" type="checkbox">我已核实本列是尚未转换的透光率，采用同一参比，按上述方式换算。</label>
+  </div>
+ </div>
+</div>
 <label id="calibrationScope">标准行范围<select id="fitScope"><option value="">请选择纳入规则</option><option value="role">按角色列筛选标准</option><option value="all">我确认每行都是标准</option></select></label>
 <div id="roleFields" hidden><label>角色列<select id="roleColumn"></select></label><label>标准的原文<input id="standardValue" placeholder="如 标准" maxlength="200"></label></div>
 <div id="fitReasonBox"><p id="thermalChange" class="small" hidden></p><label>线性拟合依据<textarea id="fitReason" rows="3" placeholder="请写明校准方法及适用范围" maxlength="300"></textarea></label>
@@ -488,7 +514,7 @@ dialog{width:min(580px,96vw);max-height:90vh;border:1px solid var(--line);paddin
   <p class="small">一份未知样只取一个响应，浓度列留空。所有角色按原文核对。</p>
   <label>空白行的角色原文（可选）<input id="inverseBlankValue" maxlength="160" placeholder="没有空白行时留空"></label>
   <label>空白处理<select id="inverseBlank"><option value="">按实验方法选择</option><option value="none">方法明确无需扣空白</option><option value="already_corrected">全表已在上游统一扣空白</option></select></label>
-  <p class="small">保留原始响应。若尚需扣空白，先按方法在数据副本中处理，不能在此重复扣除。</p>
+  <p class="small">若尚需扣空白，先按方法核实处理步骤。此处不会重复扣除。</p>
  </fieldset>
  <fieldset><legend>测液浓度与稀释</legend>
   <p id="inverseUnits" class="small"></p>
@@ -589,6 +615,7 @@ dialog{width:min(580px,96vw);max-height:90vh;border:1px solid var(--line);paddin
  <div class="legend" id="correctedLegend" aria-label="校正图系列图例"></div>
 </div></div>
 <div class="meta dim"><span id="facts">根据表格核对坐标</span><button id="overlapRecords" class="link" hidden>查看重合记录</button><span id="kindHint">原生默认页</span></div>
+<section id="lightReview" aria-label="透光率换算核对" hidden></section>
 <section id="inverseResult" tabindex="-1" aria-label="未知样反算预览" hidden>
  <div class="row"><h3>未知样反算</h3><div id="inverseCounts" class="outcome" role="status"></div></div>
  <p id="inverseRange"></p>
@@ -709,6 +736,7 @@ dialog{width:min(580px,96vw);max-height:90vh;border:1px solid var(--line);paddin
 </article>
 <div class="out box" id="result" hidden aria-live="polite"><div class="row"><h2 id="status"></h2><button id="folder" class="link">打开结果目录</button></div><p id="msg"></p><div class="chips" id="downloads"></div>
 <p class="dim" id="totalTime" hidden></p>
+<section id="savedLight" aria-label="已保存的光学换算" hidden></section>
 <details id="savedInverse" class="inversePanel" hidden>
  <summary id="savedInverseTitle">查看本次逐样结果与质控</summary>
  <div id="savedInverseBody"></div>
@@ -1120,7 +1148,7 @@ function drawCards(p){
    (legendOnly?'小卡仅展示点线。':'选中卡显示实际点线，其他卡显示基准。'):legendOnly?
   '仅示点线风格 · 共 '+observations+' 个观测点，请在主图检查曲线与峰谷。':
   '全部 '+observations+' 个观测点。选中卡显示实际点线，其他卡显示基准。';
- set('miniHint',p?.job&&p.corrected_rows?'两图共用同组外观，小卡展示'+(jobSide==='corrected'?'校正 ΔA。':'原始 A。')+hint:hint);
+ set('miniHint',p?.job&&p.corrected_rows?'两图共用同组外观，小卡展示'+(jobSide==='corrected'?'校正 ΔA。':p.optical?'换算 A。':'原始 A。')+hint:hint);
  let x0=Infinity,x1=-Infinity,y0=Infinity,y1=-Infinity;
  for(const [,x,...v] of legendOnly?[]:rows){
   x0=Math.min(x0,x);x1=Math.max(x1,x);
@@ -1469,6 +1497,7 @@ function fitEnabled(){return $('analysis').value==='calibration'||inverseMode()|
 function screenOnly(){return $('analysis').value==='standards'}
 function hasScreen(){return fitEnabled()||screenOnly()}
 function resetFit(){
+ if(typeof resetOptical==='function')resetOptical();
  clearRoleReview();resetKinetics();resetInverse();
  $('analysis').value='';$('fitReason').value='';$('fitScope').value='';
  $('standardValue').value='';$('roleColumn').value='';syncFit()
@@ -1513,7 +1542,7 @@ function clearRoleReview(){
  $('roleNear').replaceChildren();set('roleExact','')
 }
 function roleIdentity(c){
- return JSON.stringify([st.session,c.data_kind,c.x,c.y,c.x_unit,c.y_unit,c.fit,c.standards_only,c.fit_reason,c.role_column,c.standard_value,c.all_standards,c.inverse])
+ return JSON.stringify([st.session,c.data_kind,c.x,c.y,c.x_unit,c.y_unit,c.fit,c.standards_only,c.fit_reason,c.role_column,c.standard_value,c.all_standards,c.inverse,c.optical])
 }
 function showRoleReview(d,c){
  clearRoleReview();roleReview={key:roleIdentity(c),hash:d.similar_roles_sha256};
@@ -1587,6 +1616,7 @@ function prefillProposal(seed){
   $('widthUnit').value=explicitUnits.error_unit||seed.error.input_unit||seed.error.unit;
   $('widthSource').value=seed.error.source;$('widthMeaning').value=seed.error.definition
  }
+ restoreOptical(seed.optical);
  style=seed.style.preset;
  overrides=JSON.parse(JSON.stringify(seed.style.style_overrides||{}));
  styleOrder=seed.style.style_order?.slice()||null;
@@ -1613,7 +1643,7 @@ function verifyProposal(p,choice){
  set('proposalNote',matches?(st.proposal.resumed_from?'已复核上一版 · 本次需重新确认':st.sample_review?(p.job?'随包模拟示例 · 可核对配方、切换方向与风格':'随包模拟示例 · 可查看配对、改图型和换风格'):same):'方案已调整 · 请复核设置')
 }
 function choose(){
- if(jobMode())return jobChoices();
+ if(jobMode())return addOpticalChoice(jobChoices());
  const y=ys().map(e=>e.value);
  const c={x:$('x').value,y:seriesCount===1?y[0]:y,data_kind:$('dataKind').value,preset:style,formats:formats==='both'?['png','pdf']:[formats]};
  if(seriesCount>1){
@@ -1648,7 +1678,7 @@ function choose(){
  if(roleReview&&$('roleAck').checked){
   c.acknowledge_similar_roles=true;c.similar_roles_sha256=roleReview.hash
  }
- return c
+ return addOpticalChoice(c)
 }
 function unavailable(msg,bad=false){
  $('traceBar').hidden=true;
@@ -1671,6 +1701,7 @@ function update(delay=130){
  if(busy||!st?.source)return;
  resetConflictView();
  clearTimeout(timer);const seq=++sequence;plan=null;problem();syncFit();showUnits();
+ syncOptical();
  $('jobReview').hidden=true;$('jobOpenAll').hidden=true;
  const context=lookContext();if(context!==styleScope){
   if(confirmedSeries&&(refStyle||styleOrder||Object.keys(overrides).length)){
@@ -1691,12 +1722,13 @@ function update(delay=130){
  $('traceBar').hidden=true;$('chooseFinish').disabled=true;
  const c=choose();set('kindTag',c.data_kind==='MEASURED'?'实验测量':c.data_kind==='PROCESSED'?'已处理实验数据':c.data_kind==='SIMULATED'?'模拟数据':'类别待确认');
  refreshReorder(c);
- earlyVariableHint(c);
+ earlyVariableHint(c);lightFeedback(c);
  beginRefresh(c);
  if(mappingWait)return unavailable('请先完成选列并核对外观。不会把旧样式自动套给新样品。',true);
  const studyIssue=studyGap(c);
  if(studyIssue)return unavailable(studyIssue);
  if(sized&&formats==='png')return unavailable('85 mm 需要输出 PDF。请选择包含 PDF 的格式，或切回默认页宽。');
+ if(c.optical){const pending=opticalIssue(c);if(pending)return unavailable(pending)}
  if(c.job){
   const pending=missingJob(c);if(pending)return unavailable(pending)
  }else{
@@ -1728,7 +1760,7 @@ function update(delay=130){
    if(p.delivery.page!==$('pageWidth').value)throw Error('页宽与当前选择不符，请重试。');
    verifyProposal(p,c);verifyLook(p);plan=p;pens(p);drawCards(p);updateLabState();
    if(refStyle)set('labStatus','正在使用 '+refName+' · v'+refStyle.version+'。');
-   fitDisplay(p);widthDisplay(p);if(!p.job)traceDisplay(p);jobDisplay(p);studyDetails(p);$('chart').removeAttribute('hidden');$('empty').hidden=true;
+   fitDisplay(p);widthDisplay(p);if(!p.job)traceDisplay(p);jobDisplay(p);studyDetails(p);showOptical(p);$('chart').removeAttribute('hidden');$('empty').hidden=true;
    set('chartTitle',chartHeading(p,$('presetBadge').textContent));
    set('size',penEntries(p).length>1?penEntries(p).length+' 组外观 · 可按系列细调':penText(p.style,chartKind));
    set('facts',chartFacts(p));
@@ -1742,7 +1774,7 @@ function update(delay=130){
     set('detail','两份草图都没有执行许可。图页、点线和字号以实际导出为准。')
    }
    $('save').disabled=!!anchor;$('draw').disabled=!!anchor||!!p.native_issue||!st.native;
-   if(p.job)set('kindHint',p.corrected_rows?'同组端点校正 · 散点':'仅原始吸光度 · 散点');
+   if(p.job)set('kindHint',p.corrected_rows?'同组端点校正 · 散点':p.optical?'仅换算吸光度 · 散点':'仅原始吸光度 · 散点');
    recordPicture(p);preview();firstFrameReady(p);timingReady(seq,p);
  }catch(e){
   if(seq!==sequence)return;
@@ -1757,6 +1789,7 @@ function update(delay=130){
   }
   if(c.job&&e.diagnostics?.length)message=e.diagnostics.map(d=>d.location+' · '+d.reason).join('　');
   unavailable(message
+    .replace(/\boptical\.(?:input|reason|confirmed|blank|reference)\b/g,field=>opticalLocation(field))
     .replace(/job\.recipe\./g,'配方表 ').replace(/job\.reading\./g,'读数表 ').replace(/job\.reason/g,'校正依据')
     .replace(/job\.species_basis/g,'试剂代号与物种对应').replace(/job\.recipe_range/g,'配方选区').replace(/job\.groups/g,'组别').replace(/job\.fraction/g,'分数方向')
     .replace(/metal_volume/g,'金属体积').replace(/ligand_volume/g,'配体体积').replace(/final_volume/g,'定容体积')
@@ -1776,7 +1809,8 @@ function update(delay=130){
     .replace(/reaction_order/g,'反应级数').replace(/transform/g,'坐标变换')
     .replace(/standard_value/g,'标准的原文').replace(/role_column/g,'角色列').replace(/fit_reason/g,'拟合依据')
     .replace(/y_quantity/g,'共同 Y 量名').replace(/。；/g,'。 '),true);
-  if(e.diagnostics)scientificIssues(c.inverse?e.diagnostics.map(inverseDiagnostic):e.diagnostics)
+  if(e.diagnostics)scientificIssues(e.diagnostics.map(d=>String(d.code).startsWith('OPTICAL_')?
+   opticalDiagnostic(d):c.inverse?inverseDiagnostic(d):d))
  }
  }
  // Discrete buttons already produce one action. Only text edits need debounce.
@@ -2039,6 +2073,7 @@ $('draw').onclick=()=>{
   show.push(['半宽',columnName(e)+' '+e.header+' · '+e.unit+' · 逐行 Y ± h'],['来源',e.source],['定义',e.definition])
  }
  if(p.job)reviewJob(show,p);
+ if(p.optical)reviewOptical(show,p);
  if(p.arrhenius)reviewKinetics(show,p);
  if(p.calibration||p.standards){
   const f=p.calibration||p.standards;
@@ -2085,7 +2120,9 @@ function showChecks(receipt){
 }
 async function submit(action){
  if(!plan||busy||anchor||!plan.token)return;$('confirmDialog').close();lock(true);problem();
- const submitted=plan.inverse?{plan_id:plan.plan_id,inverse:plan.inverse}:null;
+ const submitted=plan.inverse?{plan_id:plan.plan_id,inverse:plan.inverse,optical:plan.optical}:null;
+ const submittedOptical=plan.optical?{plan_id:plan.plan_id,optical:plan.optical,job:plan.job,job_rows:plan.job_rows,inverse:plan.inverse}:null;
+ clearLightReview(true);
  clearSavedInverse();
  $('publishedView').hidden=true;$('compare').disabled=true;$('takeaway').hidden=true;
  $('result').hidden=false;$('folder').hidden=true;$('downloads').replaceChildren();set('status','正在核对本次任务');$('status').className='spin';
@@ -2107,7 +2144,7 @@ async function submit(action){
    set('totalTime',(action==='native'?'确认绘制至回执':'保存计划至回执')+' '+((Date.now()-start)/1000).toFixed(1)+' 秒，含来源核对与状态查询。');
    showChecks(r);
    presentResult(r);showDelivery(r);
-   savedInverse(r,submitted);
+   savedInverse(r,submitted);savedOptical(r,submittedOptical);
    if(action==='plan')set('summary','已保存离线计划 · 未生成工程或图件')
   }else set('summary','任务未完成 · 无可交付文件');
  }catch(e){if(st.proposal)set('proposalNote','未完成提交');set('status','未完成提交');set('msg',e.message+'。请核对来源及任务状态，勿重复提交。')}
@@ -2153,5 +2190,6 @@ $('close').onclick=async()=>{
 /*__FINISH_JS__*/
 /*__CONTINUE_JS__*/
 /*__RESPONSE_JS__*/
+/*__OPTICAL_JS__*/
 window.addEventListener('resize',()=>preview());load('state');
 </script></body></html>

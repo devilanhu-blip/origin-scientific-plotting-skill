@@ -2,7 +2,7 @@
 const jobMode=()=>$('dataShape').value==='job';
 const jobFields={
  reading:{
-  group:['读数组别','组别'],sample:['读数样号','样号'],absorbance:['吸光度 A','A [1]'],
+  group:['读数组别','组别'],sample:['读数样号','样号'],absorbance:['吸光度 A 或原始透光率','A [1]'],
   wavelength:['波长','波长 [nm]'],reference:['参比条件','参比']
  },
  recipe:{
@@ -14,7 +14,7 @@ const jobFields={
 let recipeMeta=null,recipeEpoch=0,sampleEpoch=0,jobSide='both',jobStart=false;
 const jobField=(section,key)=>$('cv-'+section+'-'+key);
 const unitTags={metal_volume:'mL',ligand_volume:'mL',metal_concentration:'mol/L、mmol/L 或 mM',
- ligand_concentration:'mol/L、mmol/L 或 mM',final_volume:'mL',wavelength:'nm',absorbance:'1'};
+ ligand_concentration:'mol/L、mmol/L 或 mM',final_volume:'mL',wavelength:'nm',absorbance:'吸光度或比例透光率用 1，百分透光率用 %'};
 function clearJobProof(){
  $('jobApproval').checked=false
 }
@@ -198,14 +198,15 @@ function missingJob(c){
  const j=c.job;
  if(!c.data_kind)return '请核对实验数据类别。';
  if(!isWorkbook())return '请选入同时包含读数和配方的工作簿。';
- if(!(j.reading.group&&j.reading.sample&&j.reading.absorbance))return '请选择读数表的组别、样号和吸光度列。';
+ if(!(j.reading.group&&j.reading.sample&&j.reading.absorbance))return '请选择读数表的组别、样号及吸光度或透光率列。';
  if(!recipeMeta)return '请选择配方工作表，指定包含表头的区域，点击“读取配方”。';
  for(const [key,[label]] of Object.entries(jobFields.recipe))if(!j.recipe[key])return '请在配方区域中选择'+label+'列。';
  if(!j.groups.every(Boolean)||!c.labels.every(Boolean))return '请核对两组样品的原始组别和图例。';
  if(!j.fraction)return '配对列已选。请在“图型分析”选择横坐标方向。';
  if(j.baseline==='endpoints'){
-  if(!j.reading.wavelength||!j.reading.reference)return '校正前请回到“数据列”选择波长和参比列。也可明确改选仅原始吸光度。';
-  if(!j.reason?.trim()||!j.confirm_baseline)return '请先填入校正依据，再确认同一波长、参比和每组端点基线。'
+  if(!j.reading.wavelength||!j.reading.reference)return '校正前请回到“数据列”选择波长和参比列。也可明确改选不做端点校正。';
+  if(!j.reason?.trim())return '请先填入校正依据，再确认同一波长、参比和每组端点基线。';
+  if(!j.confirm_baseline)return '已保留校正依据。请核对同一波长、参比和各组实测端点后勾选确认。'
  }
  return ''
 }
@@ -213,13 +214,18 @@ function jobPlot(p,which){
  if(!p?.job)return p;
  const use=which==='corrected'&&!!p.corrected_rows;
  return {...p,rows:use?p.corrected_rows:p.rows,
-  x:{...p.x,job_axis:true},y:{quantity:use?'校正吸光度 ΔA':'吸光度 A',unit:'1',job_axis:true}}
+  x:{...p.x,job_axis:true},y:{quantity:use?'校正吸光度 ΔA':p.optical?'换算吸光度 A':'吸光度 A',unit:'1',job_axis:true}}
 }
 function samplePreview(p){
  const both=!!p?.corrected_rows;
  $('jobBar').hidden=!both;
  const side=anchor&&jobSide==='both'?'raw':jobSide;
  const twin=both&&side==='both';
+ // The same source and method apply to both graphs. Keep their plot areas aligned
+ // even while the source summary is expanded.
+ const summary=$('scienceSummary');
+ if(twin&&summary.parentElement!==$('choicesView'))$('choicesView').prepend(summary);
+ if(!twin&&summary.parentElement!==$('currentPlot'))$('reviewIssues').after(summary);
  $('choicesView').classList.toggle('bothGraphs',twin);
  $('correctedPanel').hidden=!twin;
  for(const b of $('jobSwitch').children){
@@ -253,7 +259,7 @@ function jobDisplay(p){
  const wave=j.conditions.wavelength_nm;
  const metric=p.x.quantity;
  const groups=$('groupSummary');groups.replaceChildren();
- set('jobCaption','双表配对 '+rows.length+' 条　·　'+(applied?'原始与校正共两页':'仅原始吸光度'));
+ set('jobCaption','双表配对 '+rows.length+' 条　·　'+(p.optical?(applied?'换算与校正共两页':'仅换算吸光度'):(applied?'原始与校正共两页':'仅原始吸光度')));
  set('jobConditions',metric+'　／　'+(wave?numberLabel(wave)+' nm':'波长未核实')+'　／　参比 '+(j.conditions.reference||'未核实'));
  $('jobWarnings').hidden=!j.warnings.length;
  set('jobWarnings',j.warnings.join(' '));
@@ -272,7 +278,7 @@ function jobDisplay(p){
    const buttons=element('div','');buttons.className='jobPeaks';
    for(const row of peaks.slice(0,5)){
     const b=element('button','「'+groupText(row.sample)+'」x='+numberLabel(row.x));
-    b.setAttribute('aria-label','核对'+p.legend[i].label+(applied&&!delta?'原始样号 ':'样号 ')+groupText(row.sample));
+    b.setAttribute('aria-label','核对'+p.legend[i].label+(applied&&!delta?(p.optical?'换算样号 ':'原始样号 '):'样号 ')+groupText(row.sample));
     b.title='定位至读数行 '+row.source_row+'，配方行 '+row.recipe_row;
     b.onclick=()=>focusRow(row);buttons.append(b)
    }
@@ -283,7 +289,7 @@ function jobDisplay(p){
  }
  const columns=j.recipe_source.axes,read=j.reading_source.axes;
  const tag=c=>c.header_cell||c.header;
- set('jobUnitNote','A 来自 '+tag(read.absorbance)+'。金属和配体体积为 mL，浓度按表头计，物质的量用 μmol。x 使用浓度与体积的乘积。'+
+ set('jobUnitNote',(p.optical?'A 由透光率原列换算，来源 ':'A 来自 ')+tag(read.absorbance)+'。金属和配体体积为 mL，浓度按表头计，物质的量用 μmol。x 使用浓度与体积的乘积。'+
       (applied?'两组校正端点均为 0，会相互遮挡。':'')+'观测最大值仅描述离散点，不推断配比、光谱峰或稳定常数。');
  const table=$('jobJoined'),size=40,pages=Math.ceil(rows.length/size);
  const readingText=new Map(j.reading_source.source_rows.map(r=>[r.source_row,r.cells]));
@@ -298,7 +304,7 @@ function jobDisplay(p){
   target.classList.add('marked');target.tabIndex=-1;
   target.focus({preventScroll:true});
   set('jobSpot',groupText(row.group)+' · 样号 '+groupText(row.sample)+'　读数行 '+row.source_row+' ↔ 配方行 '+row.recipe_row+
-     '　x = '+numberLabel(row.x)+'　A = '+row.y_text+(applied?'　A₀ = '+numberLabel(row.baseline)+'　ΔA = '+peakValue(row,true):''));
+     '　x = '+numberLabel(row.x)+(p.optical?'　原值 '+row.raw_y_text+(p.optical.input==='percent'?'%':''):'')+'　A = '+row.y_text+(applied?'　A₀ = '+numberLabel(row.baseline)+'　ΔA = '+peakValue(row,true):''));
   $('jobSpot').hidden=false;
   target.scrollIntoView({block:'center',inline:'nearest'});
   table.parentElement.scrollLeft=0;
@@ -315,13 +321,13 @@ function jobDisplay(p){
   const add=(items,head=false)=>{
    const tr=element('tr','');for(const item of items)tr.append(element(head?'th':'td',item));table.append(tr)
   };
-  add(['组别','样号','读数行','配方行',j.fraction==='ligand'?'x 配体':'x 金属','A',...(applied?['A₀','ΔA']:[]),
+  add(['组别','样号','读数行','配方行',j.fraction==='ligand'?'x 配体':'x 金属',...(p.optical?['透光率原值 ['+p.optical.source_axis.unit+']']:[]),'A',...(applied?['A₀','ΔA']:[]),
       'n 金属','n 配体',columns.metal_volume.header,columns.ligand_volume.header,columns.metal_concentration.header,
       columns.ligand_concentration.header,columns.final_volume.header,'波长 nm','参比'],true);
   for(const row of rows.slice(index*size,(index+1)*size)){
    const recipe=recipeText.get(row.recipe_row);
    add([groupText(row.group),groupText(row.sample),row.source_row,row.recipe_row,numberLabel(row.x),
-        raw(j.reading_source,readingText.get(row.source_row),'absorbance'),
+        ...(p.optical?[raw(j.reading_source,readingText.get(row.source_row),'absorbance'),row.y_text]:[raw(j.reading_source,readingText.get(row.source_row),'absorbance')]),
         ...(applied?[numberLabel(row.baseline),numberLabel(row.corrected)]:[]),
         numberLabel(row.metal_mol*1e6),numberLabel(row.ligand_mol*1e6),
         ...['metal_volume','ligand_volume','metal_concentration','ligand_concentration','final_volume'].map(k=>raw(j.recipe_source,recipe,k)),
@@ -337,7 +343,7 @@ function jobDisplay(p){
 function reviewJob(show,p){
  const j=p.job;
  show.find(v=>v[0]==='数据')[1]=p.rows.length+' 个样品　·　组别 + 样号逐字配对';
- show.find(v=>v[0]==='图形')[1]=p.corrected_rows?'两图 · 原始 A 和校正 ΔA，分组散点':'一图 · 仅原始 A，分组散点';
+ show.find(v=>v[0]==='图形')[1]=(p.corrected_rows?'两图 · ':'一图 · ')+(p.optical?'换算 A':'原始 A')+(p.corrected_rows?' 和校正 ΔA':'')+'，分组散点';
  show.push(['配方表',j.recipe_sheet+' · '+j.recipe_range],['方向',p.x.quantity+'。n = cV，按物质的量计算。'],
    ['条件',(j.conditions.wavelength_nm?j.conditions.wavelength_nm+' nm':'波长未核实')+'　参比 '+(j.conditions.reference||'未核实')]);
  for(const section of ['reading','recipe']){
@@ -361,7 +367,7 @@ function reviewJob(show,p){
 function showCorrectedResult(r){
  const img=$('actualCorrected'),entry=r.files.find(f=>f.path==='delivery/corrected.png'||f.path==='corrected.png');
  const hasJob=r.files.some(f=>f.path==='job.txt');
- set('rawImageTitle',hasJob?'原始吸光度 · Origin 核验图':'本次 Origin 导出 · PNG 核验图');
+ set('rawImageTitle',hasJob?(r.files.some(f=>f.path==='optical.txt')?'换算吸光度 · Origin 核验图':'原始吸光度 · Origin 核验图'):'本次 Origin 导出 · PNG 核验图');
  $('otherImage').hidden=!entry;
  if(entry){
   img.onerror=()=>{$('otherImage').hidden=true;set('reviseHelp','校正核验图加载失败，请核查任务目录。')};

@@ -1,0 +1,49 @@
+{
+  "data_kind": "SIMULATED",
+  "sheet": "读数",
+  "cell_range": "C4:H26",
+  "labels": [
+    "甲组",
+    "乙组"
+  ],
+  "job": {
+    "recipe_sheet": "配方",
+    "recipe_range": "C4:I26",
+    "reading": {
+      "group": "组别",
+      "sample": "样号",
+      "absorbance": "透光率 [1]",
+      "wavelength": "波长 [nm]",
+      "reference": "参比"
+    },
+    "recipe": {
+      "group": "组别",
+      "sample": "样号",
+      "metal_volume": "Fe体积 [mL]",
+      "ligand_volume": "配体体积 [mL]",
+      "metal_concentration": "Fe浓度 [mmol/L]",
+      "ligand_concentration": "配体浓度 [mM]",
+      "final_volume": "定容体积 [mL]"
+    },
+    "groups": [
+      "甲",
+      "乙"
+    ],
+    "fraction": "ligand",
+    "baseline": "endpoints",
+    "confirm_baseline": true,
+    "reason": "按模拟实验的配制记录，同样的波长和参比下，先将每个透光率换算为吸光度，再按各组实测纯端点计算各自的线性基线。"
+  },
+  "preset": "clean",
+  "formats": [
+    "png",
+    "pdf"
+  ],
+  "optical": {
+    "input": "fraction",
+    "reference": "溶剂空白",
+    "confirmed": true,
+    "blank": "none",
+    "reason": "模拟显色实验以溶剂空白为参比，510 nm 下读得比例透光率 T，按十进制负对数换算为吸光度 A。方法无需另扣空白。"
+  }
+}

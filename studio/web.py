@@ -47,7 +47,7 @@ def _restore_form_types(studio, session, choice):
             return original
         return sent
 
-    for section in ("inverse", "replicates", "job"):
+    for section in ("inverse", "replicates", "job", "optical"):
         source, fields = seed.get(section), choice.get(section)
         if not isinstance(source, dict) or not isinstance(fields, dict):
             continue
@@ -74,6 +74,7 @@ CALIBRATION = ROOT / "examples/SIMULATED_calibration.csv"
 WIDTHS = ROOT / "examples/SIMULATED_half_width.csv"
 EXPERIMENTS = {
     "phased": "SIMULATED_phased",
+    "optical": "SIMULATED_optical",
     "cycles": "SIMULATED_partition",
     "repeat-wide": "SIMULATED_replicates_wide",
     "repeat-long": "SIMULATED_replicates_long",
@@ -241,7 +242,7 @@ def picker_page(token):
     for name in ("picker.css", "picker.js", "samples.js", "kinetics.js", "continuous.js", "checks.js",
                  "composition.css", "composition.js", "workspace.css", "workspace.js", "study.css", "study.js",
                  "inverse.css", "inverse.js", "instrument.js", "finish.js", "finish.css", "phase_picker.js",
-                 "continue.js", "continue.css", "response.js"):
+                 "continue.js", "continue.css", "response.js", "optical.js", "optical.css"):
         text = HTML.with_name(name).read_text("utf8")
         flag = "/*__" + name.upper().replace(".", "_") + "__*/"
         require(page.count(flag) == 1 and text.strip(), "选图台组件不完整")
@@ -322,6 +323,8 @@ class App:
             receipt, written["evidence.json"] = launch(folder, written["confirmation.json"], **worker_args)
             self._stage = "publish"
             names = [("delivery/" + n, n) for n in receipt["files"]]
+            if "optical.json" in receipt["generated_sha256"]:
+                names.extend([("optical.txt","透光率与吸光度换算表"),("optical.json","原始读数、换算与公式核对")])
             if "calibration.json" in receipt["generated_sha256"]:
                 names.append(("calibration.json", "拟合参数与残差"))
             if "inverse.json" in receipt["generated_sha256"]:
@@ -571,6 +574,7 @@ class App:
             "widths": set(),
             "workbook": set(),
             "job-demo": set(),
+            "job-optical": set(),
             "recipe-area": {"session","sheet","cell_range"},
             "cancel": set(),
             "close": set(),
@@ -682,14 +686,17 @@ class App:
                 require(other["sha256"]==s.source["sha256"],"工作簿已改变，请重选原始文件")
                 return {k:other[k] for k in ("sheet","cell_range","header_row","range_sha256","column_letters",
                                             "headers","columns","row_count","preview","preview_rows")}
-            if key == "job-demo":
+            if key in ("job-demo","job-optical"):
                 from .workbook_demo import job_workbook
                 from .review import prefill
-                raw,_=job_workbook()
-                path=local_source(s.runs,"SIMULATED_continuous.xlsx",raw,workbook=True)
+                optical=key=="job-optical"
+                raw,_=job_workbook(optical=optical)
+                filename="SIMULATED_job_fraction.xlsx" if optical else "SIMULATED_continuous.xlsx"
+                path=local_source(s.runs,filename,raw,workbook=True)
                 s.cancel()
                 s.load(path)
-                req=json.loads((ROOT/"examples/SIMULATED_job.json").read_text("utf8"),object_pairs_hook=_unique_fields)
+                example="SIMULATED_job_fraction.json" if optical else "SIMULATED_job.json"
+                req=json.loads((ROOT/"examples"/example).read_text("utf8"),object_pairs_hook=_unique_fields)
                 require(req.get("data_kind")=="SIMULATED","模拟示例标记有误")
                 seed=prefill(s,req)
                 self.job={"status":"idle"}
@@ -796,7 +803,7 @@ class App:
                 if known and known == [offer["digests"][k] for k in ("data_analysis", "chart_semantics")]:
                     # The page may already hold the plotted rows. Never accept values from a page cache.
                     for field in ("rows", "cell_refs", "calibration", "standards", "error_bindings", "error_rows",
-                                  "traces","arrhenius","source_rows","job","job_rows","corrected_rows","replicates","inverse"):
+                                  "traces","arrhenius","source_rows","job","job_rows","corrected_rows","replicates","inverse","optical"):
                         offer.pop(field, None)
                     offer["reuse_rows"] = True
                 else:
@@ -921,6 +928,9 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(200, app.with_suggestions(result))
         if not key:
             return self.send(200, app.page, "text/html; charset=utf-8")
+        if key=="job-optical.xlsx":
+            from .workbook_demo import job_workbook
+            return self.send(200,job_workbook(optical=True)[0],XLSX_MIME,"SIMULATED_job_fraction.xlsx")
         if key=="job-example.xlsx":
             from .workbook_demo import job_workbook
             return self.send(200,job_workbook()[0],XLSX_MIME,"SIMULATED_continuous.xlsx")

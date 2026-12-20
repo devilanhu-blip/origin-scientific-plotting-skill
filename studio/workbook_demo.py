@@ -38,8 +38,9 @@ def example_workbook():
     return _workbook(_from_examples(TABLES))
 
 
-def job_workbook():
-    tables = (("读数","SIMULATED_job_readings.csv",{0,1,4,5}),
+def job_workbook(*, optical=False):
+    readings = "SIMULATED_job_fraction.csv" if optical else "SIMULATED_job_readings.csv"
+    tables = (("读数",readings,{0,1,4,5}),
               ("配方","SIMULATED_job_recipes.csv",{0,1}))
     return _workbook(_from_examples(tables))
 

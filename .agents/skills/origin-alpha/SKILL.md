@@ -55,6 +55,10 @@ For a [16∶9 presentation](../../../docs/presentation.md), explicitly select `p
 
 Use [individual styles and saved editions](../../../docs/appearance.md) for a series-specific change. Confirm the target series by its label and column or phase. Compare data and chart digests before and after a style change. The lab library uses order and plot characteristics. Recheck new labels and units when reusing a version. The operator can select a [measured 85 mm PDF](../../../docs/pdf-width.md) under 图件格式. Review the unscaled Origin PDF and final PDF, and verify the measured page and text size in `layout.json`. Keep default sizing unless a width was requested.
 
+## Optical readings
+
+For a calibration or the supported two-table method, use [the optical workflow](../../../docs/optical.md) only with explicit evidence for converting transmittance. Keep the original column and scale. Require a confirmed reference and blank treatment, and check each derived response against its original row. For inverse estimates, check the assumptions at the absorbance scale. For endpoint correction, convert each reading first and use separate endpoints for each group. Reopen the native project and test an input change on a copy. Existing A goes directly to the regular method.
+
 ## Two-table continuous variation
 
 Read the [method and file contract](../../../docs/continuous.md). Treat the first XLSX area as readings and the second as recipes. If supplied separate CSV files, use `tools/pair_tables.py` to create a new local workbook, retain both raw files and verify the conversion. Select two groups. Bind by the exact group and sample text, preserving leading zeros. Compare the full sets of keys and confirm which stock and volume each column describes. Never use sample IDs or unverified volume fractions as composition.

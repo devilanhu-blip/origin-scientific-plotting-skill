@@ -1,8 +1,8 @@
 # Origin 科研绘图 Skill
 
-[English](README.md) · **v0.17.0-alpha.1** · [下载](https://github.com/devilanhu-blip/origin-scientific-plotting-skill/releases/tag/v0.17.0-alpha.1) · [MIT 许可证](LICENSE) · [验收范围](docs/validation.md)
+[English](README.md) · **v0.18.0-alpha.1** · [下载](https://github.com/devilanhu-blip/origin-scientific-plotting-skill/releases/tag/v0.18.0-alpha.1) · [MIT 许可证](LICENSE) · [验收范围](docs/validation.md)
 
-[隔天继续工作](docs/continue.md)。选项没填完可存为草稿。完成的计划可以明确选择归档快照，重新核对后绘制。换表时按样品、原列和阶段确认点线对应。交付页会标明只分享图件时应选哪些文件。
+[从透光率到吸光度](docs/optical.md)。点首页的 **透光率换算** 或 **透光率双表**，逐行核对原值、比例和 A。支持标准曲线、未知样反算和双表逐组端点校正。保留原表位置、生成时报告与可重算的 Origin 公式。
 
 选入 UTF-8 CSV 或 XLSX，核对坐标和单位，在浏览器比较三种风格。装有受支持版本 Origin 的 Windows 用户，可以让 Studio 创建原生工作簿和图页、导出图件，并在副本上验证保存后仍能编辑。所有公开样例均为模拟数据。
 
@@ -18,6 +18,7 @@
 | [找回上次选择](docs/start.md) | 启动向导或最近工作 | 重新选择同内容的原件，保留原结果 |
 | [按样品、条件和循环分轨迹](docs/cycles.md) | 两样品两圈，或原表结构 → 分轨迹 | 2–6 个原文组合、各组原行与连接清单 |
 | [核对平行读数](docs/repeats.md) | 重复宽表或重复长表 | 原始点与计数，或均值和样本 SD、SEM 二选一 |
+| [透光率换算与原值追溯](docs/optical.md) | 首页的透光率换算或透光率双表 | 核对百分数或比例、换算 A、反算或分组端点校正 |
 | [配对读数表和配方表](docs/continuous.md) | 连续变化法，或选择 XLSX 的两个选区 | 一份工程、一或两张图、逐行计算与来源记录 |
 | [分析一级反应的温度和速率](docs/arrhenius.md) | 图型分析 → Arrhenius | 逐行换算、活化能、残差与可编辑拟合 |
 | [比较多个样品](docs/samples.md) | 原表结构 → 共用 X、按样品列分组或独立 X / Y | 每组原行、单独配对的误差棒或独立坐标 |

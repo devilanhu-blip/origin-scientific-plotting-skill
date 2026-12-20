@@ -1,0 +1,33 @@
+{
+  "data_kind": "SIMULATED",
+  "fit": "calibration",
+  "x": "浓度 [mg/L]",
+  "y": "透光率 [%]",
+  "standard_value": "标准",
+  "role_column": "角色",
+  "fit_reason": "模拟方法规定用吸光度 A 做无权自由截距线性校准。",
+  "optical": {
+    "input": "percent",
+    "reference": "纯水",
+    "reason": "在同一波长下以纯水为参比，百分透光率先除以100，按十进制负对数求吸光度。转换后的 A 尺度各响应独立同方差。",
+    "confirmed": true,
+    "blank": "none"
+  },
+  "inverse": {
+    "id_column": "样号",
+    "unknown_value": "未知样",
+    "blank": "none",
+    "blank_value": "空白",
+    "qc_value": "质控",
+    "qc_tolerance": 0.12,
+    "dilution_column": "稀释倍数",
+    "x_range": [
+      0,
+      3
+    ],
+    "min_abs_slope": 0.01,
+    "independent": true,
+    "homoscedastic": true,
+    "reason": "每个未知样单次测量，转换为吸光度 A 后各次响应独立同方差，方法无需扣空白。按表中倍数还原。"
+  }
+}

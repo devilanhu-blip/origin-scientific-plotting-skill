@@ -151,7 +151,7 @@ function inverseRows(v,qc){
 }
 function inverseTable(container,p,qc,saved=false){
  const v=p.inverse,rows=inverseRows(v,qc);
- const titles=['样号','原行',v.y_unit==='1'?'响应':'响应 / '+v.y_unit,...(qc?['已知 X','回算 X','绝对偏差','质控']:
+ const titles=['样号','原行',p.optical?'吸光度 A':v.y_unit==='1'?'响应':'响应 / '+v.y_unit,...(qc?['已知 X','回算 X','绝对偏差','质控']:
               ['稀释倍数','测液 X','测液 u','原样浓度','原样 u','测液范围'])];
  const size=saved?Math.max(rows.length,1):12,pages=Math.ceil(rows.length/size);
  const nav=element('div','');nav.className='row';

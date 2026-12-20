@@ -1,5 +1,9 @@
 # Validation record
 
+## v0.18.0-alpha.1 · From transmittance to checked absorbance
+
+Local simulated checks cover percent and fraction inputs, direct absorbance controls, invalid readings, reference and method conflicts, exact sample keys, standards, dilution, quality control, independent endpoint baselines and tied observations. Native checks use reopened projects, input edits on separate copies and restoration. Reports retain the original text and worksheet locations. Individual observations from a controlled example do not establish instrument accuracy, a universal chemical model or cross-machine performance.
+
 ## v0.17.0-alpha.1 · Resume verified work and match pens by sample
 
 Simulated checks cover original input and range verification, opt-in snapshot recovery, missing styles, same-unit channel changes, independent pen mapping, read-only archives and draft integrity. Ordinary shared-X CSV point-and-line plots can reuse checked rows during appearance changes. Confirming an output always recompiles its data. Page timing is local, device dependent and separate from native rendering.

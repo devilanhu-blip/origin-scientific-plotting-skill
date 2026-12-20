@@ -1,5 +1,6 @@
 """Portable static receipt. All paths are relative to one verified task folder."""
 from __future__ import annotations
+from decimal import Decimal, localcontext
 import hashlib
 from html import escape
 import json
@@ -39,12 +40,92 @@ def caption(plan):
         result="分阶段"+result
     if "replicates" not in data and ("errors" in data or "error" in data):
         result+=" · Y 半宽"
+    if "optical" in data:
+        original="百分透光率" if data["optical"]["input"]=="percent" else "比例透光率"
+        result=original+" → 吸光度 A · "+result.replace("原始","换算 A")
     return result
+
+
+def _optical_highs(job,rows):
+    """Use the confirmed maxima and original row identities, before any display rounding."""
+    corrected=job["baseline"]=="endpoints"
+    metrics=[("换算 A","y")]
+    if corrected:
+        metrics.append(("校正 ΔA","corrected"))
+    axis="配体" if job["fraction"]=="ligand" else "金属"
+    parts=['<section class="peaks" aria-label="两组观测最高点">',
+           f'<p>分组观测最高点 · x 为{axis}物质的量分数。并列样号全部列出。</p>']
+    for group in job["group_details"]:
+        parts.append('<div><b>原组别　<bdi>'+escape(group["group"])+'</bdi></b>')
+        for label,key in metrics:
+            selected=group[key+"_max_rows"]
+            note="（并列）" if len(selected)>1 else ""
+            value=rows[selected[0]][key]
+            parts.append(f'<p><strong>{label} 最高{note}</strong>　{value}</p><ul>')
+            for n in selected:
+                r=rows[n]
+                require(r["group"]==group["group"] and r[key]==value,"最高读数与本次分组不符")
+                parts.append('<li>样号 <bdi>'+escape(r["sample"])+
+                             f'</bdi>　x = {r["x"]}　读数行 {n} ↔ 配方行 {r["recipe_row"]}</li>')
+            parts.append('</ul>')
+        parts.append('</div>')
+    parts.append('</section>')
+    return "".join(parts)
+
+
+def optical_details(d):
+    """Disclose optical quantities together, with the recorded precision and row identity."""
+    block=d["optical"]
+    percent=block["input"]=="percent"
+    job=d.get("job")
+    rows={v["source_row"]:v for v in d["rows"]}
+    heads=["原位置","组别" if job else "角色","样号","原值 (%)" if percent else "原值 (比例)","比例 T","换算 A"]
+    formula="先把原百分数除以 100 得 T。" if percent else "输入为比例 T，不除以 100。"
+    note="本方法无需另扣空白。" if block["blank"]=="none" else "上游已统一处理空白。"
+    lines=['<details class="pred"><summary>查看透光率、吸光度与计算顺序（含原行和样号）</summary>',
+           f'<p>{formula}A = −log₁₀(T)，0 &lt; T ≤ 1。{note}本次不另扣数。</p>',
+           '<p>原列　'+escape(block["source_axis"]["header"])+'　参比　'+escape(block["reference"])+'</p>',
+           '<p>方法　'+escape(block["reason"])+'</p>']
+    if job:
+        heads+=["配方行","分数 x"]
+        if job["baseline"]=="endpoints":
+            heads+=["端点基线 A₀","校正 ΔA"]
+            lines.append("<p>先换算为吸光度，再用每组自己的两个实测端点计算 A₀ 与 ΔA = A − A₀。"
+                         "图上完全重合的点仍逐条保留。最高观测点不代表已确定的配位比。</p>")
+        else:
+            lines.append("<p>只使用换算后的吸光度，不作端点校正。</p>")
+        lines.append(_optical_highs(job,rows))
+    else:
+        heads+=["标准拟合"]
+        lines.append("<p>拟合使用换算后的吸光度 A。反算与质控如有启用，也在 A 尺度核对。</p>")
+    lines.append('<div class="pred-table" tabindex="0"><table><caption>透光率逐条核对 · 生成时快照</caption>'
+                 '<thead><tr>'+''.join('<th scope="col">'+escape(t)+'</th>' for t in heads)+'</tr></thead><tbody>')
+    for r in block["records"]:
+        address=(r["sheet"]+"!"+r["cell"]) if r.get("sheet") else f'原行 {r["source_row"]} · 列 {r["column"]}'
+        # Show the exact decimal shift. Do not present 99.9% as 0.9990000000000001.
+        with localcontext() as ctx:
+            recorded=Decimal(r["raw_text"].strip())
+            ctx.prec=max(40,len(recorded.as_tuple().digits))
+            ratio=str((recorded/100 if percent else recorded).normalize())
+        values=[address,r.get("group") or r.get("role") or "标准",r.get("id") or "—",
+                r["raw_text"],ratio,r["absorbance"]]
+        if job:
+            row=rows[r["source_row"]]
+            values.extend([row["recipe_row"],row["x"]])
+            if job["baseline"]=="endpoints":
+                values.extend([row["baseline"],row["corrected"]])
+        else:
+            values.append("入模" if r["included"] else "不入模")
+        lines.append("<tr>"+''.join(f'<td data-title="{escape(h)}"><bdi>{escape(str(x))}</bdi></td>'
+                                     for h,x in zip(heads,values,strict=True))+"</tr>")
+    lines.append("</tbody></table></div></details>")
+    return "".join(lines)
 
 
 def inverse_details(data, native):
     """Portable, script-free view of the confirmed rows. No links back to a live session."""
     inv,fit=data["inverse"],data["calibration"]
+    response="吸光度 A" if "optical" in data else "响应"
     def fmt(v):
         return "—" if v is None else format(v,".12g")
     def table(caption,titles,rows):
@@ -82,13 +163,13 @@ def inverse_details(data, native):
               f'测液 X 有效区间 [{fmt(inv["x_min"])}, {fmt(inv["x_max"])}] {xu}，'
               f'拟合响应 [{fmt(inv["y_range"][0])}, {fmt(inv["y_range"][1])}]{signal}。</p>',
               f'<p>{source}。原样浓度 = 测液 X × 倍数。浓度、质控偏差和标准不确定度 u 均以 {xu} 表示。</p>',
-              table("未知样",["样号","原行","响应","倍数","测液 X","测液 u","原样浓度","原样 u","测液范围"],unknown),
+              table("未知样",["样号","原行",response,"倍数","测液 X","测液 u","原样浓度","原样 u","测液范围"],unknown),
               '<p>“—”表示该项无报告值。按计算精度判断端点，显示值可能经过舍入。残差接近零时 u 不可估。</p>']
     if inv["qc"]:
         qc=[[r["id"] or "（无样号）",r["source_row"],fmt(r["y"]),fmt(r["x"]),
              fmt(r["x_measured"]),fmt(r["abs_error"]),"通过"] for r in inv["qc"]]
         sections.append(table("质控 · 允许绝对偏差 "+fmt(inv["qc_tolerance"])+" "+inv["x_unit"],
-                              ["样号","原行","响应","已知 X","回算 X","绝对偏差","质控"],qc))
+                              ["样号","原行",response,"已知 X","回算 X","绝对偏差","质控"],qc))
     else:
         sections.append('<p>本次没有质控记录，未进行质控判定。</p>')
     sections.extend([f'<p>{blank}。本次未再扣除。</p>',
@@ -188,6 +269,8 @@ def document(folder, action, plan_id, written, docs):
                 data_section+=(f'<p>{escape(t["label"])}　{escape(axis["header"])}（{escape(address)}）'
                                f'　原行 {t["source_rows"][0]}–{t["source_rows"][-1]}，'
                                f'{len(t["source_rows"])} 点，{len(t["edges"])} 对连接</p>')
+    if "optical" in d:
+        data_section+=optical_details(d)
     if "inverse" in d:
         inv=d["inverse"]
         count=sum(item["status"]=="in_range" for item in inv["unknowns"])
@@ -210,6 +293,10 @@ b,summary{{color:#006956;font-weight:650}}small,.detail,figcaption{{color:#53696
 a:hover,a:focus{{text-decoration:underline}}figure{{margin:20px 0;flex:1 1 300px;text-align:center}}img{{max-width:100%}}
 dd{{margin:0 0 .8rem;font:12px/1.6 Consolas,monospace}}summary{{cursor:pointer}}.detail{{padding-bottom:18px}}
 .pred{{background:#f1f7f5;border:1px solid #cee3dc;border-radius:10px;padding:13px 15px;font-size:14px}}
+.peaks{{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,305px),1fr));gap:10px;margin:14px 0 20px}}
+.peaks>p{{grid-column:1/-1;margin:0}}.peaks>div{{background:white;border:1px solid #d6e7e1;border-radius:9px;padding:14px;overflow-wrap:anywhere}}
+.peaks p{{margin:8px 0 3px}}.peaks ul{{margin:0;padding:0;list-style:none}}.peaks li{{font-variant-numeric:tabular-nums;line-height:1.8}}
+.peaks bdi{{white-space:pre-wrap}}.peaks b{{color:#075b4f}}.peaks strong{{font-weight:600}}
 .pred summary{{font-weight:600;color:#075b4f}}.pred-table{{overflow:auto;max-height:60vh}}
 table{{border-spacing:0;background:white;text-align:right;font-size:13px;font-variant-numeric:tabular-nums;width:100%}}
 caption{{text-align:left;font-weight:600;padding:8px 0}}th,td{{padding:8px;border-bottom:1px solid #dee9e6;white-space:nowrap}}

@@ -1,5 +1,9 @@
 # Changes
 
+## v0.18.0-alpha.1 · From transmittance to checked absorbance
+
+[Read original transmittance and derived absorbance side by side](docs/optical.md). Try the simulated calibration or the paired worksheet example. Review the reference, scale and method before fitting standards, estimating unknowns or applying each group's own endpoint baseline. Reopen an editable Origin project to check linked readings.
+
 ## v0.17.0-alpha.1 · Resume verified work and match pens by sample
 
 [Return to a draft or an archived measurement](docs/continue.md). Keep your workspace in view, verify a past input before continuing and map pens onto a new table by sample. Check the sharing guidance before giving anyone an editable project.

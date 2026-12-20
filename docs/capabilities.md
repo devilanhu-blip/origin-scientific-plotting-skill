@@ -26,6 +26,7 @@
 | [Wide or long replicate readings](repeats.md) | Raw counts or explicitly independent means with sample SD or SEM | Editable inputs, row formulas for summaries, error plots and snapshot reports | No |
 | [Independent X/Y pairs](samples.md) | Two or three grids, explicit blank pairs | One shared frame, per-sample ranges | No |
 | [Standard curve](calibration.md) with explicit inclusion | Linear plan and residuals | FitLinear report and linked line | No |
+| [Explicit transmittance conversion](optical.md) | Input, source row, reference and derived A for calibration or continuous variation | Linked worksheet formulas, checked edits, input and output snapshots | No |
 | [Single-response inverse calibration](inverse.md) | Standards, QC, measured interval, dilution and conditional uncertainty | FitLinear, editable Prediction sheet, TXT and JSON snapshots | No |
 | [First-order Arrhenius](arrhenius.md), one reaction | Explicit scope, raw and converted values, residuals and physical parameters | Editable columns, FitLinear, TXT and JSON reports | No |
 | [XLSX, one visible sheet and a literal rectangular range](workbooks.md) | Preview, header cells and source rows | Rechecks workbook bytes and selected cells | No |

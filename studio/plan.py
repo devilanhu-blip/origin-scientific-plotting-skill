@@ -3,7 +3,7 @@ import hashlib
 import json
 import re
 import unicodedata
-from . import arrhenius, continuous, inverse, partitions, phases, replicates
+from . import arrhenius, continuous, inverse, optical, partitions, phases, replicates
 from .scientific_checks import check_selection
 
 from .calibration import FIELDS, MIN_STANDARDS, calibrate, filter_standards, validate_calibration
@@ -43,6 +43,7 @@ UNSUPPORTED = {
     "exclude": "不得从已选标准中删点",
 }
 ALLOWED = {
+    "optical",
     "phases",
     "inverse",
     "replicates",
@@ -94,6 +95,7 @@ def unsupported(key, location):
 
 
 def validate_options(request):
+    yield from optical.options(request)
     yield from phases.options(request,check_label)
     yield from inverse.options(request)
     yield from replicates.options(request)
@@ -519,6 +521,7 @@ def _assemble(snapshot,request,runs,checks):
             "PARTITION_REQUIRED",
             "PHASE_REQUIRED",
             "INVERSE_REQUIRED",
+            "OPTICAL_REQUIRED",
         }
         status = "NEEDS_CONFIRMATION" if all(d["code"] in pending or d.get("level")=="needs_review"
                                               for d in diagnostics) else "REJECTED"
@@ -541,9 +544,14 @@ def _assemble(snapshot,request,runs,checks):
     elif paired(request):
         rows, source_rows, traces = collect_paired(snapshot,request,pairs)
     elif request.get("fit") == "calibration":
+        measurements=snapshot
+        if "optical" in request:
+            measurements,y,optics=optical.convert(snapshot,request,y)
         if "inverse" in request:
-            observations=inverse.read_table(snapshot,request,x,y)
-        rows, source_rows, calibration = calibrate(snapshot, request, x, y)
+            observations=inverse.read_table(measurements,request,x,y)
+        rows, source_rows, calibration = calibrate(measurements, request, x, y)
+        if "optical" in request:
+            optical.restore(snapshot,request,optics,rows,source_rows)
         minimum = MIN_STANDARDS
     elif request.get("standards_only"):
         rows, source_rows, standards = filter_standards(snapshot, request, x, y)
@@ -631,6 +639,8 @@ def _assemble(snapshot,request,runs,checks):
         if "inverse" in request:
             data["inverse"]=inverse.calculate(request,observations,data)
             chart["inverse"]=True
+        if "optical" in request:
+            optical.attach(data,chart,optics)
         chart.update(standard_rows=calibration["standard_rows"],
                      row_range=[rows[0]["source_row"], rows[-1]["source_row"]] if rows else [])
     if calibration or analysis:
@@ -649,6 +659,8 @@ def _assemble(snapshot,request,runs,checks):
         delivery["attachments"].extend(["replicates.json","replicates.txt"])
     if "inverse" in data:
         delivery["attachments"].extend(["calibration.json","inverse.json","inverse.txt"])
+    if "optical" in data:
+        delivery["attachments"].extend(optical.REPORTS)
     scope = calibration or standards
     if scope and scope.get("acknowledge_similar_roles") is False:
         # The picker may display the choices, but this partial state has no fit,
@@ -664,6 +676,8 @@ def _assemble(snapshot,request,runs,checks):
             plan_id=None, pending_roles=True,
         )
         warning["pending_seed"]["fit" if calibration else "standards"] = scope
+        if "optical" in data:
+            warning["pending_seed"]["optical"]=optical.original(data["optical"])
         return "NEEDS_CONFIRMATION", None, [warning]
     groups = dict(data_analysis=data, chart_semantics=chart, appearance=style, delivery=delivery)
     version = "P2" if len(ys) > 1 else "P1"
@@ -691,6 +705,8 @@ def _assemble(snapshot,request,runs,checks):
         version = "P14b"
     if "inverse" in data:
         version = "P15"
+    if "optical" in data:
+        version = "P18"
     execution = dict(
         target_engine="origin",
         capability_version=version,
@@ -761,9 +777,10 @@ def _assemble_job(snapshot,request,diagnostics,runs,checks):
     if source.get("format")!="xlsx":
         diagnostics.append(issue("JOB_WORKBOOK","source","连续变化法须选择同一 XLSX 内两张可见表。"))
     if diagnostics:
-        pending=all(d["code"] in {"DATA_KIND_REQUIRED","JOB_REQUIRED"} for d in diagnostics)
+        pending=all(d["code"] in {"DATA_KIND_REQUIRED","JOB_REQUIRED","OPTICAL_REQUIRED"} for d in diagnostics)
         return "NEEDS_CONFIRMATION" if pending else "REJECTED",None,diagnostics
-    result,traces,problems=continuous._build(snapshot,request,checks)
+    conversion={}
+    result,traces,problems=continuous._build(snapshot,request,checks,conversion=conversion)
     if problems:
         pending=all(d["code"]=="JOB_SPECIES_REQUIRED" or d.get("level")=="needs_review" for d in problems)
         return "NEEDS_CONFIRMATION" if pending else "REJECTED",None,problems
@@ -771,7 +788,7 @@ def _assemble_job(snapshot,request,diagnostics,runs,checks):
     corrected=job["baseline"]=="endpoints"
     name="配体物质的量分数" if job["fraction"]=="ligand" else "金属物质的量分数"
     x=dict(quantity=name,unit="1",unit_source="derived",role_source="transform")
-    y=dict(quantity="A",unit="1",unit_source="header",role_source="request")
+    y=conversion.get("axis") or dict(quantity="A",unit="1",unit_source="header",role_source="request")
     data={k:source[k] for k in ("name","source_ref","sha256","encoding","headers","row_count",
                                 "format","sheet","cell_range","range_sha256","header_row","column_letters")}
     data.update(x=x,y=y,data_kind=request["data_kind"],model="none",rows=rows,job=job,
@@ -781,15 +798,20 @@ def _assemble_job(snapshot,request,diagnostics,runs,checks):
                trace_mode="job",order="source_within_trace",row_range=source["row_range"],traces=traces,
                legend=[dict(id=t["id"],label=t["label"]) for t in traces],
                fraction=job["fraction"],baseline=job["baseline"],graphs=["graph"]+(["corrected"] if corrected else []))
+    if conversion:
+        optical.attach(data,chart,conversion["block"])
     style,saved=base_appearance(chart,request,runs)
     apply_style(style,chart,request,saved)
     style["preset_sha256"]=digest(style)
     delivery=delivery_for(request)
     delivery["attachments"].extend(["job.json","job.txt"])
+    if conversion:
+        delivery["attachments"].extend(optical.REPORTS)
     if corrected:
         delivery["files"].extend("corrected."+f for f in delivery["formats"])
     groups=dict(data_analysis=data,chart_semantics=chart,appearance=style,delivery=delivery)
-    execution=dict(target_engine="origin",capability_version="P11",min_rows=6,row_requirement_met=True,
+    version="P18" if conversion else "P11"
+    execution=dict(target_engine="origin",capability_version=version,min_rows=6,row_requirement_met=True,
                    pending=[],native_authorized=False,native_status="REQUIRES_OPT_IN_AND_CONFIRMATION",
                    native_execution="NOT_EXECUTED")
-    return seal_plan("P11",groups,execution,[])
+    return seal_plan(version,groups,execution,[])

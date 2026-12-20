@@ -351,7 +351,7 @@ def _draft(studio, request):
     if problem := validate_kind(source,choice):
         problems.append(problem)
     check_connection(choice,problems)
-    problems = [p for p in problems if p["code"] not in {"CONNECT_REQUIRED","REASON_REQUIRED","ARRHENIUS_REQUIRED","JOB_REQUIRED","PARTITION_REQUIRED","REPLICATE_REQUIRED","INVERSE_REQUIRED","PHASE_REQUIRED"}]
+    problems = [p for p in problems if p["code"] not in {"CONNECT_REQUIRED","REASON_REQUIRED","ARRHENIUS_REQUIRED","JOB_REQUIRED","PARTITION_REQUIRED","REPLICATE_REQUIRED","INVERSE_REQUIRED","PHASE_REQUIRED","OPTICAL_REQUIRED"}]
     if problems:
         for item in problems:
             if item["code"]=="PAGE_REQUIRES_PDF":
@@ -438,7 +438,7 @@ def _draft(studio, request):
             field = re.search(r"(x_unit|y_unit|error_unit) column\[",loc)[1]
         if problem.get("level")=="needs_review":
             seed["missing"].append(problem["field"])
-        elif code in ("JOB_REQUIRED","PARTITION_REQUIRED","REPLICATE_REQUIRED","INVERSE_REQUIRED","PHASE_REQUIRED"):
+        elif code in ("JOB_REQUIRED","PARTITION_REQUIRED","REPLICATE_REQUIRED","INVERSE_REQUIRED","PHASE_REQUIRED","OPTICAL_REQUIRED"):
             seed["missing"].append(loc)
         elif code=="JOB_SPECIES_REQUIRED":
             seed["missing"].append("job.species_basis")

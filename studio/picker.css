@@ -275,7 +275,8 @@ html{scroll-padding-bottom:128px;scrollbar-gutter:stable}
 #choicesView.bothGraphs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0}
 .bothGraphs #currentPlot,.bothGraphs #correctedPanel{min-width:0}
 .bothGraphs #correctedPanel{border-left:1px solid var(--line)}
-.bothGraphs .stage{padding:0 7px}.bothGraphs .panelhead{padding:14px 16px 8px}
+.bothGraphs>#scienceSummary{grid-column:1/-1;margin:12px 16px 0}
+.bothGraphs .stage{padding:0 7px}.bothGraphs .panelhead{padding:14px 16px 8px;min-height:48px}
 .bothGraphs .panelhead h2{font-size:15px}.bothGraphs .panelhead .badge{display:none}
 #jobReview{background:#f4faf8;margin:0 18px 14px;border:1px solid #c9e3db;border-radius:11px;padding:13px 16px;line-height:1.6;font-size:13px;color:#254846;overflow-wrap:anywhere}
 #jobReview .small{margin-top:5px;line-height:1.55}

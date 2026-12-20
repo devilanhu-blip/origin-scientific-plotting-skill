@@ -386,7 +386,11 @@ def sample_dilution_text(text):
 def scope_checks(snapshot,q,recipe=None):
     if any(not isinstance(q.get(name,{}),dict) for name in ("partition","job","replicates","inverse")):
         return
-    yield from _role_check(snapshot,q,recipe)
+    if "optical" in q:
+        from .optical import check
+        yield from check(snapshot,q)
+    else:
+        yield from _role_check(snapshot,q,recipe)
     if q.get("job"):
         yield from _job_batch(snapshot,q,recipe)
     if q.get("replicates"):

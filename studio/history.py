@@ -197,6 +197,15 @@ def _check_record(folder,marker,hashes,receipt,plan):
 def _title(plan):
     data=plan["data_analysis"]
     chart=plan["chart_semantics"]
+    if "optical" in data:
+        mode="百分透光率" if data["optical"]["input"]=="percent" else "比例透光率"
+        if "job" in data:
+            direction="配体分数" if data["job"]["fraction"]=="ligand" else "金属分数"
+            operation="换算与校正" if data["job"]["baseline"]=="endpoints" else "仅换算 A"
+            return "job",mode+" · 连续变化法 · "+direction+" · "+operation
+        if "inverse" in data:
+            return "inverse",mode+"转吸光度 · 线性校准反算"
+        return "calibration",mode+"转吸光度 · 线性校准"
     if "job" in data:
         job=data["job"]
         direction="配体分数" if job["fraction"]=="ligand" else "金属分数"

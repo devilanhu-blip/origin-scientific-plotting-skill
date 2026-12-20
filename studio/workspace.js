@@ -101,6 +101,7 @@ function shortFile(file){
   'corrected.png':'校正图 PNG','corrected.pdf':'校正图 PDF',
   'calibration.json':'拟合参数与残差','job.txt':'连续变化法报告','arrhenius.txt':'活化能报告',
   'replicates.txt':'重复与统计报告','replicates.json':'原始记录与各水平明细',
+  'optical.txt':'透光率与吸光度换算表','optical.json':'原始读数与换算公式',
   'inverse.txt':'未知样反算和质控结果','inverse.json':'标准、未知样和条件明细'};
  return labels[file.path]||file.name||file.path
 }

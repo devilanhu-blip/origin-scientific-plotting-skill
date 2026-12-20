@@ -57,7 +57,7 @@ function guideVisible(on){
  $('guide').hidden=!on;$('work').classList.toggle('showGuide',on)
 }
 function clearWorkspace(){
- clearSavedInverse();
+ clearSavedInverse();clearLightReview(true);
  clearBindings();resetConflictView();
  displayCache=null;sketch=null;sourceKey='';cachedStats=null;boundSlots='';lastRun='';inherited='';
  savedMap=null;$('labMap').replaceChildren();$('labSwatches').replaceChildren();
@@ -97,6 +97,7 @@ function applyDraft(seed){
   $('widthUnit').value=c.error_unit||lookup(c.error_column)?.unit||'';
   $('widthSource').value=c.error_source||'';$('widthMeaning').value=c.error_definition||''
  }
+ restoreOptical(c.optical);
  style=c.preset||seed.preset||'clean';formats=fromFormats(c.formats);
  $('pageWidth').value=c.page||'origin_default';overrides=copyValue(c.style_overrides||{});
  styleOrder=c.style_order?.slice()||null;
@@ -470,7 +471,7 @@ async function checkedPicture(c){
  const p=await api(action,payload);
  if(p.reuse_rows){
   if(!displayCache||sourceKey!==pictureKey(c)||core(p).join()!==core(displayCache).join())throw Error('数据核对已过期，请重新选择。');
-  for(const k of ['rows','cell_refs','calibration','standards','error_bindings','error_rows','traces','source_rows','arrhenius','job','job_rows','corrected_rows','selection_guide','replicates','inverse'])if(k in displayCache)p[k]=displayCache[k]
+  for(const k of ['rows','cell_refs','calibration','standards','error_bindings','error_rows','traces','source_rows','arrhenius','job','job_rows','corrected_rows','selection_guide','replicates','inverse','optical'])if(k in displayCache)p[k]=displayCache[k]
  }
  if(anchor&&(p.token||anchor.key.join()!==core(p).join()))throw Error('两份图的来源或分析不一致，已停止比较。');
  return p
@@ -479,7 +480,7 @@ function chartFacts(p){
  if(cachedStats&&cachedStats.rows===p.rows)return cachedStats.text;
  if(p.job){
   const overlaps=rows=>rows.length-new Set(rows.map(r=>JSON.stringify([r[1],r[2]]))).size;
-  const info='两组 · '+p.rows.length+' 个样品　／　原始图 '+overlaps(p.rows)+' 个重合点'+
+  const info='两组 · '+p.rows.length+' 个样品　／　'+(p.optical?'换算图 ':'原始图 ')+overlaps(p.rows)+' 个重合点'+
     (p.corrected_rows?'，校正图 '+overlaps(p.corrected_rows)+' 个重合点':'')+'，均保留';
   cachedStats={rows:p.rows,text:info,overlaps:overlaps(p.rows)+(p.corrected_rows?overlaps(p.corrected_rows):0)};return info
  }

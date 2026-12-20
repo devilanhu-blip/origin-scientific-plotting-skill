@@ -1,5 +1,7 @@
 # 首次打开与日后取件
 
+想从模拟实验开始时，点 [透光率换算或透光率双表](optical.md)。前者可以逐个回查未知样和质控，后者可核对不同工作表的样号、配方和两组端点。
+
 [中文首页](../README.zh-CN.md) · [English](../README.md) · [本机检查](diagnostics.md) · [图页选择](composition.md)
 
 [保存未完成草稿、取回快照、按样品借点线和最小分享清单](continue.md)

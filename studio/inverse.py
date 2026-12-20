@@ -16,7 +16,7 @@ REQUIRED=("id_column","unknown_value","blank","x_range","min_abs_slope","indepen
 FIELDS=(*REQUIRED,"blank_value","qc_value","qc_tolerance","dilution_column","dilution")
 TOP={"data_kind","sheet","cell_range","expected_range_sha256","expected_sha256","x","y","x_unit","y_unit",
      "fit","fit_reason","role_column","standard_value","inverse","kind","connect","formats","page","preset",
-     "style_ref","style_overrides","style_order"}
+     "style_ref","style_overrides","style_order","optical"}
 LIMITATIONS=[
     "仅给出单次独立响应、同方差、无权自由截距直线的一阶条件标准不确定度，不是置信区间。",
     "标准 X 和稀释倍数视为给定，不含标液、稀释、空白等额外不确定度。",

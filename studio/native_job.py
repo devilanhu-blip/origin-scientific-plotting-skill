@@ -7,7 +7,7 @@ import math
 import shutil
 from decimal import Decimal, localcontext
 
-from . import page_layout
+from . import native_optical, page_layout
 from .selection import require, file_hash, persist
 from .scientific_checks import check_selection
 from .xlsx_loader import inspect_xlsx
@@ -69,7 +69,9 @@ def validate(plan,out):
             and d["sheet"]!=other["sheet"],"Expected two distinct worksheet choices")
     readings,observations=source_map(source,meta,model["reading"],d["range_sha256"])
     recipes,stocks=source_map(source,other,model["recipe"],model["recipe_range_sha256"])
-    conflicts=check_selection(observations,{"job":model},recipe=stocks)
+    optical=native_optical.validate(plan,out) if "optical" in d else None
+    request=json.loads((out/"confirmation.json").read_text("utf8"))["request"] if optical else {"job":model}
+    conflicts=check_selection(observations,request,recipe=stocks)
     if conflicts:
         require(False, "Experiment and source disagree: "+conflicts[0]["reason"])
     require(set(readings)==set(recipes) and len(readings)==len(d["rows"]), "Unmatched sample identities")
@@ -95,7 +97,8 @@ def validate(plan,out):
             recipe,other_cells,v=recipes[key]
             require((row["group"],row["sample"])==key and row["source_row"]==record and
                     row["recipe_row"]==recipe and row["cell_refs"]==cells and row["recipe_cell_refs"]==other_cells
-                    and row["y_text"]==r["absorbance"] and row["y"]==float(r["absorbance"]),
+                    and (row["raw_y_text"]==r["absorbance"] and row["y"]==optical[record]["absorbance"]
+                         if optical else row["y_text"]==r["absorbance"] and row["y"]==float(r["absorbance"])),
                     "Reading, recipe, raw absorbance or source row mismatch")
             require(all(row[k]==float(v[k]) for k in COLUMNS),"Recipe numbers differ")
             vm,vl,cm,cl,vf=(Decimal(v[k]) for k in COLUMNS)
@@ -117,7 +120,13 @@ def validate(plan,out):
                 require(float(r["wavelength"])==row["wavelength"]==model["conditions"]["wavelength_nm"]
                         and r["reference"]==row["reference"]==model["conditions"]["reference"],
                         "Unverified wavelength or reference")
-            calculations.append((x,Decimal(r["absorbance"])))
+            absorbance=Decimal(r["absorbance"])
+            if optical:
+                absorbance=-(absorbance/native_optical.maximum(d)).log10()
+                endpoint="x0" if x==0 else "x1" if x==1 else None
+                require(optical[record]["endpoint"]==endpoint and optical[record]["included"] is True,
+                        "Incorrect endpoint identity for this optical reading")
+            calculations.append((x,absorbance))
         first=1
         for i,(trace,legend,pen,g) in enumerate(zip(chart["traces"],chart["legend"],plan["appearance"]["series"],
                                                   groups,strict=True),1):
@@ -155,7 +164,8 @@ def validate(plan,out):
     persist(out/"task.json",dict(schema_version="studio.job/1",mode="continuous_variation",data_kind=d["data_kind"],
             source_sha256=d["sha256"],readings=d["range_sha256"],recipes=model["recipe_range_sha256"],
             fraction=model["fraction"],basis=model["baseline"],chart=chart,fit={"model":"none"},
-            pages=[RAW,DELTA] if corrected(d) else [RAW],delivery=plan["delivery"]))
+            pages=[RAW,DELTA] if corrected(d) else [RAW],delivery=plan["delivery"],
+            **({"optical":d["optical"]} if optical else {})))
     persist(out/"validation.json",dict(passed=True,rows=len(keys),columns=TABLE,
             known_keys=[list(key) for key in keys],moles={k:float(v[0]) for k,v in totals.items()}))
 
@@ -172,7 +182,8 @@ def endpoints(data):
 
 def formulas(data):
     job=data["job"]
-    expressions={6:"col(I)*col(K)",7:"col(J)*col(L)",18:"col(G)+col(H)",19:"col(S)/col(M)",
+    opt=native_optical.formulas(data,"job") if "optical" in data else {}
+    expressions={**{ord(k)-65:v for k,v in opt.items()},6:"col(I)*col(K)",7:"col(J)*col(L)",18:"col(G)+col(H)",19:"col(S)/col(M)",
                  0:("col(H)" if job["fraction"]=="ligand" else "col(G)")+"/col(S)"}
     if corrected(data):
         ia=endpoints(data)
@@ -190,10 +201,15 @@ def names(data):
     axes = ("Endpoint baseline A0","Corrected absorbance") if corrected(data) else ("Metal fraction","Ligand fraction")
     return [data["x"]["quantity"],"Absorbance A",*axes,"Series","Reading row","Fe amount","Ligand amount",
             "Fe stock","Ligand stock","Fe volume","Ligand volume","Final volume","Recipe row","Group key",
-            "Sample key","Measurement","Reference","Total amount","Final total"]
+            "Sample key","Measurement","Reference","Total amount","Final total"]+(
+            native_optical.labels(data) if "optical" in data else [])
 
 
 UNITS = ["1","1","1","1","","","μmol","μmol","mmol/L","mmol/L","mL","mL","mL","","","","","","μmol","mmol/L"]
+
+
+def units(data):
+    return UNITS+(native_optical.units(data) if "optical" in data else [])
 
 
 def literal(text):
@@ -208,6 +224,9 @@ def columns(data,changes=None):
     result=[]
     for index,row in enumerate(data["rows"]):
         y=changes.get((index,1),row["y"])
+        if "optical" in data:
+            raw=changes.get((index,20),row["raw_y"])
+            y=native_optical.reading(data,raw)
         cm,cl=[row[k]*(1000 if job["units"][k]=="mol/L" else 1) for k in
                ("metal_concentration","ligand_concentration")]
         vm,vl=changes.get((index,10),row["metal_volume"]),changes.get((index,11),row["ligand_volume"])
@@ -217,6 +236,8 @@ def columns(data,changes=None):
                        vm,vl,row["final_volume"],row["recipe_row"],literal(row["group"]),literal(row["sample"]),
                        literal(str(row["wavelength"])+" nm" if row["wavelength"] is not None else None),
                        literal(row["reference"]),nm+nl,(nm+nl)/row["final_volume"]])
+        if "optical" in data:
+            result[-1].extend([raw,raw/native_optical.maximum(data),1])
     if corrected(data):
         ia=endpoints(data)
         for row,v in zip(data["rows"],result,strict=True):
@@ -227,7 +248,7 @@ def columns(data,changes=None):
     return [list(v) for v in zip(*result,strict=True)]
 
 
-def inspect_sheet(sheet,expected,expr):
+def inspect_sheet(sheet,expected,expr,data=None):
     require(sheet is not None and sheet.rows==len(expected[0]) and sheet.cols==len(expected),
             "Changed sample worksheet dimensions")
     values=[]
@@ -240,7 +261,13 @@ def inspect_sheet(sheet,expected,expr):
         else:
             require(actual==col, f"Sample inputs changed in column {i+1}")
         values.append(actual)
-    require(sheet.get_labels("U")[:len(UNITS)]==UNITS,"Mixture units differ")
+    expected_units=units(data or {})
+    require(sheet.get_labels("U")[:len(expected_units)]==expected_units,"Mixture units differ")
+    if data and "optical" in data:
+        require(sheet.get_labels("L")[20:]==native_optical.labels(data)
+                and all(native_optical.close(a,b) for a,b in zip(values[1],expected[1],strict=True))
+                and all(a==b or math.isclose(a,b,rel_tol=3e-15,abs_tol=0)
+                        for a,b in zip(values[21],expected[21],strict=True)), "Converted optical columns differ")
     return values
 
 
@@ -271,7 +298,7 @@ def checked_session(folder,plan):
             super()._contents()
             if self.protected:
                 sheet=self.op.find_sheet("w",XY)
-                inspect_sheet(sheet,self.expected,self.expr)
+                inspect_sheet(sheet,self.expected,self.expr,data)
             if self.notes is not None:
                 notes=self.op.find_sheet("w","[StudioData]Provenance")
                 require(notes is not None and notes.cols==2 and notes.rows==len(self.notes) and
@@ -295,7 +322,7 @@ def page_plan(plan,name):
 
 def title(data):
     wave=data["job"]["conditions"]["wavelength_nm"]
-    what="校正吸光度" if data["job_plot"]==DELTA else "原始吸光度"
+    what="校正吸光度" if data["job_plot"]==DELTA else ("换算吸光度" if "optical" in data else "原始吸光度")
     label=str(wave).removesuffix(".0") if wave else ""
     scope=f" · {label} nm" if label and len(label)<=9 else ""
     kind={"SIMULATED":"（模拟数据）","PROCESSED":"（已处理数据）"}.get(data["data_kind"],"")
@@ -308,7 +335,7 @@ def setup(s,plan):
     sheet=s.workbook()
     sheet.cols=len(s.expected)
     cols=names(d)
-    for j,(values,label,unit) in enumerate(zip(s.expected,cols,UNITS,strict=True)):
+    for j,(values,label,unit) in enumerate(zip(s.expected,cols,units(d),strict=True)):
         role="X" if j==0 else "Y" if j==1 or (j==3 and corrected(d)) else "N"
         sheet.from_list(j,values,lname=label,units=unit,axis=role)
     sheet.activate()
@@ -317,7 +344,7 @@ def setup(s,plan):
         s.check("set-composition-formula")
         sheet.set_formula(j,formula)
     require(s.op.lt_exec("run -p au;doc -uw;"),"Calculation did not finish")
-    inspect_sheet(sheet,s.expected,s.expr)
+    inspect_sheet(sheet,s.expected,s.expr,d)
     s.protected=True
     s.check("paired-inputs")
     meta=s.provenance()
@@ -336,6 +363,9 @@ def setup(s,plan):
                          if job["conditions"]["wavelength_nm"] else "Wavelength not verified",
            "Reference":literal(job["conditions"]["reference"]),
            "Caution":"No inference of stoichiometry or binding constants. Re-run if assignments change."}
+    if "optical" in d:
+        notes["Inputs"]="U transmittance, V transmitted fraction, W domain validity, B derived A"
+        notes.update(native_optical.metadata(d))
     for i,t in enumerate(plan["chart_semantics"]["traces"],1):
         g=t["group_value"]
         notes[f"Sample set {i}"]=literal(g)+" / "+t["label"]+f" / XYData rows {t['first']} to {t['last']}"
@@ -376,11 +406,15 @@ def observe(s,plan,*,edited_title=False):
     chart=plan["chart_semantics"]
     s.check("inspect-continuous-variation")
     sheet=s.op.find_sheet("w",XY)
-    values=inspect_sheet(sheet,s.expected,s.expr)
+    values=inspect_sheet(sheet,s.expected,s.expr,d)
     labels=sheet.get_labels("L")[:len(s.expected)]
     require(labels==names(d),"Worksheet column identity changed")
     result=dict(columns=values,formulas=[s.expr.get(i,"") for i in range(len(values))],
-                labels=labels, units=list(UNITS),source_rows=values[5],recipe_rows=values[13],pages={})
+                labels=labels, units=units(d),source_rows=values[5],recipe_rows=values[13],pages={})
+    if "optical" in d:
+        result["optical"]=dict(source_rows=values[5],raw=values[20],fraction=values[21],valid=values[22],
+                               absorbance=values[1],columns=list(native_optical.SLOTS["job"]),
+                               formulas=native_optical.formulas(d,"job"))
     for name in page_names(d):
         page=s.op.find_graph(name)
         page.activate()
@@ -492,10 +526,27 @@ def edit_probes(s,plan,out,copy,original):
     inner=[i for i in range(first["last"]) if 0<data["rows"][i]["x"]<1]
     require(inner, "No non-endpoint composition for the verification copy")
     i=inner[0]
-    delta=.125
     current=original["columns"]
-    altered,record=change_set(s,plan,out,copy,original,"edited",{(i,1):current[1][i]+delta},
-                              f"col(B)[{i+1}]=col(B)[{i+1}]+0.125;",axis=True)
+    def change_reading(n, name, axis=False):
+        if "optical" in data:
+            value=current[20][n]
+            multiplier=(Decimal("0.8") if name=="endpoint" else
+                        Decimal(2) if value<=native_optical.maximum(data)/2 else Decimal("0.5"))
+            target=float(Decimal(str(value))*multiplier)
+            if target/native_optical.maximum(data)<=0 or target==value:
+                target=native_optical.maximum(data)/2
+            require(target!=value and 0<target<=native_optical.maximum(data),"Cannot test a T change")
+            expected=native_optical.reading(data,target)
+            new,record=change_set(s,plan,out,copy,original,name,{(n,20):target},
+                                  f"col(U)[{n+1}]={target:.17g};",axis=axis)
+            require(native_optical.close(new["columns"][1][n],expected)
+                    and all(a==b for j,(a,b) in enumerate(zip(current[1],new["columns"][1],strict=True)) if j!=n),
+                    "Expected exactly one absorbance change")
+            return new,record,expected-current[1][n]
+        new,record=change_set(s,plan,out,copy,original,name,{(n,1):current[1][n]+.125},
+                             f"col(B)[{n+1}]=col(B)[{n+1}]+0.125;",axis=axis)
+        return new,record,.125
+    altered,record,delta=change_reading(i,"edited",axis=True)
     require(current[0]==altered["columns"][0] and current[1][i]!=altered["columns"][1][i],
             "An input edit failed to reach the original graph")
     if corrected(data):
@@ -505,8 +556,7 @@ def edit_probes(s,plan,out,copy,original):
     checks={"interior":record}
     if corrected(data):
         zero=endpoints(data)[first["group_value"],0]-1
-        changed,entry=change_set(s,plan,out,copy,original,"endpoint",{(zero,1):current[1][zero]+delta},
-                                  f"col(B)[{zero+1}]=col(B)[{zero+1}]+0.125;")
+        changed,entry,delta=change_reading(zero,"endpoint")
         require(near(changed["columns"][3][zero],0) and
                 near(changed["columns"][2][i]-current[2][i],(1-current[0][i])*delta) and
                 near(changed["columns"][3][i]-current[3][i],-(1-current[0][i])*delta),
@@ -541,6 +591,12 @@ def report(plan,observed,checks):
                             x=values[0][index],A=values[1][index],A_text=r["y_text"],
                             baseline=values[2][index] if corrected(data) else None,
                             delta_A=values[3][index] if corrected(data) else None))
+        if "optical" in data:
+            # Only the original tokens establish exact ties. Keep the separate Origin reading
+            # so worksheet rounding remains visible and independently verifiable.
+            row=reports[-1]
+            row["origin_readback"]={k:row[k] for k in ("x","A","baseline","delta_A")}
+            row.update(x=r["x"],A=r["y"],baseline=r["baseline"],delta_A=r["corrected"])
     return dict(data_kind=data["data_kind"],source_sha256=data["sha256"],plan_id=plan["plan_id"],
                 reading_range=[data["sheet"],data["cell_range"]],reading_range_sha256=data["range_sha256"],
                 recipe_range=[job["recipe_sheet"],job["recipe_range"]],recipe_range_sha256=job["recipe_range_sha256"],
@@ -549,6 +605,7 @@ def report(plan,observed,checks):
                 species_basis=job.get("species_basis"),
                 conditions=job["conditions"],warnings=job["warnings"],group_details=job["group_details"],
                 observations=reports,native_pages=observed["pages"],formulas=observed["formulas"],copy_edits=checks,
+            **({"optical":data["optical"]} if "optical" in data else {}),
                 inferred_stoichiometry=None,stability_constant=None)
 
 
@@ -563,6 +620,11 @@ def report_text(r):
           "配对键　组别和样号逐字匹配。每组保留读数表中的原始顺序。",
           "横轴　"+direction+"物质的量分数。n = cV，x = n"+direction+" / (n金属 + n配体)。",
           "波长　"+f(r["conditions"]["wavelength_nm"])+" nm，参比　"+literal(r["conditions"]["reference"])]
+    if "optical" in r:
+        rows[2]="换算吸光度与端点校正图" if on else "仅换算吸光度图，未应用端点校正。"
+        rows.extend(["由透光率先换算为 A。工程输入在 XYData 的 U 列，详见 optical.txt。",
+                     "最高点按原文复算后发布的数值判定，数值相同的样号全部保留。",
+                     "工程工作表的计算末位可能略有不同。实际读回值另列于 job.json 的 origin_readback。"])
     if r.get("species_basis"):
         rows.append("试剂代号与物种对应　"+" ".join(r["species_basis"].split()))
     rows.extend(r["warnings"])
@@ -583,7 +645,11 @@ def report_text(r):
             note="（并列）" if len(points)>1 else "（端点）" if points[0]["x"] in (0,1) else ""
             rows.append(("ΔA" if val=="corrected" else "A")+" 观测最高点"+note+"　"+
                         "，".join(literal(p["sample"])+" / x="+f(p["x"]) for p in points))
-    rows.extend(["","表中分数按当前方向计算。数值显示保留至多 12 位有效数字，原始 A 保留录入文本。",
+    note=("表中分数按当前方向计算。x、A、A₀、ΔA 列保留复算值，透光率原文见换算报告。"
+          if "optical" in r else "表中分数按当前方向计算。数值显示保留至多 12 位有效数字，原始 A 保留录入文本。")
+    def numeric(value):
+        return str(value) if "optical" in r and value is not None else f(value)
+    rows.extend(["",note,
                  "组别\t样号\t读数行\t配方行\t工程行\t金属体积(mL)\t配体体积(mL)\t金属浓度("+
                  r["units"]["metal_concentration"]+")\t配体浓度("+r["units"]["ligand_concentration"]+
                  ")\tn金属(mol)\tn配体(mol)\t定容(mL)\tx\tA\tA₀\tΔA"])
@@ -592,7 +658,7 @@ def report_text(r):
                                str(p["worksheet_row"]),f(p["metal_volume"]),f(p["ligand_volume"]),
                                f(p["metal_concentration"]),f(p["ligand_concentration"]),
                                f(p["metal_mol"]),f(p["ligand_mol"]),f(p["final_mL"]),
-                               f(p["x"]),p["A_text"].strip(),f(p["baseline"]),f(p["delta_A"])]))
+                               numeric(p["x"]),p["A_text"].strip(),numeric(p["baseline"]),numeric(p["delta_A"])]))
     rows.extend(["","离散观测的最大值不能确定唯一配位比。未推断配比、稳定常数或光谱峰位。",
                  "工程中的端点和样品行位置固定。更改组别、样号、端点、配方或方法后应重新生成并核验。",
                  "本记录对应原工程。手动修改不更新已导出的图件和报告。","原工作簿 SHA-256　"+r["source_sha256"]])
@@ -625,6 +691,8 @@ def exercise(s,out,plan):
     with (out/"job.txt").open("x",encoding="utf-8",newline="\n") as stream:
         stream.write(report_text(results))
     generated["job.txt"]=file_hash(out/"job.txt")
+    if "optical" in plan["data_analysis"]:
+        generated.update(native_optical.reports(plan,restored,checks,out))
     return dict(project_sha256=digest,generated_sha256=generated,
                 edited_sha256=checks["interior"]["edited_sha256"],readback=True,
                 saved_and_reopened=True,original_restored=True,plot_row_count=len(restored["source_rows"]),

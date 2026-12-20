@@ -138,6 +138,7 @@ function issueLocation(d){
 }
 function diagnosticTarget(d){
  const key=d.field||d.location||'';
+ if(/^optical(?:\.|$)/.test(key))return ['analysis',({'optical.reason':'lightReason','optical.reference':'lightReference','optical.blank':inverseMode()?'inverseBlank':'lightBlank','optical.confirmed':'lightConfirmed'})[key]||'opticalMode'];
  if(/^segments/.test(key))return ['analysis','segmentMode'];
  if(key==='connect_reason')return ['analysis','reason'];
  if(key==='temperature_range_k')return ['analysis','lowerK'];
@@ -265,16 +266,16 @@ function scienceFacts(p,c){
  const rows=[],add=(name,value)=>rows.push([name,String(value)]);
  if(p.inverse){
   const v=p.inverse;
-  add('入模原列',p.x.header+' → '+p.y.header+'，使用所选响应原值，不自动换算');
+  add('入模原列',p.x.header+' → '+p.y.header+(p.optical?'，以换算后的 A 为响应':'，使用所选响应原值，不自动换算'));
   add('测液范围',v.x_range.join(' 至 ')+' '+v.x_unit+'，先判区间再还原倍数');
   add('稀释',v.dilution_column?'逐行取「'+v.dilution_column+'」':'统一 '+v.dilution+' 倍');
   add('空白',v.blank==='none'?'方法无需扣除':'已在上游扣除，本次不再扣');
   add('质控',v.qc_value?'绝对偏差 ≤ '+v.qc_tolerance+' '+v.x_unit:'未指定质控，不作合格判定');
   add('方法',v.reason);
  }else if(p.job){
-  add('读数',p.job.reading.absorbance+' → 原始吸光度 A，不在此处转换透光率');
+  add('读数',p.job.reading.absorbance+(p.optical?' → 换算吸光度 A':' → 原始吸光度 A，不在此处转换透光率'));
   add('配对','按组别和样号核对配方，计算'+(p.job.fraction==='ligand'?'配体':'金属')+'物质的量分数');
-  add('端点',p.corrected_rows?'每组独立基线。'+p.job.reason:'仅展示原始读数')
+  add('端点',p.corrected_rows?'每组独立基线。'+p.job.reason:p.optical?'仅显示换算吸光度':'仅展示原始读数')
  }else if(p.arrhenius){
   add('入模原列',p.temperature.header+'、'+p.rate.header+' → 1/T、ln[k/(1 s⁻¹)]');
   add('适用温区',p.arrhenius.temperature_range_k.join(' 至 ')+' K');
@@ -297,6 +298,10 @@ function scienceFacts(p,c){
   add('原始坐标',[c.x,c.y].flat().join('、'));
   if(p.segments?.length)add('原行阶段',segmentEvidence(p.segments));
   else if(!p.traces)add('行域','按各列原序绘制，未拆阶段')
+ }
+ if(p.optical){
+  add('换算',opticalLabel(p.optical)+' · 同一参比 '+p.optical.reference);
+  add('换算依据',p.optical.reason)
  }
  if(p.connect)add('连接依据',p.connect_reason);
  return rows

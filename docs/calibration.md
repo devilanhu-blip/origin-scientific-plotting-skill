@@ -54,6 +54,8 @@ print(result["plan"]["data_analysis"]["calibration"]["standard_rows"])
 
 Replace both role fields with `"all_standards": True` only for an explicitly verified all-standard table. This API creates a plan. Use the local picker for native confirmation.
 
+For unconverted [transmittance](optical.md), specify the input scale, reference, method evidence and blank treatment explicitly. In that mode XYData D is the editable input. Column B is the linked absorbance.
+
 ## What to inspect
 
 `plan.json` contains all source cells and inclusion decisions in `data_analysis.source_rows`. The selected subset appears in `rows.csv` and in `XYData` with its original row numbers. Keep the complete run folder private. The exported files are in `delivery/`.

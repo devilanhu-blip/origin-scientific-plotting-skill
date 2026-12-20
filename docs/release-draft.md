@@ -1,11 +1,11 @@
-# v0.17.0-alpha.1 · Resume verified work and match pens by sample
+# v0.18.0-alpha.1 · From transmittance to checked absorbance
 
-[Return to a draft or an archived measurement](https://github.com/devilanhu-blip/origin-scientific-plotting-skill/blob/v0.17.0-alpha.1/docs/continue.md). Keep your workspace in view, verify a past input before continuing and map pens onto a new table by sample. Check the sharing guidance before giving anyone an editable project.
+[Read original transmittance and derived absorbance side by side](https://github.com/devilanhu-blip/origin-scientific-plotting-skill/blob/v0.18.0-alpha.1/docs/optical.md). Try the simulated calibration or the paired worksheet example. Review the reference, scale and method before fitting standards, estimating unknowns or applying each group's own endpoint baseline. Reopen an editable Origin project to check linked readings.
 
-[隔天继续工作](https://github.com/devilanhu-blip/origin-scientific-plotting-skill/blob/v0.17.0-alpha.1/docs/continue.md)。选项没填完可存为草稿。完成的计划可以明确选择归档快照，重新核对后绘制。换表时按样品、原列和阶段确认点线对应。交付页会标明只分享图件时应选哪些文件。
+[从透光率到吸光度](https://github.com/devilanhu-blip/origin-scientific-plotting-skill/blob/v0.18.0-alpha.1/docs/optical.md)。点首页的 **透光率换算** 或 **透光率双表**，逐行核对原值、比例和 A。支持标准曲线、未知样反算和双表逐组端点校正。保留原表位置、生成时报告与可重算的 Origin 公式。
 
-Simulated checks cover original input and range verification, opt-in snapshot recovery, missing styles, same-unit channel changes, independent pen mapping, read-only archives and draft integrity. Ordinary shared-X CSV point-and-line plots can reuse checked rows during appearance changes. Confirming an output always recompiles its data. Page timing is local, device dependent and separate from native rendering.
+Local simulated checks cover percent and fraction inputs, direct absorbance controls, invalid readings, reference and method conflicts, exact sample keys, standards, dilution, quality control, independent endpoint baselines and tied observations. Native checks use reopened projects, input edits on separate copies and restoration. Reports retain the original text and worksheet locations. Individual observations from a controlled example do not establish instrument accuracy, a universal chemical model or cross-machine performance.
 
-[User guide](https://github.com/devilanhu-blip/origin-scientific-plotting-skill/blob/v0.17.0-alpha.1/README.md) · [中文说明](https://github.com/devilanhu-blip/origin-scientific-plotting-skill/blob/v0.17.0-alpha.1/README.zh-CN.md) · [Changes](https://github.com/devilanhu-blip/origin-scientific-plotting-skill/blob/v0.17.0-alpha.1/CHANGELOG.md) · [Test scope](https://github.com/devilanhu-blip/origin-scientific-plotting-skill/blob/v0.17.0-alpha.1/docs/validation.md)
+[User guide](https://github.com/devilanhu-blip/origin-scientific-plotting-skill/blob/v0.18.0-alpha.1/README.md) · [中文说明](https://github.com/devilanhu-blip/origin-scientific-plotting-skill/blob/v0.18.0-alpha.1/README.zh-CN.md) · [Changes](https://github.com/devilanhu-blip/origin-scientific-plotting-skill/blob/v0.18.0-alpha.1/CHANGELOG.md) · [Test scope](https://github.com/devilanhu-blip/origin-scientific-plotting-skill/blob/v0.18.0-alpha.1/docs/validation.md)
 
 Windows native profile requires Origin 2026b 10.3.5.243 and CPython 3.12 x64. Offline previews do not run Origin. The checksum is for the named release ZIP.

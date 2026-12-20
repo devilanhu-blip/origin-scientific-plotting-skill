@@ -1,5 +1,5 @@
 {
-  "candidate": "v0.17.0-alpha.1",
+  "candidate": "v0.18.0-alpha.1",
   "authorization": "MAINTAINER_REQUESTED_STAGED_RELEASE",
   "scope": "Origin Studio and the offline two-series workflow. Only listed project files and simulated examples. Third-party software, workstations, experiments and private outcomes excluded.",
   "groups": [
@@ -463,6 +463,25 @@
         "tests/test_continuation.py",
         "tests/test_p17_refresh.py",
         "tests/test_p17_transfer.py"
+      ]
+    },
+    {
+      "purpose": "v0.18.0-alpha.1 new files",
+      "rights_review": "Project-authored resources, simulated data or tests only.",
+      "files": [
+        "docs/optical.md",
+        "examples/SIMULATED_job_fraction.csv",
+        "examples/SIMULATED_job_fraction.json",
+        "examples/SIMULATED_optical.csv",
+        "examples/SIMULATED_optical.json",
+        "studio/native_optical.py",
+        "studio/optical.css",
+        "studio/optical.js",
+        "studio/optical.py",
+        "tests/native_optical_contract.py",
+        "tests/test_optical_web.py",
+        "tests/test_p18_job.py",
+        "tests/test_p18_optical.py"
       ]
     }
   ]

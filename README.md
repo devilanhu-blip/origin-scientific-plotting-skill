@@ -1,8 +1,8 @@
 # Origin scientific plotting skill
 
-[简体中文](README.zh-CN.md) · **v0.17.0-alpha.1** · [Download](https://github.com/devilanhu-blip/origin-scientific-plotting-skill/releases/tag/v0.17.0-alpha.1) · [MIT](LICENSE) · [Validation](docs/validation.md)
+[简体中文](README.zh-CN.md) · **v0.18.0-alpha.1** · [Download](https://github.com/devilanhu-blip/origin-scientific-plotting-skill/releases/tag/v0.18.0-alpha.1) · [MIT](LICENSE) · [Validation](docs/validation.md)
 
-[Return to a draft or an archived measurement](docs/continue.md). Keep your workspace in view, verify a past input before continuing and map pens onto a new table by sample. Check the sharing guidance before giving anyone an editable project.
+[Read original transmittance and derived absorbance side by side](docs/optical.md). Try the simulated calibration or the paired worksheet example. Review the reference, scale and method before fitting standards, estimating unknowns or applying each group's own endpoint baseline. Reopen an editable Origin project to check linked readings.
 
 Open a local CSV or select an XLSX area, check the axes and compare three styles in a browser. With the optional Windows connector, Studio creates an editable Origin project, exports PNG and PDF, then reopens a copy to test a cell edit and an axis-title edit. All examples are simulated.
 
@@ -18,6 +18,7 @@ These are native Origin exports from one project. Try **连续变化法** on the
 | [Continue a previous task](docs/start.md) | Windows starter or recent work | Recheck a source and save a new edition |
 | [Separate conditions and cycles](docs/cycles.md) | Sample and condition or cycle keys | Two to six traces with independent row order |
 | [Inspect replicate measurements](docs/repeats.md) | Wide or long table | Raw observations and counts, or means with sample SD or SEM |
+| [Convert transmittance to absorbance](docs/optical.md) | Optical calibration or paired worksheets | Original readings, derived A and optional inverse results or endpoint correction |
 | [Pair measurements and recipes](docs/continuous.md) | Two selected worksheets | Raw and optional corrected graphs, cell mapping and an endpoint report |
 | [Fit first-order rate constants against temperature](docs/arrhenius.md) | Studio → 图型分析 → Arrhenius | Reviewed transformations, FitLinear, activation energy and an editable worksheet |
 | [Compare samples](docs/samples.md) | Shared X with two error columns, a grouping column or separate X/Y pairs | Per-sample source rows, error bindings or independent grids |
