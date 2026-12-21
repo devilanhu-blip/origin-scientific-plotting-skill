@@ -828,8 +828,7 @@ def observe(s):
         source_rows=sheet.to_list(last),
         legend=legend,
     )
-    if s.wide_page:
-        result["page_geometry"] = page_layout.geometry(op)
+    result["page_geometry"] = page_layout.geometry(op, wide=s.wide_page)
     if s.column_width or s.wide_page:
         result["page_fonts"] = {
             name: layer.label(name).get_float("fsize")
@@ -1132,15 +1131,17 @@ def exercise(s, out, plan):
         if "plots" in before:
             expected["Legend"] = 16 if s.wide_page else 24
         require(before["page_fonts"] == expected, f"Native font readback differs {before['page_fonts']}")
-    for name in ("graph.png", page_layout.ORIGIN_PDF if s.column_width else "graph.pdf"):
+    pdf_name = page_layout.ORIGIN_PDF if s.column_width else "graph.pdf"
+    for name in ("graph.png", pdf_name):
         s.check("export " + name)
         destination = out / name
         require(not destination.exists(), "Output already exists")
-        result = g.save_fig(str(destination), width=2400 if name.endswith(".png") else 0, replace=False)
+        result = page_layout.export_figure(s, g, destination)
         require(
             result and destination.is_file() and destination.stat().st_size > 0, "Origin export failed"
         )
         generated[name] = file_hash(out / name)
+    frame = page_layout.verify_original(out/pdf_name, generated[pdf_name], before["page_geometry"])
     if s.column_width:
         generated.update(page_layout.finish(out, generated[page_layout.ORIGIN_PDF]))
     elif s.wide_page:
@@ -1156,8 +1157,7 @@ def exercise(s, out, plan):
     compare(reopened, plan)
     if s.column_width or s.wide_page:
         require(reopened["page_fonts"] == before["page_fonts"], "Reopening changed the label sizes")
-    if s.wide_page:
-        require(before["page_geometry"] == reopened["page_geometry"], "重新打开宽屏图页时布局改变")
+    require(before["page_geometry"] == reopened["page_geometry"], "重新打开图页时布局改变")
     checks = {}
     if s.half_width:
         states = native_errors.prove_pairs(s, reopened["errors"])
@@ -1294,6 +1294,7 @@ def exercise(s, out, plan):
     return dict(
         project_sha256=sha,
         generated_sha256=generated,
+        pdf_frames={pdf_name: frame},
         edited_sha256=file_hash(edited),
         readback=True,
         modified_first_y=[first, changed],

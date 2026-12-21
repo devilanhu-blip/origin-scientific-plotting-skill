@@ -1,7 +1,9 @@
 """Local, explicit visual review of a verified native run. Published files stay immutable."""
 from datetime import datetime, timezone
+import hashlib
 import json
 import os
+import re
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
@@ -29,22 +31,61 @@ def _identity(item):
                 published_sha256=item["published_sha256"],graphics=True,source=True,files=True)
 
 
+_STAMP=re.compile(r"\d{4}-\d{2}-\d{2}[T ]\d\d:\d\d:\d\d(?:\.\d{1,6})?(?:Z|[+-](?:[01]\d|2[0-3]):[0-5]\d)")
+_CLOCK_ISSUE="无法核实目检登记，请检查时间与记录。"
+
+
+def _valid_time(item,stamp):
+    """Compare instants. A missing time in a synthetic minimal row proves no lower bound."""
+    try:
+        if not isinstance(stamp,str) or not _STAMP.fullmatch(stamp):
+            return False
+        review=datetime.fromisoformat(stamp).astimezone(timezone.utc)
+        if review>datetime.now(timezone.utc):
+            return False
+        if "confirmed" not in item:
+            return True
+        approved=datetime.fromisoformat(item["confirmed"])
+        return approved.utcoffset() is not None and approved.astimezone(timezone.utc)<=review
+    except (TypeError,ValueError,OverflowError):
+        return False
+
+
 def status(runs,item):
     """A review marker conveys no viewing or execution authority."""
+    if not isinstance(item,dict):
+        return dict(state="invalid",complete=False,issue="任务信息无法核实。")
+    if item.get("read_only"):
+        return dict(state="read_only",complete=False)
+    if item.get("action")=="plan":
+        return dict(state="not_applicable",complete=False)
     try:
         identity=_identity(item)
         dst=_entry(runs,item["run_id"])
-        if not dst.exists():
-            return dict(complete=False)
-        require(dst.is_file() and dst.stat().st_size<=4096,"目检记录无法验证。")
-        rec=json.loads(dst.read_bytes(),object_pairs_hook=_unique_fields)
+        try:
+            info=dst.stat()
+        except FileNotFoundError:
+            require(_entry(runs,item["run_id"])==dst and not dst.exists(),"目检记录发生变化。")
+            return dict(state="missing",complete=False)
+        require(dst.is_file() and 0<info.st_size<=4096,"目检记录无法验证。")
+        with dst.open("rb") as stream:
+            require(os.path.samestat(info,os.fstat(stream.fileno())),"目检记录已替换。")
+            raw=stream.read(4097)
+        require(len(raw)==info.st_size,"目检记录长度已变化。")
+        rec=json.loads(raw,object_pairs_hook=_unique_fields)
+        require(type(rec) is dict,"目检记录应为对象。")
         stamp=rec.pop("reviewed")
-        require(rec==identity and all(rec[k] is True for k in ("source","graphics","files")) and
-                isinstance(stamp,str) and datetime.fromisoformat(stamp).tzinfo is not None,
+        require(rec==identity and all(rec[k] is True for k in ("source","graphics","files")),
                 "目检记录与本次图件不一致。")
-        return dict(complete=True,reviewed=stamp)
-    except (OSError,ValueError,ChoiceError,AttributeError,KeyError,TypeError,RecursionError):
-        return dict(complete=False,issue="未能核实目检记录。请核对本机文件，不能据此认定交付完成。")
+        if not _valid_time(item,stamp):
+            return dict(state="invalid",complete=False,issue=_CLOCK_ISSUE)
+        require(_entry(runs,item["run_id"])==dst and os.path.samestat(info,dst.stat()),
+                "目检记录位置已变化。")
+        with dst.open("rb") as stream:
+            require(raw==stream.read(4097),"目检记录内容已变化。")
+        return dict(state="verified",complete=True,reviewed=stamp,sha256=hashlib.sha256(raw).hexdigest())
+    except (OSError,ValueError,ChoiceError,AttributeError,KeyError,TypeError,RecursionError,OverflowError):
+        return dict(state="invalid",complete=False,issue="未能核实目检记录。请核对本机文件，不能据此认定交付完成。")
 
 
 def confirm(runs,item,request,verify):
@@ -55,9 +96,10 @@ def confirm(runs,item,request,verify):
             request[k] is True for k in ("source","graphics","files")),
             "请完成来源、图面和文件核对。")
     current=status(runs,item)
-    require(not current.get("issue"),"目检记录异常，请核对本机工作区。")
+    require(not current.get("issue"),current.get("issue") or "目检记录异常，请核对本机工作区。")
     if current["complete"]:
         return current
+    require(_valid_time(item,datetime.now(timezone.utc).isoformat()),_CLOCK_ISSUE)
     dst=_entry(runs,run)
     pending=owned=None
     accepted=False
@@ -66,6 +108,7 @@ def confirm(runs,item,request,verify):
         identity=_identity(item)
         require(_entry(runs,run)==dst and _identity(verify())==identity,"目检目录或交付记录已变化。")
         body["reviewed"]=datetime.now(timezone.utc).isoformat()
+        require(_valid_time(item,body["reviewed"]),_CLOCK_ISSUE)
         payload=json.dumps(body,ensure_ascii=False,sort_keys=True).encode("utf8")
         # No visible conclusion exists while the last file check is pending.
         with NamedTemporaryFile(prefix=".pending-",dir=dst.parent,delete=False) as stream:
@@ -73,6 +116,7 @@ def confirm(runs,item,request,verify):
             owned=os.fstat(stream.fileno())
             require(stream.write(payload)==len(payload),"目检记录没有写完。")
         final=verify()
+        require(_valid_time(final,body["reviewed"]),_CLOCK_ISSUE)
         require(_identity(final)==identity and _entry(runs,run)==dst and not dst.exists()
                 and not redirected(pending) and os.path.samestat(owned,pending.stat())
                 and pending.read_bytes()==payload,"最终核对时任务或目检记录发生了变化。")

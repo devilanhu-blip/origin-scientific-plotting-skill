@@ -147,8 +147,22 @@ def _verify_native(folder,plan,evidence,hashes,expected):
     for name in generated.keys()-set(files):
         require(hashes[name]==generated[name],"附属验收文件与发布记录不一致")
         expected.add(name)
+    from .page_layout import verify_original
     second = plan["data_analysis"].get("job",{}).get("baseline")=="endpoints"
+    frames = evidence.get("pdf_frames")
+    if "pdf_frames" in evidence:
+        require(type(frames) is dict and len(frames) == (2 if second else 1), "原页核验记录不完整。")
     for corrected in ((False,True) if second else (False,)):
+        if delivery["page"] == "85mm":
+            original = "corrected-origin-original.pdf" if corrected else "origin-original.pdf"
+        else:
+            original = "corrected.pdf" if corrected else "graph.pdf"
+        # Older receipts do not have native corner readings. In all cases
+        # verify the actual PDF, including any unselected verification page.
+        page = None if frames is None else frames[original]["native"]
+        checked = verify_original(folder/original, generated[original], page)
+        if frames is not None:
+            require(page is not None and checked == frames[original], "PDF 与图页核验记录不一致。")
         if delivery["page"]=="16:9":
             _verify_wide(folder,delivery["layout"],generated,corrected=corrected)
         elif delivery["page"]=="85mm":

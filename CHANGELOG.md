@@ -1,5 +1,9 @@
 # Changes
 
+## v0.20.0-alpha.1 · Find the reviewed edition and collect its project and figures together
+
+[Find the reviewed edition](docs/pickup.md#local-pickup). In Recent work, check which projects have a visual review on file in this workspace. Open one edition, download its OPJU and selected figures together, or follow a verified link to its companion edition. Plans, extra verification images and files from other runs stay separate.
+
 ## v0.19.0-alpha.1 · Review paired error bars and deliver paper and talk editions separately
 
 [Review a pair of error bars and choose your deliverables](docs/requirements.md). Keep unfinished evidence in a draft, check actual colors and columns, and compare layouts before choosing one. When both a paper PDF and a presentation PNG are needed, confirm each independently. Local visual checks stay with the corresponding editable project.

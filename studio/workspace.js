@@ -99,6 +99,7 @@ function linkFor(f,caption){
  const a=part('a',caption);
  a.href=f.url;a.target='_blank';a.rel='noreferrer';
  if(f.path.endsWith('.opju'))a.download='project.opju';
+ watchResultLink(a,f);
  return a
 }
 function shortFile(file){
@@ -146,6 +147,7 @@ function showDelivery(r){
  set('indexHint',(once?'会话结束后仍可打开索引。':'可直接打开下列文件，也可保留索引路径。')+
     '移动时保留整个任务目录，含原件副本。对外分享前请单独选择允许提供的文件。');
  groupFiles($('itemLinks'),r.files,!once);
+ if(!once)collectionAction($('itemLinks'),r,false);
  shareNote($('itemLinks'),r.action==='native',r.files,isWorkbook(),true);
  $('checkList').append(part('dt','本机索引　result.html'),part('dd',r.index.sha256))
 }
@@ -211,24 +213,35 @@ function identification(v){
 }
 function makeCard(row,seq){
  const card=part('article','','pastCard'),ok=row.status==='verified'&&row.can_view;
- const heading=part('div','','row');
- heading.append(part('span',row.read_only?'旧版 · 只读':ok?(row.action==='native'?'已核实绘':'已核计划'):'已隔离',ok&&!row.read_only?'pastTag':'pastTag bad'),
-     part('time',timeText(row.confirmed)));
+ const heading=part('div','','pickupLine');
+ card.dataset.review=ok?pickupState(row):'unavailable';
+ card.dataset.action=ok&&!row.read_only?row.action:'';
+ heading.append(part('span',row.read_only?'旧版 · 只读':ok?(row.action==='native'?'工程已生成':'仅计划'):'已隔离',ok&&!row.read_only?'pastTag':'pastTag bad'));
+ if(ok&&row.action==='native'&&!row.read_only)heading.append(pickupTag(row));
+ heading.append(part('time',timeText(row.confirmed)));
  card.append(heading,part('h3',row.title),part('p',row.summary));
  if(ok){
   if(row.read_only)card.append(part('p',row.issue||'本版仅核对文件完整性，不可沿用此方案。','blocked'));
-  card.append(styleTags(row),part('p',brief(row),'dim'));
+  const signature=part('div','','cardPens'),medium=row.action==='native'?
+   [label[row.preset],layoutName(row.page),row.pages+' 页'].filter(Boolean).join('　·　'):brief(row);
+  signature.append(styleTags(row),part('p',medium,'dim'));card.append(signature);
+  const bottom=part('div','','cardPickup');
+  addCardFacts(bottom,row);
   const diff=versionChanges(row);if(diff)card.append(part('p',diff,'altered'));
   if($('revealPage').checked){
    const display=part('div','正在取用详情…','revealBlock');card.append(display);
-   api('inspect-run',inspectInput(row)).then(detail=>{
+   api('open-record',{...inspectInput(row),review:reviewStamp(row),via:null}).then(detail=>{
     if(seq!==drawerSeq||!$('revealPage').checked)return;
     display.replaceChildren(part('p',identification(detail)));chartImages(detail,display,false)
-   }).catch(e=>{if(seq===drawerSeq)display.textContent=e.message})
+   }).catch(e=>{
+    if(seq!==drawerSeq)return;
+    card.replaceChildren(part('strong','记录已变化'),part('p',e.message,'blocked'));
+    card.dataset.action='';card.dataset.review='unavailable';selectPageRecords()
+   })
   }
-  const choice=part('button',row.read_only?'查看旧记录':row.action==='native'?'查看已验成果':'查看已验计划','showPast');
-  choice.setAttribute('aria-label',choice.textContent+' · '+row.title+' · '+row.summary+' · '+brief(row)+' · '+row.run_id.slice(-8));
-  choice.onclick=()=>openDetails(row);card.append(choice)
+  const choice=part('button',row.read_only?'查看旧记录':row.action==='native'?'查看工程与图件':'查看计划','showPast');
+  choice.setAttribute('aria-label',choice.textContent+' · '+pickupWords[pickupState(row)]+' · '+row.title+' · '+row.summary+' · '+brief(row)+' · '+row.run_id.slice(-8));
+  choice.onclick=()=>openDetails(row);bottom.append(choice);card.append(bottom)
  }else{
   card.append(part('p',row.issue,'blocked'),part('small',row.run_id))
  }
@@ -238,6 +251,8 @@ async function listJobs(){
  const seq=++drawerSeq,started=performance.now(),waitLabel=draftTab?'草稿':'记录';
  const focused=document.hasFocus(),visible=document.visibilityState==='visible';
  $('historyPerf').hidden=true;set('scopeCount','');
+ $('pickupFilter').hidden=true;set('filterCount','');
+ $('workDrawer').scrollTop=0;
  cancelBrushMap();focusedDraft=focusedVersion=null;
  $('archiveView').hidden=true;$('drawerNav').hidden=false;$('fallbackSource').hidden=draftTab;
  $('localScope').setAttribute('aria-pressed',String(scope==='current'));
@@ -250,7 +265,7 @@ async function listJobs(){
  set('drawerTitle',draftTab?'草稿':borrowIntent?'选择要借用点线的记录':'最近工作');
  set('drawerStatus','正在查找本页'+waitLabel+'…');
  set('archiveNote',scope==='archive'?'仅查看指定的旧工作区。取回或借用后，新版写入当前工作区。':
-    draftTab?'草稿仅保留已填选项，补齐时需要同内容的原表。':'只查当前工作区。默认隐藏表名与样品。未核完的记录不能取用。');
+    draftTab?'草稿仅保留已填选项，补齐时需要同内容的原表。':'文件核对与目检登记分开。只显示当前工作区的状态，默认隐藏表名和样品。');
  try{
   const list=await api(draftTab?'draft-list':'browse',{scope,offset});
   if(seq!==drawerSeq)return;
@@ -271,6 +286,8 @@ async function listJobs(){
    set('drawerStatus',(scope==='archive'?'指定旧工作区':'当前工作区')+'没有'+(offset?'更早的':'可列出的')+waitLabel+'。请检查上方目录，或从原表开始。');
    await showWhere(true);return
   }
+  $('pickupFilter').hidden=draftTab;
+  selectPageRecords();
   $('jobCards').setAttribute('aria-busy',String(!!pending.length));
   if(!pending.length){set('drawerStatus',draftTab?'':'没有可核对的完整发布记录。');return}
   set('drawerStatus','已列出本页。逐项复核文件，先核完的可先打开。');
@@ -279,9 +296,9 @@ async function listJobs(){
    if(seq!==drawerSeq)return;
    let checked;
    try{checked=await api('verify-card',inspectInput(item))}
-   catch(e){checked={run_id:item.run_id,issue:e.message,title:'未能核对本版',summary:'文件或位置发生变化，请重新核对。'}}
+   catch(e){checked={run_id:item.run_id,issue:e.message,title:'未能核对本版',summary:'本版暂不可取件或复用。'}}
    if(seq!==drawerSeq)return;
-   slot.replaceWith(makeCard(checked,seq));count++;
+   slot.replaceWith(makeCard(checked,seq));selectPageRecords();count++;
    if(count===1)firstChecked=Math.round(performance.now()-started)
   }
   $('jobCards').setAttribute('aria-busy','false');
@@ -294,52 +311,74 @@ function openWork(borrow=false){
  borrowIntent=borrow===true;draftTab=false;showWhere(false);
  if(busy)return;
  if(anchor)return announce('请先采用一版或取消比较，再打开最近工作。',true);
- $('revealPage').checked=false;offset=0;scope='current';
+ $('revealPage').checked=false;offset=0;scope='current';pageFilter='all';
  if(!$('workDrawer').open)$('workDrawer').showModal();
  listJobs()
 }
-async function openDetails(row){
+async function openDetails(row,via=null){
  const seq=++drawerSeq;
+ focusedDraft=focusedVersion=null;cancelBrushMap();
  set('drawerStatus','正在核对本版文件…');
+ for(const id of ['draftActions','oldActions','drawerNav','jobsPager','fallbackSource'])$(id).hidden=true;
+ $('jobCards').replaceChildren();$('archiveView').hidden=false;
+ const dst=$('oldDetails');
+ dst.replaceChildren(part('p','正在核对文件、目检登记和任务归属…','dim'));
  try{
-  const item=await api('inspect-run',inspectInput(row));
+  const item=await api('open-record',{scope,...recordKey(row),via:via?recordKey(via):null});
   if(seq!==drawerSeq)return;
-  focusedDraft=null;focusedVersion=item;cancelBrushMap();
-  $('draftActions').hidden=true;
-  $('jobCards').replaceChildren();
-  $('drawerNav').hidden=$('jobsPager').hidden=$('fallbackSource').hidden=true;$('archiveView').hidden=false;
+  focusedVersion=item;
   set('drawerTitle',item.title);
-  const dst=$('oldDetails');
-  dst.replaceChildren(part('strong',identification(item)),part('p',brief(item)+'　·　'+timeText(item.confirmed)),
-    part('p',item.summary),part('p',versionChanges(item),'altered'));
-  dst.append(styleTags(item),part('small',item.run_id+'　·　'+(item.studio_version||'旧版')+(item.has_index?'　·　目录内有 result.html':'')));
+  const hero=part('section','','pickupHeader'),line=part('div','','pickupLine');
+  line.append(part('strong',item.action==='native'?'工程已生成':'仅保存计划'));
+  if(item.action==='native')line.append(pickupTag(item));
+  hero.append(line,part('p',brief(item)+'　·　'+timeText(item.confirmed)),
+   part('p',identification(item),'pickedIdentity'),part('p',item.summary));
+  const change=versionChanges(item);
+  if(change)hero.append(part('p',change,'altered'));
+  hero.append(styleTags(item));
+  const state=pickupState(item);
+  if(state==='not_applicable')hero.append(part('p','还未生成工程或图件。需要成品时，在支持绘制的本机取回本版并重新确认。','dim'));
+  if(state==='missing')hero.append(part('p','此工作区没有目检登记。请先打开工程并逐页查看实际图件。','dim'));
+  if(scope==='archive')hero.append(part('p','只读工作区。登记状态仅针对这里的记录，不能在此补登记。','dim'));
+  hero.append(part('small',item.run_id+'　·　'+(item.studio_version||'旧版')+(item.has_index?'　·　索引保留生成时的状态':'')));
+  dst.replaceChildren(hero);
+  if(item.read_only){
+   dst.append(part('p','仅限查阅。无法将此旧版作为本次实验结果重新交付。','blocked'));
+   for(const d of (item.diagnostics||[]).slice(0,6)){
+    const where=issueLocation(d);
+    dst.append(part('p',[where,d.reason,d.reason?.includes(d.recovery)?'':d.recovery].filter(Boolean).join('　'),'blocked'))
+   }
+  }
+  const links=part('div','','pickedLinks');
+  const unavailable=state==='invalid';
+  if(unavailable)links.append(part('p','交付文件已核对，目检记录无法确认。请核对时间与登记后再取件。','blocked'));
+  const list=part('div','');
+  groupFiles(list,item.files.filter(f=>!unavailable||f.purpose!=='delivery'),true);
+  const delivery=list.querySelector('.resultGroup.delivery');
+  if(delivery)links.append(delivery);
+  dst.append(links);
+  collectionAction(links,item,true);
+  if(item.action==='native'&&!item.read_only){
+   const check=part('div','');dst.append(check);reviewDelivery(item,check,true)
+  }
+  showEditions(item,dst,seq);
   if(item.directory){
    const area=part('details',''),location=part('input','');
    area.append(part('summary','查看本版目录'));
    location.value=item.directory;location.readOnly=true;location.setAttribute('aria-label','本版目录');
    location.onclick=()=>location.select();area.append(location);dst.append(area)
   }
-  if(item.read_only){
-   dst.append(part('p','仅限查阅。这是当时的记录，旧结果不能作为重新分析的依据。请用原表重新选列并核对方法。','blocked'));
-   for(const d of (item.diagnostics||[]).slice(0,6)){
-    const where=issueLocation(d);
-    dst.append(part('p',[where,d.reason,d.reason?.includes(d.recovery)?'':d.recovery].filter(Boolean).join('　'),'blocked'))
-   }
-  }
-  chartImages(item,dst,true);
-  const links=part('div','');groupFiles(links,item.files,true);dst.append(links);
+  if(!unavailable)chartImages(item,dst,true);
+  dst.append(list);
   $('oldActions').hidden=!!item.read_only||(!item.can_relink&&!item.missing_style);
   $('legacyFallback').hidden=!!item.read_only||!item.style_ref;$('fallbackLook').value='';
   $('useOpened').disabled=!st?.source||!st?.session;
-  shareNote(dst,item.action==='native',item.files,item.source_format==='xlsx',true);
-  if(item.action==='native'&&!item.read_only){
-   const check=part('div','');dst.append(check);reviewDelivery(item,check,true)
-  }
+  if(!unavailable&&!item.read_only)shareNote(dst,item.action==='native',item.files,item.source_format==='xlsx',true);
   snapshotOptions(item);
   set('drawerStatus',item.issue||(item.style_ref?'若当前工作区没有原预设，请明确指定替代外观。':''));
   $('workDrawer').scrollTop=0;$('backList').focus({preventScroll:true});
   if(borrowIntent&&!$('matchPens').disabled)await $('matchPens').onclick()
- }catch(e){if(seq===drawerSeq)set('drawerStatus',e.message)}
+ }catch(e){if(seq===drawerSeq)clearVisiblePickup(e.message)}
 }
 function closeDrawer(){
  if(changingLink)return;
@@ -358,7 +397,7 @@ $('backList').onclick=$('reloadJobs').onclick=$('revealPage').onchange=listJobs;
 $('olderJobs').onclick=()=>{offset+=8;listJobs()};
 $('newerJobs').onclick=()=>{offset=Math.max(0,offset-8);listJobs()};
 for(const id of ['localScope','pastScope'])$(id).onclick=()=>{
- scope=id==='localScope'?'current':'archive';offset=0;$('revealPage').checked=false;listJobs()
+ scope=id==='localScope'?'current':'archive';offset=0;pageFilter='all';$('revealPage').checked=false;listJobs()
 };
 $('manualResume').onclick=()=>{closeDrawer();$('resumeHelp').showModal()};
 $('locateOriginal').onclick=()=>{$('linkFile').value='';$('linkFile').click()};

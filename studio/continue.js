@@ -130,7 +130,7 @@ async function showWhere(show=true){
 }
 $('viewLocation').onclick=()=>showWhere($('whereAmI').hidden);
 function chooseCollection(scratch){
- draftTab=scratch;offset=0;$('revealPage').checked=false;borrowIntent=false;listJobs()
+ draftTab=scratch;offset=0;pageFilter='all';$('revealPage').checked=false;borrowIntent=false;listJobs()
 }
 $('jobTab').onclick=()=>chooseCollection(false);
 $('draftTab').onclick=()=>chooseCollection(true);

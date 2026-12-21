@@ -454,13 +454,13 @@ def observe(s,plan,*,edited_title=False):
             obj["page_fonts"]={k:layer.label(k).get_float("fsize") for k in ("XB","YL","Legend","OA_Title")}
             sizes=[18,18,16,22] if s.wide_page else [25,25,24,28]
             require(list(obj["page_fonts"].values())==sizes,"Wrong graph font settings")
-        if s.wide_page:
-            obj["page_geometry"]=page_layout.geometry(s.op)
+        obj["page_geometry"]=page_layout.geometry(s.op, wide=s.wide_page)
         result["pages"][name]=obj
     return result
 
 
 def export_pages(s,plan,out,values,generated):
+    frames = {}
     for name in page_names(plan["data_analysis"]):
         second=name==DELTA
         stem="corrected" if second else "graph"
@@ -470,10 +470,12 @@ def export_pages(s,plan,out,values,generated):
             page=s.op.find_graph(name)
             page.activate()
             path=out/file_name
-            require(not path.exists() and page.save_fig(str(path),width=2400 if path.suffix==".png" else 0,replace=False)
+            require(not path.exists() and page_layout.export_figure(s,page,path)
                     and path.is_file() and path.stat().st_size>0,"Missing or empty graph export")
             generated[file_name]=file_hash(path)
             del page
+        frames[pdf_name] = page_layout.verify_original(
+            out/pdf_name, generated[pdf_name], values["pages"][name]["page_geometry"])
         if s.column_width:
             generated.update(page_layout.finish(out,generated[pdf_name],corrected=second))
         elif s.wide_page:
@@ -482,6 +484,7 @@ def export_pages(s,plan,out,values,generated):
     if corrected(plan["data_analysis"]):
         require(generated["graph.png"]!=generated["corrected.png"] and
                 generated["graph.pdf"]!=generated["corrected.pdf"], "Two pages yielded indistinguishable exports")
+    return frames
 
 
 def change_set(s,plan,out,copy,prior,probe,changes,command,*,axis=False):
@@ -674,7 +677,7 @@ def exercise(s,out,plan):
     project=s.save(out/"project.opju")
     digest=file_hash(project)
     generated={"project.opju":digest}
-    export_pages(s,plan,out,original,generated)
+    frames = export_pages(s,plan,out,original,generated)
     probes=out/"reopen"
     probes.mkdir()
     copy=probes/"original.opju"
@@ -695,7 +698,7 @@ def exercise(s,out,plan):
     generated["job.txt"]=file_hash(out/"job.txt")
     if "optical" in plan["data_analysis"]:
         generated.update(native_optical.reports(plan,restored,checks,out))
-    return dict(project_sha256=digest,generated_sha256=generated,
+    return dict(project_sha256=digest,generated_sha256=generated,pdf_frames=frames,
                 edited_sha256=checks["interior"]["edited_sha256"],readback=True,
                 saved_and_reopened=True,original_restored=True,plot_row_count=len(restored["source_rows"]),
                 series_count=2,page_count=len(restored["pages"]),edited_series=1,untouched_series=[2],

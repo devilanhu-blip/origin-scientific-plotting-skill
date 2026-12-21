@@ -4,6 +4,22 @@
 
 A local agent with filesystem and process access can prepare the picker, wait for a choice and verify the files. Use the complete release directory. A copy of the Skill markdown by itself cannot control Origin or run the connector.
 
+## 如何交回一份隔天能找到的计划
+
+只有本机助手能读写用户指定的工作区。普通对话没有本机权限时，请给用户交接原表列号、未确认项和本机操作步骤，说明当前是否已有本地文件。资料不足时保留草稿，不能代填半宽的统计含义或实验依据。
+
+1. **还要补资料时**，把已确认的选项另存为私有请求。用 `--draft` 在选图台打开，选择存草稿，记下工作区与草稿号。启动参数本身不会自动存稿。再次打开时使用同一原件、同一工作区和 `--resume-draft`。
+2. **资料齐了，想只存计划时**，可从草稿继续，也可用 `--review` 预填已经核实的完整请求。需要用户在页面确认本次选择。下例使用随包模拟表，在完整解压目录运行，换表时请按实际列名与依据重写请求。
+
+   ```powershell
+   python -I -B -X utf8 launch.py examples/SIMULATED_dual_width.csv --review examples/SIMULATED_width_request.json --workspace "../SIMULATED_results" --plan-only --once
+   ```
+
+3. **以保存回执为准**。等待本次进程最后一行 JSON，核对 `status="done"`、`action="plan"`、`native_execution="NOT_EXECUTED"` 与确认的计划号。核对任务目录的 `published.json`、`result.html` 及回执中的文件摘要。再用 `python -I -B -X utf8 launch.py --plan-only --workspace "../SIMULATED_results"` 打开同一位置，在“最近工作”找到本次“仅计划”记录，核对图幅、原列及实际行表。离线计划没有 PDF 或 OPJU。
+4. **不能打开确认页时**，停在请求或已保存的草稿，把启动命令和待核的内容交给能使用本机页面的人。`--no-browser` 仅取消自动打开浏览器，仍需在本机访问页面。不要把带会话标识的本机地址发到外部。
+
+`Studio.confirm(...)` 是内部步骤。它返回目录时，应用可能还没写完发布记录和结果索引。不要照搬测试中的底层调用去代替选图台、直接调用后台线程或手写发布记录。缺回执、缺索引或显示隔离时，先保留目录，核查是否已有成功任务。未核清前不要自动重试。需要重新生成时另行确认。
+
 ## 让 Agent 帮你操作
 
 先区分借样图外观、要求图中保留误差、仅做两份比较、实际交付两版。用[明确要求与待补示例](requirements.md)记录用户指定的条件。尚缺来源时保留两组已知原列，不能降为普通点。只比较不安排第二份交付。两版都要时使用连续会话，首版完成后再预览并单独确认另一版。
@@ -30,7 +46,7 @@ A local agent with filesystem and process access can prepare the picker, wait fo
 
 ## Reusing work
 
-Use the [local workspace guide](start.md). Keep a private result directory separate from downloaded software. Give a local link to the result index and to each selected file after checking the terminal receipt. Never invoke the worker directly, reconstruct choices from unverified task paths or grant a new run from a saved confirmation.
+Follow the [local workspace guide](start.md) and [edition pickup guide](pickup.md#local-pickup). For retrieval, inspect the current record and actual filenames before offering a link. A request for a second layout does not prove delivery. Check the relationship and the review of each edition in the selected workspace. Avoid combining files from look-alike jobs. Keep a private result directory separate from downloaded software. Give a local link to the result index and to each selected file after checking the terminal receipt. Never invoke the worker directly, reconstruct choices from unverified task paths or grant a new run from a saved confirmation.
 
 ## Purpose and selection
 

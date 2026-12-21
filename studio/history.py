@@ -382,6 +382,25 @@ def _published_files(hashes):
                                       "corrected" in f["path"],f["path"]))
 
 
+def _delivery_summary(row,folder,hashes,delivery,details):
+    """Only expose the files of this one checked publication, never their absolute paths."""
+    from .visual_review import status
+    row["local_review"]=status(folder.parent,row)
+    files=_published_files(hashes)
+    delivered=[]
+    checks=[]
+    if row["action"]=="native" and not row.get("read_only"):
+        selected={f["path"]:f for f in files if f["purpose"]=="delivery"}
+        delivered=[selected["delivery/"+name] for name in delivery["files"]]
+        checks=[f for f in files if f["purpose"]=="review"]
+    row["delivery_names"]=[f["path"].split("/")[-1] for f in delivered]
+    row["review_names"]=[f["path"] for f in checks]
+    if details:
+        if row.get("read_only"):
+            files=[f for f in files if f["purpose"]!="delivery"]
+        row.update(files=files,delivery_files=deepcopy(delivered),review_files=deepcopy(checks))
+
+
 def _pen_changes(plan,style):
     prior=plan["appearance"]
     fields=FIELDS[plan["chart_semantics"]["kind"]]
@@ -422,7 +441,6 @@ def _inspect(runs,run_id,details):
     checked={**hashes,**index,"published.json":checksum}
     if marker["action"]=="native":
         checked.update(evidence["generated_sha256"])
-    _check_again(folder,checked)
     chart,delivery,data=plan["chart_semantics"],plan["delivery"],plan["data_analysis"]
     result=dict(run_id=run_id,status="verified",can_view=True,can_relink=True,
                 issue="原预设缺失或不可用，重选后需核对固定版本或明确选择内置替代。" if missing else "",
@@ -447,7 +465,14 @@ def _inspect(runs,run_id,details):
         result.update(source_name=data["name"],sheet=data.get("sheet"),cell_range=data.get("cell_range"),
                       labels=[item["label"] for item in chart.get("legend",[])],
                       recipe_sheet=data.get("job",{}).get("recipe_sheet"),recipe_range=data.get("job",{}).get("recipe_range"),
-                      style_ref=plan["appearance"].get("style_ref"),files=_published_files(hashes))
+                    style_ref=plan["appearance"].get("style_ref"))
+    _delivery_summary(result,folder,hashes,delivery,details)
+    _check_again(folder,checked)
+    if result["action"]=="native" and not review_only:
+        from .visual_review import status
+        latest=status(folder.parent,result)
+        if result["local_review"]!=latest:
+            result["local_review"]=dict(state="invalid",complete=False,issue="目检记录在核对时发生变化，请刷新。")
     return result,folder,receipt,plan,checked
 
 
@@ -459,6 +484,16 @@ def inspect_run(runs,run_id,*,details=False):
         return dict(run_id=run_id if _run(run_id) else "",status="invalid",can_view=False,
                     can_relink=False,issue="缺少有效成功记录、文件已变化或当前规则无法核对。",
                     title="无法核对的任务",summary="请保留原目录，核对原件和发布记录。")
+
+
+def related_editions(runs,run_id,expected):
+    from .related_editions import related_editions as lookup
+    return lookup(runs,run_id,expected)
+
+
+def verify_related(runs,run_id,expected,other_run,other_expected):
+    from .related_editions import verify_related as verify
+    return verify(runs,run_id,expected,other_run,other_expected)
 
 
 def browse(runs,*,limit=7,offset=0):

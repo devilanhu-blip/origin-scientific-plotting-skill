@@ -9,7 +9,13 @@ Check [workspace continuity](../../../docs/continue.md) before reopening any wor
 
 Run from the root of the complete checkout using the operator's Python. Check [available profiles](../../../docs/capabilities.md) when a task is ambiguous. Keep all source and output files local. Use SIMULATED for synthetic examples, MEASURED for acquired readings and PROCESSED for previously calculated real columns. Never infer upstream measurements, units, errors or a model.
 
+## Collecting an existing delivery
+
+For an existing result, use [Recent work](../../../docs/pickup.md#local-pickup) in the intended workspace. Check review status, actual page and selected files. A plan has no editable project. Collect files from one verified task at a time. Report companion editions only when their link and actual files have been verified. Never infer a review from matching figures or supply a visual sign-off on behalf of a person.
+
 ## Handoff to the local picker
+
+**Use the picker for any saved result.** See [how to confirm and retrieve a plan](../../../docs/agent.md). Use `--draft` for incomplete choices or `--review` for a complete request with an explicit `--workspace`. Opening a draft does not save it. If a local page cannot be used, hand off the request and the steps to the operator. `--no-browser` only suppresses automatic opening. Never call `Studio.confirm`, private application methods or the worker as a substitute for the picker. Internal confirmation can leave a directory that will not reopen in history. For a saved plan, verify the final `done` / `plan` / `NOT_EXECUTED` receipt, `published.json`, `result.html`, and the plan in Recent work. Preserve any incomplete attempt without adding missing markers or repeating the submission.
 
 Preserve [explicit chart and delivery requirements](../../../docs/requirements.md). Borrowing a look does not establish an error definition. Keep incomplete paired widths as draft fields attached to their parent columns. Ask for the missing evidence before plotting. Confirm any change of a stated requirement with the user. Comparing two layouts delivers only the selected one. If the operator requests both editions, use a continuous session without `--once` and review and confirm the second edition separately. A saved plan provides no OPJU. Inspect the actual files of each native delivery before recording any visual checks.
 

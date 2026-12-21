@@ -2,6 +2,7 @@
 
 | Capability | Studio browser | Optional native worker | Original CLI |
 | --- | --- | --- | --- |
+| [Find a reviewed edition and collect its files](pickup.md#local-pickup) | Filter this page, check paired runs and download the selected edition locally | Only a completed native project and its selected figures qualify for a delivery ZIP | — |
 | [Keep paired error-bar drafts and check requested output](requirements.md) | Draft, preview or save a plan | Requires complete evidence and confirmation | No |
 | [Deliver paper and presentation editions](requirements.md) | Separate previews and plans in a continuous session | Each requires independent confirmation and review | No |
 | [Review a proposal](agent.md) or classify provided, processed values | Yes | Explicit operator decision | No |

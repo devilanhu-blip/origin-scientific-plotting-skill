@@ -1,5 +1,9 @@
 # Validation record
 
+## v0.20.0-alpha.1 · Find the reviewed edition and collect its project and figures together
+
+Tests use simulated inputs on one supported Windows workstation. They cover look-alike editions, local review status, read-only archives, cross-page pairs, interrupted work, changed files and separate confirmation of each edition. Editable projects are reopened and tested on copies. Each new native PDF is checked against the graph page and layer read back from Origin. Recent work also checks the native page bounds of earlier results. Unsupported or cropped native exports cannot be collected there. Check the actual figures visually before sharing. A local review records a workspace check and cannot establish authorship. Cross-machine reliability and independent usability remain unverified.
+
 ## v0.19.0-alpha.1 · Review paired error bars and deliver paper and talk editions separately
 
 Checks use simulated inputs on one Windows workstation. They cover incomplete error-bar evidence, source and label mismatches, changes of intent, color overrides, cancellation, separate paper and presentation receipts and local visual review. Native verification includes reopening editable projects and changing individual values and widths in copies. Offline plans contain no OPJU. Raw measurement conditions, usability outside this test group and portability to other hosts remain unverified.

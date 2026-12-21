@@ -13,6 +13,7 @@ from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT),str(ROOT/"tests")]
+from simulated_vector import native_pdf
 from studio import agent_entry, selection
 from studio.agent_entry import prepare, revise_plan
 from studio.artifacts import generated_names
@@ -46,7 +47,7 @@ def fixture(app,request,*,edit=None,pixels=(2400,1350)):
     for name in names:
         if name=="layout.json":
             continue
-        raw = b"SIMULATED placeholder "+name.encode()
+        raw = native_pdf(name) if name.endswith(".pdf") else b"SIMULATED placeholder "+name.encode()
         if name=="graph.png":
             raw = b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR"+struct.pack(">II",*pixels)+raw
         (folder/name).write_bytes(raw)

@@ -1,5 +1,5 @@
 {
-  "candidate": "v0.19.0-alpha.1",
+  "candidate": "v0.20.0-alpha.1",
   "authorization": "MAINTAINER_REQUESTED_STAGED_RELEASE",
   "scope": "Origin Studio and the offline two-series workflow. Only listed project files and simulated examples. Third-party software, workstations, experiments and private outcomes excluded.",
   "groups": [
@@ -516,6 +516,32 @@
         "tests/test_p19_delivery.py",
         "tests/test_p19_requirements.py",
         "tests/test_p19_widths.py"
+      ]
+    },
+    {
+      "purpose": "v0.20.0-alpha.1 new files",
+      "rights_review": "Project-authored resources, simulated data or tests only.",
+      "files": [
+        "docs/pickup.md",
+        "studio/pickup.css",
+        "studio/pickup.js",
+        "studio/pickup.py",
+        "studio/receipt_notes.py",
+        "studio/related_editions.py",
+        "tests/test_p20_editions.py",
+        "tests/test_p20_export.py",
+        "tests/test_p20_history.py",
+        "tests/test_p20_pickup.py",
+        "tests/test_p20_receipts.py"
+      ]
+    },
+    {
+      "purpose": "v0.20.0-alpha.1 new files",
+      "rights_review": "Project-authored resources, simulated data or tests only.",
+      "files": [
+        "studio/vector_frame.py",
+        "tests/simulated_vector.py",
+        "tests/test_p20_frames.py"
       ]
     }
   ]

@@ -7,9 +7,11 @@ from importlib.metadata import PackageNotFoundError, version
 from importlib.util import find_spec
 from io import BytesIO
 import math
+import os
+import secrets
 import struct
 
-from .selection import file_hash, persist, require
+from .selection import ChoiceError, file_hash, persist, redirected, require
 
 PROFILE = dict(width_mm=85, tolerance_mm=0.1, min_font_pt=7.0, purpose="tested single-column request")
 WIDE = dict(width_px=2400, height_px=1350, pdf_ratio_tolerance=0.005,
@@ -133,7 +135,52 @@ def _text_metrics(page, operations):
                 glyph_count=len(sizes), text_margins_pt=dict(zip(("left","bottom","right","top"),margins)))
 
 
-def measure(raw):
+def _compare_frames(width, height, painted, page):
+    w, h = (page["width"] * 72 / page["resx"], page["height"] * 72 / page["resy"])
+    layer = page["layer"]
+    x, y = w * layer["left"] / 100, h * layer["top"] / 100
+    right = x + w * layer["width"] / 100
+    bottom = y + h * layer["height"] / 100
+    expected = [[(0, 0), (w, 0), (w, h), (0, h)],
+                [(x, y), (right, y), (right, bottom), (x, bottom)]]
+    errors = [abs(width - w), abs(height - h)]
+    for actual, wanted in zip(painted, expected, strict=True):
+        for (ax, ay), (ex, ey) in zip(actual, wanted, strict=True):
+            errors.extend([abs(ax-ex), abs(ay-ey)])
+    # Origin rounds its physical page to whole points. Allow that rounding
+    # and half a point of coordinate quantization in the exported paths.
+    require(all(math.isfinite(d) and d <= 1.5 for d in errors),
+            "PDF 的实际图框与工程不一致，可能缩小或裁切，已停止交付。")
+    return dict(page_pt=painted[0], layer_pt=painted[1], max_error_pt=max(errors))
+
+
+def _wide_frames(ops, width, height, page):
+    """Match painted page and layer corners, in points from the PDF top left."""
+    # In this Origin profile the first two closed, filled quadrilaterals are
+    # the page and graph layer. A clipping rectangle alone proves neither.
+    matrix, stack, painted = (1, 0, 0, 1, 0, 0), [], []
+    for i, (values, op) in enumerate(ops):
+        if op == b"cm":
+            matrix = _matrix(values, matrix)
+        elif op == b"q":
+            stack.append(matrix)
+        elif op == b"Q":
+            require(stack, "宽屏 PDF 图层坐标状态不完整。")
+            matrix = stack.pop()
+        elif op == b"m":
+            part = ops[i:i+6]
+            commands = [kind for _, kind in part]
+            if commands[:5] != [b"m", b"l", b"l", b"l", b"h"] or commands[-1] not in (b"f", b"f*"):
+                continue
+            points = [_point(matrix, float(px), float(py)) for (px, py), _ in part[:4]]
+            painted.append([(px, height - py) for px, py in points])
+            if len(painted) == 2:
+                break
+    require(len(painted) == 2, "无法核实宽屏 PDF 的页面与图层边界，已停止交付。")
+    return _compare_frames(width, height, painted, page)
+
+
+def measure(raw, *, wide_page=None):
     from pypdf import PdfReader
 
     reader=PdfReader(BytesIO(raw), strict=True)
@@ -147,10 +194,11 @@ def measure(raw):
     operations=page.get_contents().operations
     counts=Counter(op for _,op in operations)
     require(counts[b"l"] and counts[b"S"] and counts[b"Tj"], "Expected text and native vector strokes")
+    frames = {} if wide_page is None else dict(frames=_wide_frames(operations, width, height, wide_page))
     return dict(sha256=hashlib.sha256(raw).hexdigest(), width_mm=width/POINTS_PER_MM,
                 height_mm=height/POINTS_PER_MM, width_pt=width, height_pt=height,
                 vector_ops={k.decode():counts[k] for k in (b"m",b"l",b"c",b"S",b"Tj")},
-                **_text_metrics(page, operations))
+                **frames, **_text_metrics(page, operations))
 
 
 def verify_dimensions(source, final):
@@ -269,7 +317,7 @@ def set_presentation_page(op):
             "原生图页宽高未能同时生效")
 
 
-def geometry(op):
+def geometry(op, *, wide=True):
     def value(key):
         n = float(op.lt_float(key))
         require(math.isfinite(n), "无效的原生图页量测")
@@ -278,6 +326,9 @@ def geometry(op):
     layer = {k:value("layer."+k) for k in ("unit", "left", "top", "width", "height")}
     require(min(page.values()) > 0, "原生图页尺寸或分辨率不可读")
     page["ratio"] = page["width"]*page["resy"]/(page["height"]*page["resx"])
+    require(layer["unit"] == 1 and min(layer["width"], layer["height"]) > 0, "图层单位或尺寸无效")
+    if not wide:
+        return dict(**page, layer=layer)
     require(abs(page["ratio"]*9/16-1) <= .001, "原生工程的图页不是 16∶9")
     require(layer["unit"] == 1 and layer["left"] >= 7 and layer["top"] >= 8
             and layer["width"] >= 47.9 and layer["height"] >= 50
@@ -286,13 +337,91 @@ def geometry(op):
     return dict(**page, layer=layer)
 
 
+class PageFrameError(ChoiceError):
+    """An existing PDF cannot be verified as an intact native chart page."""
+
+
+def verify_original(path, digest, page=None):
+    """Inspect the native PDF even if it was requested only as a visual proof."""
+    from .vector_frame import inspect_frame
+
+    require(not redirected(path) and not redirected(path.parent) and path.is_file()
+            and 0 < path.stat().st_size <= 32 << 20, "无法核对原始矢量 PDF 文件。")
+    with path.open("rb") as source:
+        raw = source.read((32 << 20) + 1)
+    require(hashlib.sha256(raw).hexdigest() == digest, "原始 PDF 已变化，请重新核对。")
+    try:
+        frame = inspect_frame(raw)
+    except ValueError as exc:
+        raise PageFrameError(str(exc)) from exc
+    result = dict(sha256=digest, export=frame)
+    if page is not None:
+        layer = page["layer"]
+        require(all(type(page[k]) in (float, int) and 0 < page[k] < 1e7
+                    for k in ("width", "height", "resx", "resy"))
+                and layer["unit"] == 1
+                and all(type(layer[k]) in (float, int) and 0 <= layer[k] <= 100
+                        for k in ("left", "top", "width", "height")),
+                "原生页框或图层位置无效。")
+        comparison = _compare_frames(frame["width_pt"], frame["height_pt"],
+                                     [frame["page_pt"], frame["layer_pt"]], page)
+        result.update(native=page, max_error_pt=comparison["max_error_pt"])
+    return result
+
+
+def export_figure(session, graph, destination):
+    """Export one file from the approved graph without changing workstation preferences."""
+    require(not destination.exists() and not redirected(destination), "已存在同名图件，请另建任务。")
+    if destination.suffix == ".png":
+        return graph.save_fig(str(destination), width=2400, replace=False)
+    # Do not depend on the last interactive vector export settings. Only constants
+    # enter the command. Paths are data, and the graph has already been activated.
+    names = ("graph.pdf", "corrected.pdf") if not getattr(session, "column_width", False) else (
+        ORIGIN_PDF, "corrected-" + ORIGIN_PDF)
+    require(destination.name in names
+            and destination.parent == session.folder and not redirected(destination.parent)
+            and destination.parent.resolve(strict=True)==session.folder, "PDF 输出目录无效。")
+    op = session.op
+    # Ask Origin to write into a new directory that does not exist during the
+    # path round trip. A skipped write cannot reuse the normal delivery name.
+    scratch = session.folder / ("vector-" + secrets.token_hex(8))
+    folder = str(scratch)
+    op.set_lt_str("stVerifiedFolder", folder)
+    require(op.get_lt_str("stVerifiedFolder")==folder, "PDF 输出目录未准确传递。")
+    target = destination.stem  # exact member of the fixed allowlist above
+    dpi = "600" if session.wide_page else "300"
+    command = ('expgraph -sw type:=pdf filename:="' + target + '" overwrite:=skip '
+               'tr.Advanced.Resolution:=0 tr.Advanced.DPI:=' + dpi + ' path:=stVerifiedFolder$;')
+    require(not destination.exists() and not redirected(destination) and not redirected(session.folder)
+            and session.folder.resolve(strict=True) == session.folder, "导出期间输出位置已变化。")
+    scratch.mkdir()
+    produced = scratch / destination.name
+    require(not redirected(scratch) and not any(scratch.iterdir()), "临时导出目录已变化。")
+    require(op.lt_exec(command), "Origin 未能按指定分辨率导出 PDF。")
+    require(not redirected(scratch) and scratch.resolve(strict=True) == scratch
+            and list(scratch.iterdir()) == [produced] and not redirected(produced)
+            and produced.is_file() and produced.stat().st_size > 0 and produced.stat().st_nlink == 1,
+            "未找到本次导出的完整 PDF。")
+    digest = file_hash(produced)
+    require(not destination.exists() and not redirected(destination), "导出期间出现同名图件。")
+    # Both operations fail on an occupied destination. Never replace another file.
+    if os.name == "nt":
+        produced.rename(destination)
+    else:
+        os.link(produced, destination)
+        produced.unlink()
+    scratch.rmdir()
+    require(not redirected(destination) and file_hash(destination) == digest, "PDF 导出后发生变化。")
+    return str(destination)
+
+
 def check_wide_export(png, pdf):
     require(png["width"] == WIDE["width_px"] and png["height"] == WIDE["height_px"],
             "实际导出像素与 2400 × 1350 不符，未交付")
     require(pdf["height_mm"] > 0 and abs(pdf["width_mm"]/pdf["height_mm"]*9/16-1) <= WIDE["pdf_ratio_tolerance"],
             "PDF 可见页的宽高比超出 16∶9 容差")
     require(pdf["min_font_pt"] >= WIDE["min_font_pt"] and min(pdf["text_margins_pt"].values()) >= 1,
-            "宽屏图页字号不足或文字可能越界，建议缩短轴题和图例")
+            "宽屏 PDF 字号小于 12 pt 或文字越过页边，已停止交付。请核对导出版面和原图文字。")
 
 
 def finish_wide(folder, generated, page, *, corrected=False):
@@ -303,7 +432,7 @@ def finish_wide(folder, generated, page, *, corrected=False):
             "PNG header is invalid")
     width, height = struct.unpack(">II",raw[16:24])
     png = dict(width=width,height=height,sha256=hashlib.sha256(raw).hexdigest())
-    pdf = measure((folder/pdf_name).read_bytes())
+    pdf = measure((folder/pdf_name).read_bytes(), wide_page=page)
     require(png["sha256"] == generated[png_name] and pdf["sha256"] == generated[pdf_name],
             "导出图件已变化，未交付")
     check_wide_export(png,pdf)

@@ -1,8 +1,8 @@
 # Origin 科研绘图 Skill
 
-[English](README.md) · **v0.19.0-alpha.1** · [下载](https://github.com/devilanhu-blip/origin-scientific-plotting-skill/releases/tag/v0.19.0-alpha.1) · [MIT 许可证](LICENSE) · [验收范围](docs/validation.md)
+[English](README.md) · **v0.20.0-alpha.1** · [下载](https://github.com/devilanhu-blip/origin-scientific-plotting-skill/releases/tag/v0.20.0-alpha.1) · [MIT 许可证](LICENSE) · [验收范围](docs/validation.md)
 
-[两组误差棒，论文与组会分别交付](docs/requirements.md)。先核两组原列和上下端点，来源缺失时保留草稿。试排可比较，明确全黑时逐组检查实际用色。需要两种成品时，每版各自确认、各自取件和登记目检。
+[从相似记录里找对工程和图件](docs/pickup.md)。在“最近工作”按本页目检登记筛选，核对实际生成的文件，一次下载同一版的 OPJU 和所选图件。论文版、组会版可按已核实的关系互查。补齐两组误差棒的来源和定义时，确认页会单列补充项。
 
 选入 UTF-8 CSV 或 XLSX，核对坐标和单位，在浏览器比较三种风格。装有受支持版本 Origin 的 Windows 用户，可以让 Studio 创建原生工作簿和图页、导出图件，并在副本上验证保存后仍能编辑。所有公开样例均为模拟数据。
 

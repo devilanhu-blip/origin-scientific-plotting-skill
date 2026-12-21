@@ -1,6 +1,6 @@
 /* Explicit chart requirements stay separate from style presets and scientific evidence. */
 let userGoal=null,homeShape='',borrowOnly=false,openGalleryPairs=false,seedGoal=null,activePairs=[],pairSwap=null;
-let unfinishedWidths=false;
+let unfinishedWidths=false,implicitPairGoal=false;
 const errorCaption={none:'不加误差棒',single:'单列半宽',dual:'双组绝对半宽',stat:'统计误差',pending:'半宽待补'};
 const shapeCaption={shared:'共用 X',partitioned:'样品分轨',phased:'双列分段',grouped:'按样品分组',paired:'独立 X / Y',segments:'原序分段'};
 const goalPart=(g,key)=>{
@@ -19,9 +19,10 @@ const goalPart=(g,key)=>{
  default:return ''
  }
 };
-function goalDescription(g){
+function goalDescription(g,other){
  if(!g)return '';
- return ['structure','series','kind',...(g.kind?[]:['connect']),'errors','black','page','formats','opju','next_edition']
+ const showConnection=!g.kind||(other&&other.connect!==g.connect);
+ return ['structure','series','kind',...(showConnection?['connect']:[]),'errors','black','page','formats','opju','next_edition']
   .map(k=>goalPart(g,k)).filter(Boolean).join(' · ')
 }
 function goalCopy(g){
@@ -40,7 +41,8 @@ function resetRequirements(data,kind,file){
  const active=data.retained_requirements||q?.requirements;
  userGoal=active?copyValue(active):null;
  unfinishedWidths=!!data.pending_widths||!!seed?.missing?.some(k=>k.startsWith('error_columns['));
- if(!userGoal&&seed?.draft&&Array.isArray(q.error_columns))userGoal={errors:'dual'};
+ implicitPairGoal=!!(seed?.draft&&!q.requirements&&Array.isArray(q.error_columns));
+ if(!userGoal&&implicitPairGoal)userGoal={errors:'dual'};
  if(!userGoal&&seed?.draft&&q.kind==='scatter'&&!q.partition&&!q.job&&!q.fit&&!q.y)
   userGoal={kind:'scatter',connect:false,origin:'agent'};
  if(!seed&&(file||kind==='range')&&homeShape==='dual')userGoal={origin:'gallery',errors:'dual',structure:'shared',series:2,kind:'scatter',connect:false};
@@ -53,7 +55,11 @@ function resetRequirements(data,kind,file){
  $('brief').hidden=false
 }
 function requestGoals(c){
- if(userGoal)c.requirements=copyValue(userGoal);
+ // The draft protects paired columns even without a serialized goal. Keep
+ // that local reminder off the plan when those columns are already present.
+ const reminder=implicitPairGoal&&Array.isArray(c.error_columns)&&userGoal?.errors==='dual'&&
+  Object.keys(userGoal).length===1;
+ if(userGoal&&!reminder)c.requirements=copyValue(userGoal);
  return c
 }
 function widthTaskName(key){
@@ -176,7 +182,8 @@ function auditPartial(c,seq,delay){
   }catch(e){
    if(busy||seq!==sequence||current!==st?.session)return;
    if(e.diagnostics?.length)scientificIssues(e.diagnostics);
-   else problem(e.message)
+   else problem(e.message);
+   set('briefStatus','请先核对已填的半宽资料')
   }
  };
  timer=setTimeout(()=>{
@@ -262,18 +269,41 @@ $('applyGoal').onclick=()=>{
 };
 function briefApproval(p,show){
  if(p.requirements){
-  show.push(['本版要求',goalDescription(p.requirements)||'已解除原要求']);
-  if(p.requirements.previous)show.push(['调整前',goalDescription(p.requirements.previous)||'仅借样图外观']);
+  show.push(['本版要求',goalDescription(p.requirements,p.requirements.previous)||'已解除原要求']);
+  if(p.requirements.previous&&goalDescription(p.requirements.previous,p.requirements)!==goalDescription(p.requirements,p.requirements.previous)){
+   if(p.requirement_changes)show.push(['已调整',p.requirement_changes]);
+   show.push(['调整前',goalDescription(p.requirements.previous,p.requirements)||'未限定图件规格'])
+  }
   if(p.requirements.next_edition)show.push(['另一版','首版完成后另行核对并确认，本次只生成当前版。'])
  }
+ if(p.width_additions?.length)show.push(['补齐草稿',widthAdditionsText(p.width_additions)])
+}
+function widthAdditionsText(changes){
+ const names={header:'半宽列',source:'来源',definition:'定义'};
+ return changes.map(c=>'第 '+c.slot+' 组'+c.fields.map(f=>names[f]).join('和')).join('，')
 }
 function goalReceipt(r,submitted){
  const box=$('receiptGoal');box.hidden=true;box.replaceChildren();
- if(r.status!=='done'||submitted?.plan_id!==r.plan_id||!submitted.requirements)return;
- const g=submitted.requirements;
+ if(r.status!=='done'||submitted?.plan_id!==r.plan_id||!submitted.requirements&&!r.width_additions?.length)return;
+ const g=submitted.requirements||{};
  const native=r.action==='native'&&r.native_execution==='FINISHED';
- box.append(element('strong','本次要求　'+(goalDescription(g)||'未限定图件规格')));
- if(g.previous)box.append(element('p','调整前　'+(goalDescription(g.previous)||'只借外观')));
+ box.append(element('strong','本次要求　'+(goalDescription(g,g.previous)||'未限定图件规格')));
+ if(g.previous){
+  const older=goalDescription(g.previous,g),now=goalDescription(g,g.previous);
+  if(older!==now){
+   if(r.requirement_changes)box.append(element('p','已调整　'+r.requirement_changes));
+   box.append(element('p','调整前　'+(older||'未限定图件规格')))
+  }
+ }
+ if(r.width_additions?.length){
+  box.append(element('p','补齐草稿　'+widthAdditionsText(r.width_additions)+'。逐组原文及端点见下方明细。'))
+ }
+ if(submitted.style){
+  const pens=submitted.style.series||[submitted.style];
+  const detail=pens.map((p,i)=>(submitted.legend?.[i]?.label||'第 '+(i+1)+' 组')+' '+p.color);
+  if(submitted.style.fit_line)detail.push('拟合线 '+submitted.style.fit_line.color);
+  box.append(element('p','生效颜色　'+detail.join('　·　')))
+ }
  box.append(element('p',native?'工程已生成，图件仍需目检。':g.opju?'仍需生成 OPJU。已存选择供继续，未运行 Origin。':'只保存了计划，没有生成工程或图件。'));
  box.hidden=false
 }

@@ -8,8 +8,9 @@ function reviewDelivery(receipt,holder,history){
  holder.hidden=false;holder.className='visualSign';
  const done=info=>{
   receipt.local_review=info;
-  holder.replaceChildren(element('b','核验与交付完成 · 已登记本机目检'),
-   element('p','本机目检时间　'+timeText(info.reviewed)+'。工程或图件修改后需重新核实。'));
+  const archived=history&&scope==='archive';
+  holder.replaceChildren(element('b',archived?'只读工作区 · 已核实该目录中的目检登记':'核验与交付完成 · 已登记本机目检'),
+   element('p',(archived?'登记时间（本地时区）　':'本机目检时间　')+timeText(info.reviewed)+'。工程或图件修改后需重新核实。'));
   if(!history&&lastRun===run){
    set('status',receipt.edition_of?'第二版 · 核验与交付完成':'核验与交付完成');
    set('msg','已登记本次目检。索引保留生成时的状态。');
@@ -42,8 +43,22 @@ function reviewDelivery(receipt,holder,history){
   try{
    const result=await api('review-delivery',{...proof,source:true,graphics:true,files:true});
    if(!result.complete)throw Error('未核实登记。');
-   done(result)
-  }catch(e){report.textContent='尚未登记成功。'+e.message+' 请核实本次目录后再试。';save.disabled=false}
+   done(result);
+   if(history){
+    if(focusedVersion===receipt&&$('workDrawer').open)await openDetails(receipt)
+   }else if(run===lastRun){
+    try{
+     const entry=await api('open-record',{scope:'current',...recordKey({...receipt,run_id:run}),via:null});
+     if(run===lastRun){
+      receipt.files=entry.files;receipt.collection=entry.collection;
+      showChecks(receipt);showDelivery(receipt)
+     }
+    }catch(e){pickupUnavailable($('itemLinks'),false,e.message)}
+   }
+  }catch(e){
+   if(history){clearVisiblePickup('尚未登记成功。'+e.message);return}
+   report.textContent='尚未登记成功。'+e.message+' 请核实本次目录后再试。';save.disabled=false
+  }
   finally{lock(false)}
  };
  detail.append(save,report);holder.append(detail)

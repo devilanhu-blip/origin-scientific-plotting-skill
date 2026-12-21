@@ -45,12 +45,15 @@ def locations(studio):
 
 
 def _verified(runs, run, expected, details):
+    from .page_layout import PageFrameError
     from .workspace_api import _assert_id
     _assert_id(run, expected)
     try:
         row, folder, _, plan, check = history._inspect(runs, run, details)
         require(row["published_sha256"] == expected, "最新记录已改变，请刷新后重新选择。")
         return row, folder, plan, check
+    except PageFrameError as exc:
+        raise ChoiceError("原生 PDF 图页未通过核对。请检查原页有无缩放或裁切，保留记录并从原表重新生成。") from exc
     except history.FAILURES as exc:
         raise ChoiceError("本版文件有缺失或变化，未开放查看与复用。请重新核对。") from exc
 

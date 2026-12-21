@@ -18,7 +18,7 @@ from .artifacts import generated_names
 from . import preferences
 from .result_index import document as result_index
 from .workspace import VERSION
-from . import workspace_api, import_table, second_edition
+from . import workspace_api, import_table, second_edition, pickup, receipt_notes
 from .page_layout import dependency_issue
 from .selection import ChoiceError, require, file_hash, ROOT, DEMO, STYLES, redirected, revalidate, persist
 from .agent_entry import _unique_fields
@@ -243,7 +243,7 @@ def picker_page(token):
                  "composition.css", "composition.js", "workspace.css", "workspace.js", "study.css", "study.js",
                  "inverse.css", "inverse.js", "instrument.js", "finish.js", "finish.css", "phase_picker.js",
                  "continue.js", "continue.css", "response.js", "optical.js", "optical.css",
-                 "goals.js", "pairs.js", "edition.js", "goals.css"):
+                 "goals.js", "pairs.js", "edition.js", "goals.css", "pickup.js", "pickup.css"):
         text = HTML.with_name(name).read_text("utf8")
         flag = "/*__" + name.upper().replace(".", "_") + "__*/"
         require(page.count(flag) == 1 and text.strip(), "选图台组件不完整")
@@ -255,7 +255,7 @@ def picker_page(token):
     return page.replace("__STUDIO_TOKEN__", token).replace("/*__CHOICES__*/",encoded).encode("utf8")
 
 
-def seal_publication(folder, action, plan_id, written, docs, execution, parent=None):
+def seal_publication(folder, action, plan_id, written, docs, execution, parent=None, *, additions=(), edition_of=None):
     """Record a completed choice only after files and the original approval agree."""
     hashes = dict(written)
     for doc in docs:
@@ -267,9 +267,12 @@ def seal_publication(folder, action, plan_id, written, docs, execution, parent=N
                    native_execution=execution, sha256=hashes)
     if parent:
         content["parent"] = parent
+    if edition_of is not None:
+        require(parent and parent["run"]==edition_of,"第二版需要已核对的首版依据。")
+        content["edition_of"] = edition_of
     index = folder / "result.html"
     require(not index.exists() and not redirected(index), "本机索引已存在")
-    page = result_index(folder, action, plan_id, written, docs)
+    page = result_index(folder, action, plan_id, written, docs, additions=additions)
     digest = hashlib.sha256(page).hexdigest()
     content.update(index_sha256=digest, studio_version=VERSION)
     expected = persist(tmp, content)
@@ -362,7 +365,7 @@ class App:
                     "离线计划的执行状态不符")
         require(receipt["plan_id"] == approved_id, "任务确认与返回的计划不一致")
         names.extend((n, n) for n in ("rows.csv", "plan.json", "evidence.json"))
-        docs, pending = [], {}
+        docs = []
         with self.lock:
             for rel, label in names:
                 file = folder / rel
@@ -378,7 +381,6 @@ class App:
                            "review" if file.suffix in (".pdf", ".png") else "record")
                 item = dict(name=label, path=rel, sha256=sha, purpose=purpose)
                 if not self.once:
-                    pending[uid] = (file, sha)
                     item["url"] = uid
                 docs.append(item)
             self.studio.verify_publication(folder, action)
@@ -395,10 +397,16 @@ class App:
                 if rebind.get("location_only") or rebind.get("data_relocated"):
                     same_inputs = rebind.get("data_sha256") == json.loads(
                         (folder / "plan.json").read_text("utf8"))["digests"]["data_analysis"]
-            index = seal_publication(folder, action, approved_id, written, docs, receipt["native_execution"], parent)
+            additions = receipt_notes.additions(self.studio, current_plan) if not prior else []
+            index = seal_publication(folder, action, approved_id, written, docs, receipt["native_execution"], parent,
+                                     additions=additions, edition_of=prior["resumed_from"] if prior else None)
+            pub_digest = file_hash(folder / "published.json")
+            record = pickup.Reference(folder.name, pub_digest, "missing:" if action=="native" else "not_applicable:")
+            self.files.update({entry["url"]:pickup.Grant("current", folder.parent, record,
+                                                        entry["path"], entry["sha256"])
+                               for entry in docs if "url" in entry})
             self.actual_image = ((folder / "graph.png", receipt["sha256"]["graph.png"])
                                  if action == "native" else None)
-            self.files.update(pending)
             self.corrected_image = ((folder/"corrected.png",receipt["sha256"]["corrected.png"])
                                     if action=="native" and "corrected.png" in receipt["sha256"] else None)
             msg = "工程编辑和数据读回通过。请检查图件的裁切、单位、文字与图例。" if action == "native" else "计划已保存。本次未启动 Origin。"
@@ -411,9 +419,16 @@ class App:
                     self.job["source_metadata_only"] = True
             self.first_edition=None
             if action=="native":
-                self.job["published_sha256"]=file_hash(folder/"published.json")
+                self.job["published_sha256"]=pub_digest
+                if not self.once:
+                    self.job["collection"]=pickup.grant(self,pickup.Grant("current",folder.parent,record))
+            if additions:
+                self.job["width_additions"]=additions
             if requirements:
                 self.job["requirements"]=requirements
+                changes=receipt_notes.requirement_change_text(requirements)
+                if changes:
+                    self.job["requirement_changes"]=changes
                 target=requirements.get("next_edition")
                 if target and not prior and not self.once:
                     self.first_edition=dict(edition=target,run_id=folder.name,plan_id=approved_id,
@@ -860,6 +875,13 @@ class App:
                 offer = s.refresh_look(**params, known=known, preview=key=="preview") if known else None
                 if offer is None:
                     offer = s.preview(**params) if key == "preview" else s.offer(**params)
+                if key!="preview" and s.current and s.current["plan"]["plan_id"]==offer["plan_id"]:
+                    supplied = receipt_notes.additions(s, s.current["plan"])
+                    if supplied:
+                        offer["width_additions"] = supplied
+                    changes = receipt_notes.requirement_change_text(offer.get("requirements"))
+                    if changes:
+                        offer["requirement_changes"] = changes
                 anchor=s.requirement_anchor()
                 if anchor:
                     offer["requirement_anchor"]=anchor
@@ -983,6 +1005,9 @@ class Handler(BaseHTTPRequestHandler):
             payload = json.loads(self.rfile.read(size).decode("utf8"), object_pairs_hook=_unique_fields)
             app.last = time.monotonic()
             result = app.dispatch(key, payload)
+            if key == "collect-run":
+                download, raw = result
+                return self.send(200, raw, "application/zip", download)
             if key == "close":
                 # The main loop can see closing before this HTTP thread sends its response.
                 try:
@@ -1034,13 +1059,7 @@ class Handler(BaseHTTPRequestHandler):
         if key.startswith("preview-image/"):
             return self.send(200, app.preview_image(key.split("/",1)[1]), "image/png")
         if key in app.files or key.startswith("history-file/"):
-            if key.startswith("history-file/"):
-                file,raw=workspace_api.requested_file(app,key)
-            else:
-                file, sha = app.files[key]
-                require(not redirected(file) and not redirected(file.parent), "产物位置已改变")
-                raw = file.read_bytes()
-                require(sha == hashlib.sha256(raw).hexdigest(), "产物已被修改，请从输出目录手动检查")
+            file,raw=pickup.serve_file(app,key)
             kind = {
                 ".png": "image/png",
                 ".pdf": "application/pdf",

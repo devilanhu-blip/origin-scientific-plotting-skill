@@ -37,6 +37,8 @@ python -I -B -X utf8 launch.py examples/SIMULATED_calibration.csv --review examp
 
 ## 从上一版继续
 
+如果只需取回成品，请先[按目检登记和实际格式找工程](pickup.md)，不用重做原图。
+
 还可以在[最近工作](start.md)按图型、方法、样品和上次改动辨认记录，检查成品并关联相同内容的改名原件。
 
 “保存计划”仅保存本地记录。用 `--native` 开启原生模式后，只有最终确认才启动本机 Origin。结果页显示的是本次 Origin 导出的 PNG，可能只是核验图。实际交付以 `delivery` 为准。仍须核对真实 PNG 和每页 PDF。

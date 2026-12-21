@@ -37,7 +37,12 @@ function fillPairColumns(chosen,error){
  setCount(2,{headers:chosen.y,labels:chosen.labels,quantity:chosen.y_quantity});
  if(explicitUnits.y_unit)$('y_unit').value=explicitUnits.y_unit;
  if(explicitUnits.x_unit)$('x_unit').value=explicitUnits.x_unit;
- chooseKind('scatter');$('reason').value='';$('connect').checked=false;
+ if(!error||!prior.kind||prior.kind==='scatter'){
+  chooseKind('scatter');$('reason').value='';$('connect').checked=false
+ }else{
+  // New axes have no reviewed edges, even if a draft proposed a line.
+  $('connect').checked=false
+ }
  if(error)restoreErrors(chosen.errors,true);
  guideVisible(false);
  if(inherited)applyGallery()
@@ -204,23 +209,53 @@ $('pairLaunch').onclick=reviewPair;
 $('onlyResponse').onclick=()=>takeResponses(choose());
 $('exitPairs').onclick=()=>$('pairsDialog').close();
 $('pairsDialog').onclose=()=>{openedPair=null;++pairSerial};
+function pairDecision(existing,choice,goal,options){
+ // Filling an already selected pair adds evidence without expanding the user's
+ // requirements. Keep absent options absent, including an optional project.
+ const sameAxes=existing.x===choice.x&&Array.isArray(existing.y)&&existing.y.length===2&&
+  existing.y.every((y,i)=>y===choice.y[i]);
+ const same=sameAxes&&Array.isArray(existing.error_columns)&&existing.error_columns.length===2&&
+  existing.error_columns.every((column,i)=>column?.header===choice.errors[i].header);
+ const req=goalCopy(goal);
+ if(!same||(req.errors&&req.errors!=='dual')){
+  assignShape(req,'dual');
+  if(existing.kind==='line'||existing.kind==='linesymbol'){
+   req.kind=existing.kind;req.connect=true
+  }
+ }
+ if(options.hadPaper&&!options.paper){delete req.page;delete req.formats;delete req.black}
+ const selectPaper=options.paper&&!options.hadPaper;
+ if(selectPaper)Object.assign(req,{page:'85mm',formats:['pdf'],black:true});
+ if(options.project)req.opju=true;
+ else if(req.opju===true)delete req.opju;
+ if(options.talk)req.next_edition='talk';
+ else if(req.next_edition==='talk')delete req.next_edition;
+ return {sameAxes,same,req,selectPaper}
+}
 $('acceptPairs').onclick=()=>{
  const v=openedPair;
  if(!v?.checked||busy||anchor||v.session!==st.session||v.sha!==st.source.sha256)return;
- const req=goalCopy(userGoal);
- assignShape(req,'dual');
- if(v.hadPaper&&!$('pairPaper').checked){delete req.page;delete req.formats;delete req.black}
- if($('pairPaper').checked){
-  Object.assign(req,{page:'85mm',formats:['pdf'],black:true});
+ const existing=choose();
+ const {sameAxes,req,selectPaper}=pairDecision(existing,v.choice,userGoal,{
+  hadPaper:v.hadPaper,paper:$('pairPaper').checked,project:$('pairProject').checked,talk:$('pairTalk').checked
+ });
+ // Adding two error plots does not change either parent response. Keep the
+ // current pens. A fixed preset must still pass the backend compatibility check.
+ const addedToParents=sameAxes&&!existing.error_columns&&styleScope===lookContext();
+ if(selectPaper){
   style='mono';refStyle=null;refName='';formats='pdf';$('pageWidth').value='85mm';inherited=''
  }
- if($('pairProject').checked)req.opju=true;else delete req.opju;
- if($('pairTalk').checked)req.next_edition='talk';else if(req.next_edition==='talk')delete req.next_edition;
  const partial=missingPairParts();
  v.controls.forEach((row,i)=>Object.assign(v.choice.errors[i],{source:row.source.value.trim(),definition:row.definition.value.trim()}));
- reviseGoal(req);$('pairsDialog').close();
- fillPairColumns(v.choice,true);showPanel(partial.length?'analysis':'data');
- announce(partial.length?'半宽与已填资料已带入。补全前请用“存为草稿”。':'已保留两组独立来源，逐行端点可在图下核对。');
+ if(userGoal||Object.keys(req).length)reviseGoal(req);
+ $('pairsDialog').close();
+ if(sameAxes){
+  restoreErrors(v.choice.errors,true);
+  if(addedToParents)styleScope=lookContext();
+  guideVisible(false)
+ }else fillPairColumns(v.choice,true);
+ showPanel(partial.length?'analysis':'data');
+ announce(partial.length?'半宽与已填资料已带入。补全前请用“存为草稿”。':'已保留两组来源文字，仍需通过列归属和端点核对。');
  update(0)
 };
 $('tryPairs').onclick=()=>{clearHomeChoice();galleryIntent='dual';homeShape='dual';chooseLocal()};

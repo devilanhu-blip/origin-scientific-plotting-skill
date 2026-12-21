@@ -9,6 +9,7 @@ from unittest.mock import patch
 
 ROOT=Path(__file__).resolve().parents[1]
 sys.path[:0]=[str(ROOT),str(ROOT/"tests")]
+from simulated_vector import native_pdf
 from studio.selection import Studio, ChoiceError, file_hash, persist
 from studio.versions import versions, resume
 from studio.artifacts import generated_names
@@ -39,7 +40,8 @@ def publish(app,q,*,native=False):
         (folder/"delivery").mkdir()
         for name in names:
             if name!="layout.json":
-                (folder/name).write_bytes(b"SIMULATED placeholder "+name.encode())
+                (folder/name).write_bytes(native_pdf(name) if name.endswith(".pdf") else
+                                          b"SIMULATED placeholder "+name.encode())
         if "layout.json" in names:
             persist(folder/"layout.json",dict(profile=plan["delivery"]["layout"],
                     original=dict(sha256=file_hash(folder/"origin-original.pdf")),

@@ -219,6 +219,7 @@ dialog{width:min(580px,96vw);max-height:90vh;border:1px solid var(--line);paddin
 /*__CONTINUE_CSS__*/
 /*__OPTICAL_CSS__*/
 /*__GOALS_CSS__*/
+/*__PICKUP_CSS__*/
 </style></head><body>
 <header><div><div class="logo"><svg viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" rx="10" fill="#075e57"/><path d="M8 8v20h21" stroke="#fff" stroke-width="1.6" fill="none"/><g fill="#a4efc9"><circle cx="13" cy="21" r="2.4"/><circle cx="19" cy="15" r="2.4"/><circle cx="25" cy="10" r="2.4"/><circle cx="26" cy="19" r="1.6"/></g></svg>Origin Studio<small>科研选图台</small></div>
 <div class="flow"><span class="badge green" id="mode">本机运行</span><button id="openWorkspace" class="link">最近工作</button><button id="environment" class="link">环境与目录</button><button id="close" class="quiet">结束会话</button></div></div></header>
@@ -887,16 +888,17 @@ dialog{width:min(580px,96vw);max-height:90vh;border:1px solid var(--line);paddin
 <dialog id="workDrawer" aria-labelledby="drawerTitle">
  <div class="row drawerHead"><div><span class="dim">ORIGIN STUDIO　/　本机资料</span><h2 id="drawerTitle">最近工作</h2></div><button id="closeDrawer">返回选图</button></div>
  <div id="drawerNav">
-  <div class="row">
+  <div class="pickupTools">
+   <div class="toggle" aria-label="工作记录"><button id="jobTab" aria-pressed="true">已完成</button><button id="draftTab" aria-pressed="false">草稿</button></div>
    <div class="toggle" id="libraryScope" aria-label="结果来源">
     <button id="localScope" aria-pressed="true">当前工作区</button>
     <button id="pastScope" aria-pressed="false" hidden>旧工作区 · 只读</button>
    </div>
-   <div class="toolbar"><button id="manageLooks">预设交换</button><button id="reloadJobs" class="link">重新核对</button></div>
-  </div>
-  <div class="resumeBar">
-   <div class="toggle"><button id="jobTab" aria-pressed="true">已完成</button><button id="draftTab" aria-pressed="false">草稿</button></div>
-   <button id="viewLocation" class="link" aria-expanded="false" aria-controls="whereAmI">查找范围与旧目录</button>
+   <div class="pickCommands">
+    <button id="viewLocation" class="link" aria-expanded="false" aria-controls="whereAmI">查找范围与旧目录</button>
+    <button id="manageLooks" class="link">预设交换</button>
+    <button id="reloadJobs" class="link">重新核对</button>
+   </div>
   </div>
   <div id="whereAmI" hidden></div>
   <details id="historyPerf" hidden><summary>查看查找耗时</summary><p class="dim" id="pageTiming"></p>
@@ -904,8 +906,20 @@ dialog{width:min(580px,96vw);max-height:90vh;border:1px solid var(--line);paddin
     <button id="savePageTiming" class="link">另存历史计时</button><span id="pageTimingNote" role="status"></span>
   </details>
   <p class="dim" id="archiveNote"></p>
-  <span class="small scopeCount" id="scopeCount"></span>
-  <label class="checks"><input type="checkbox" id="revealPage">显示本页的表名、样品与核验图</label>
+  <section id="pickupFilter" hidden aria-label="筛选本页记录">
+   <div class="pickupChips">
+    <span>本页</span>
+    <button type="button" data-filter="all" aria-pressed="true">全部</button>
+    <button type="button" data-filter="reviewed" aria-pressed="false">已登记目检</button>
+    <button type="button" data-filter="native" aria-pressed="false">已生成工程</button>
+    <button type="button" data-filter="plan" aria-pressed="false">仅计划</button>
+   </div>
+   <span class="small" id="filterCount" role="status"></span>
+  </section>
+  <div class="listOptions">
+   <span class="small scopeCount" id="scopeCount"></span>
+   <label class="checks"><input type="checkbox" id="revealPage">显示本页的表名、样品与核验图</label>
+  </div>
  </div>
  <div id="jobCards"></div>
  <div class="row" id="jobsPager" hidden><button id="newerJobs">较新记录</button><span id="jobsPage"></span><button id="olderJobs">较早记录</button></div>
@@ -2241,6 +2255,7 @@ async function submit(action,second=null){
  clearEditionView();
  if(second)rememberFirst(second.from.receipt);
  $('work').classList.toggle('editionResult',!!second);
+ $('copyIndex').disabled=false;
  $('indexPath').value='';$('continueRoot').value='';
  $('itemLinks').replaceChildren();$('checkList').replaceChildren();$('actual').removeAttribute('src');$('actualCorrected').removeAttribute('src');
  clearLightReview(true);
@@ -2344,5 +2359,6 @@ $('close').onclick=async()=>{
 /*__GOALS_JS__*/
 /*__PAIRS_JS__*/
 /*__EDITION_JS__*/
+/*__PICKUP_JS__*/
 window.addEventListener('resize',()=>preview());load('state');
 </script></body></html>

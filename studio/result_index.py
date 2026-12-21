@@ -8,6 +8,7 @@ from pathlib import Path
 import re
 from .selection import require, snapshot_name
 from .workspace import VERSION
+from . import receipt_notes
 
 PAGE = {"85mm":"85 mm 单栏","16:9":"16∶9 宽屏","origin_default":"Origin 默认页"}
 STYLES = {"clean":"清晰","mono":"单色","talk":"汇报"}
@@ -292,9 +293,11 @@ def _goal_text(goals):
     return " · ".join(result)
 
 
-def goal_details(plan,native):
+def goal_details(plan,native,additions=()):
     goals=plan.get("requirements")
-    if not goals:return ""
+    filled = receipt_notes.completed_text(additions)
+    supplement = "<p>补齐草稿　"+escape(filled)+"。逐组原文及端点见下方明细。</p>" if filled else ""
+    if not goals:return supplement
     from .requirements import evaluate
     checks=evaluate(plan)
     require(checks["matched"],"当前图件与确认要求不一致。")
@@ -303,8 +306,11 @@ def goal_details(plan,native):
     now=checks["actual"]
     items.append('<p>实际采用　'+escape(_goal_text({k:v for k,v in now.items()
                                                   if k in ("errors","kind","series","page","formats")}))+'</p>')
-    if goals.get("previous"):
-        items.append('<p>调整前　'+escape(_goal_text(goals["previous"]))+'</p>')
+    changes = receipt_notes.requirement_change_text(goals)
+    if changes:
+        items.append('<p>已调整　'+escape(changes)+'</p>')
+        items.append('<p>调整前　'+escape(_goal_text(goals["previous"]) or "未限定图件规格")+'</p>')
+    items.append(supplement)
     if goals.get("next_edition"):
         items.append('<p>本页仅登记这一版。另一版需要独立确认，请按各自任务记录取件。</p>')
     if goals.get("opju") and not native:
@@ -328,7 +334,7 @@ def goal_details(plan,native):
     return ''.join(items)+'</section>'
 
 
-def document(folder, action, plan_id, written, docs):
+def document(folder, action, plan_id, written, docs, *, additions=()):
     plan_raw=(folder/"plan.json").read_bytes()
     require(hashlib.sha256(plan_raw).hexdigest()==written["plan.json"],"索引待核的计划已变化")
     plan=json.loads(plan_raw.decode("utf8"))
@@ -337,7 +343,7 @@ def document(folder, action, plan_id, written, docs):
     delivery=plan["delivery"]
     native=action=="native"
     result="可编辑工程 · 图件待目检" if native else "仅保存计划 · 未生成工程或图件"
-    guide=("先检查图题、单位和图例。修改时请将工程另存为副本。" if native else
+    guide=("这是生成时的记录。请在原工作区的“最近工作”查看当前目检登记和配套版。取件时从本次交付取同一目录内的工程和图件。编辑请先另存副本。" if native else
            "本次未启动 Origin。需要原生图时，在选图台重新选择原件，取回本版并重新确认。")
     title=caption(plan)
     def axis(field):
@@ -396,7 +402,7 @@ def document(folder, action, plan_id, written, docs):
                 data_section+=(f'<p>{escape(t["label"])}　{escape(axis["header"])}（{escape(address)}）'
                                f'　原行 {t["source_rows"][0]}–{t["source_rows"][-1]}，'
                                f'{len(t["source_rows"])} 点，{len(t["edges"])} 对连接</p>')
-    data_section+=goal_details(plan,native)+width_details(plan)
+    data_section+=goal_details(plan,native,additions)+width_details(plan)
     if "optical" in d:
         data_section+=optical_details(d)
     if "inverse" in d:
@@ -442,6 +448,7 @@ th{{position:sticky;top:0;background:#e1efeb}}td:first-child{{white-space:pre-wr
 </style>
 <main><b>ORIGIN STUDIO　/　{VERSION}</b>
 <h1>{result}</h1><p>{escape(title)}　·　{escape(description)}</p>
+<p class="detail">本版任务　{escape(folder.name)}　·　以本页列出的实际交付为准。</p>
 {data_section}<p class="detail">{guide}</p>
 {"".join(sections)}
 <details><summary>要给别人看，最少选哪些文件？</summary>{sharing_note}</details>

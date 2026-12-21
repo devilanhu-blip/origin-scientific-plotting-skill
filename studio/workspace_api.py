@@ -1,21 +1,22 @@
 """Serve only explicitly selected local workspaces and verified result records."""
 from __future__ import annotations
-import hashlib
 import json
 import re
-import secrets
 
 from .agent_entry import _unique_fields
-from . import continuation
-from .selection import ChoiceError, file_hash, require, redirected
+from . import continuation, pickup
+from .selection import ChoiceError, require
 from .result_index import FILE
-from .workspace import JOB, VERSION, root_path, safe_job, startup_info
+from .workspace import JOB, VERSION, root_path, startup_info
 
 ACTIONS = {
     **continuation.ACTIONS,
     "environment": set(),
     "recent": {"scope","offset"},
     "inspect-run": {"scope","run_id","published_sha256"},
+    "open-record": {"scope","run_id","published_sha256","review","via"},
+    "related-editions": {"scope","run_id","published_sha256","review"},
+    "collect-run": {"collection"},
     "review-delivery": {"scope","run_id","published_sha256","plan_id","source","graphics","files"},
     "scope-styles": {"scope"},
     "portable-style": {"scope","ref","include_finish"},
@@ -47,32 +48,35 @@ def _checked(runs,run,expected):
     return info
 
 
-def _grant(app,runs,item,ref):
-    path,digest=ref["path"],ref["sha256"]
-    require(FILE.fullmatch(path) and re.fullmatch("[0-9a-f]{64}",digest),
+def _grant(app, scope, runs, item, ref, via=None):
+    path, digest = ref["path"], ref["sha256"]
+    require(FILE.fullmatch(path) and re.fullmatch("[0-9a-f]{64}", digest),
             "记录中存在无法验证的文件")
-    key="history-file/"+secrets.token_urlsafe(18)
-    app.access[key]=(runs,item["run_id"],item["published_sha256"],path,digest)
-    if len(app.access)>192:
-        del app.access[next(iter(app.access))]
-    return key
+    return pickup.grant(app, pickup.Grant(scope, runs, pickup.Reference.from_view(item),
+                                          path, digest, via))
 
 
 def requested_file(app,key):
-    with app.lock:
-        require(key in app.access and not app.closing,"历史查看已过期，请重新选择")
-        root,run,expected,rel,digest=app.access[key]
-        folder=root/run
-        safe_job(root,folder)
-        file=folder/rel
-        marker=folder/"published.json"
-        require(not redirected(marker) and file_hash(marker)==expected and
-                not redirected(file) and not redirected(file.parent)
-                and file.resolve(strict=True).is_relative_to(folder.resolve(strict=True)), "历史文件位置或记录发生变化")
-        raw=file.read_bytes()
-        require(hashlib.sha256(raw).hexdigest()==digest and file_hash(marker)==expected,
-                "历史文件已被改动，未提供旧链接")
-        return file,raw
+    require(isinstance(key,str) and key.startswith("history-file/"), pickup.STALE)
+    return pickup.serve_file(app,key)
+
+
+def detail_view(app, scope, runs, run, expected, *, selection=None):
+    via = None
+    data = continuation.details(app.studio, runs, run, expected)
+    if selection is not None:
+        pickup.Reference(run, expected, selection["review"]).check(data)
+        if selection["via"] is not None:
+            via = pickup.related_source(runs, run, expected, selection["via"])
+            data = continuation.details(app.studio, runs, run, expected)
+            pickup.Reference(run, expected, selection["review"]).check(data)
+    data["directory"] = str(runs/run)
+    data["files"] = [dict(item, url=_grant(app, scope, runs, data, item, via))
+                     for item in data["files"]]
+    if pickup.can_collect(data):
+        data["collection"] = pickup.grant(app, pickup.Grant(
+            scope, runs, pickup.Reference.from_view(data), via=via))
+    return data
 
 
 def validate_parent(studio):
@@ -101,6 +105,8 @@ def dispatch(app,key,request):
     s=app.studio
     if key in continuation.ACTIONS:
         return continuation.dispatch(app,key,request)
+    if key=="collect-run":
+        return pickup.bundle(app, request["collection"])
     if key=="environment":
         from .diagnostics import doctor
         return dict(startup=startup_info(doctor()), workspace=str(s.runs.absolute()),
@@ -142,15 +148,18 @@ def dispatch(app,key,request):
         require(request["scope"]=="current","只在当前工作区登记目检，旧工作区保持只读。")
         def verify():
             return _checked(runs,run,expected)
-        return visual_review.confirm(runs,verify(),request,verify)
-    if key=="inspect-run":
-        data=continuation.details(s,runs,run,expected)
-        if data.get("action")=="native" and not data.get("read_only"):
-            from . import visual_review
-            data["local_review"]=visual_review.status(runs,data)
-        data["directory"]=str(runs/run)
-        data["files"]=[dict(item,url=_grant(app,runs,data,item)) for item in data["files"]]
-        return data
+        result = visual_review.confirm(runs,verify(),request,verify)
+        pickup.retire(app, runs, pickup.Reference(run, expected, "missing:"))
+        return result
+    if key in ("related-editions", "open-record", "inspect-run"):
+        try:
+            if key=="related-editions":
+                return pickup.associated(runs, run, expected, request["review"])
+            return detail_view(app, request["scope"], runs, run, expected,
+                               selection=request if key=="open-record" else None)
+        except ChoiceError:
+            pickup.failed_view(app, runs, run, expected, request)
+            raise
     if key=="relink":
         s.cancel()
         s.proposal=None

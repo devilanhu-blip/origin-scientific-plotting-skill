@@ -1,0 +1,91 @@
+/* Pickup and visual review. Keep labels distinct even on a monochrome device. */
+#workDrawer{width:min(1030px,96vw);max-height:94vh}
+#workDrawer .pickupLine,.pickupChips,.siblingEntry,.collectArea{display:flex;align-items:center;flex-wrap:wrap;gap:7px}
+#workDrawer .pickupLine time{margin-left:auto;line-height:1.6}
+#workDrawer .pastCard{padding:11px 14px;gap:4px;background:#fff}
+#workDrawer .pastCard[data-review="verified"]{border-color:#83bcb0;box-shadow:inset 3px 0 #006855}
+#workDrawer .pastCard[data-review="verified"] .showPast{background:#006855;border-color:#006855;color:white}
+#workDrawer .pastCard[data-review="invalid"]{border-color:#c38762}
+#workDrawer .pastTag{background:#edf2f6;color:#284452;font-weight:600;line-height:1.65;padding:2px 9px}
+#workDrawer .pastTag.bad{background:#fff0e7;color:#87390b}
+.reviewTag{display:inline-flex;align-items:center;gap:5px;flex-shrink:0;border-radius:6px;
+ background:#ecf1f4;color:#374d56;font-weight:600;padding:4px 8px;line-height:1.5;font-size:12px}
+.reviewTag.verified{background:#d9f3eb;color:#005849}
+.reviewTag.verified:before{content:"";width:8px;height:4px;transform:rotate(-45deg);border-bottom:2px solid;border-left:2px solid;margin-bottom:3px}
+.reviewTag.missing{color:#7d4b09;background:#fff4d9}
+.reviewTag.invalid{color:#963003;background:#ffeadf}
+.pickupChips{margin:8px 0 4px;font-size:13px;color:#455d63}
+#workDrawer .pickupChips button{padding:5px 11px;border-radius:999px;min-height:31px;font-size:13px}
+#workDrawer .pickupChips button[aria-pressed=true]{color:#fff;background:#115d55;border-color:#115d55}
+#workDrawer .pickupChips button[aria-pressed=false]{background:white;color:#315750;border-color:#bdd6cf}
+#filterCount:empty{display:none}
+#workDrawer .pickupFacts{display:grid;gap:1px;min-width:0;overflow-wrap:anywhere}
+.pickupFacts strong{font-size:13px;font-weight:600;color:#173f3b}
+.pickupFacts span{font-size:12px;color:#5c686b}
+#workDrawer .showPast{padding:7px 13px}
+#oldDetails .pickupHeader{margin:0 0 12px;padding:0 0 4px}
+.pickupHeader .pickupLine>strong{font-size:18px}
+#oldDetails .pickupHeader .pickedIdentity{color:#153633;font-weight:600}
+#oldDetails .pickupLine{margin-bottom:7px}
+#oldDetails .pickupHeader small{display:block;margin-top:5px}
+#oldDetails .pickedLinks .delivery,#takeaway .delivery{padding:13px 15px;border-radius:12px;background:#eaf6f2;border:1px solid #bfded6}
+.pickedLinks .delivery .itemLine>a,#takeaway .delivery .itemLine>a{background:white;color:#005e52;font-weight:600}
+.collectArea{margin-top:12px;gap:10px}
+.collectArea button{margin:0;line-height:1.5;max-width:100%}
+#oldDetails .collectArea p,#takeaway .collectArea p{flex:1 1 205px;font-size:12px;line-height:1.6;color:#3f5e59;overflow-wrap:anywhere;margin:0}
+#oldDetails .siblingPanel{border:1px solid #cfdddf;border-radius:11px;background:#f6f9fa;padding:12px 15px;margin:12px 0}
+#oldDetails .siblingPanel h3{font-size:15px;margin:0}
+#oldDetails .siblingPanel p{font-size:13px;margin:4px 0;line-height:1.6}
+#oldDetails .siblingEntry{border-top:1px solid #d8e3e2;padding-top:10px;margin-top:9px;gap:12px}
+.siblingEntry>div{flex:1 1 194px;min-width:0;overflow-wrap:anywhere}
+#oldDetails .siblingEntry strong{font-size:14px}
+.siblingEntry small{display:block;margin-top:4px}
+#oldDetails .siblingEntry button{font-size:13px}
+@media(max-width:720px){
+ #workDrawer{max-height:95vh;padding:14px}
+ #workDrawer .pickupLine time{font-size:11px;margin-left:0}
+ #workDrawer .pickupChips{gap:5px}
+ #workDrawer .pickupChips button{font-size:12px;padding:4px 9px}
+ #oldDetails .siblingEntry{gap:7px}
+ #oldDetails .siblingEntry>div{flex-basis:100%}
+ #oldDetails .siblingEntry button{margin-left:auto}
+ .collectArea button{width:100%}
+}
+/* Keep the reviewed choice in reach on a short screen. */
+#workDrawer .drawerHead{margin-bottom:8px}
+#workDrawer .drawerHead .dim{font-size:10px}
+#drawerNav{margin-top:0;padding:9px 13px;display:grid;gap:6px;grid-template-columns:1fr auto}
+.pickupTools,.pickCommands,.listOptions,.cardPens,.cardPickup{display:flex;align-items:center;flex-wrap:wrap;gap:9px}
+.pickupTools{grid-column:1/-1}
+.pickCommands{margin-left:auto}
+#workDrawer .pickCommands button,#workDrawer .pickupTools .toggle button{padding:6px 10px;min-height:30px;font-size:13px}
+#drawerNav .toggle{margin:0}
+#drawerNav #libraryScope:has(#pastScope[hidden]){display:none}
+#drawerNav #whereAmI,#drawerNav #archiveNote,#drawerNav .listOptions{grid-column:1/-1}
+#drawerNav #archiveNote{font-size:12px;margin:0}
+#drawerNav #historyPerf{grid-column:2;grid-row:3;align-self:start;margin:4px 0;padding:0}
+#drawerNav #historyPerf[open]{grid-column:1/-1;grid-row:auto}
+#drawerNav .pickupChips{margin:0}
+#pickupFilter{grid-column:1;grid-row:3}
+#drawerNav #whereAmI:not([hidden])~#historyPerf,#drawerNav #whereAmI:not([hidden])~#pickupFilter{grid-row:auto}
+#drawerNav .listOptions{justify-content:space-between}
+#drawerNav .listOptions>*{margin:0;font-size:12px;min-height:unset}
+#workDrawer .cardPens{gap:7px;justify-content:space-between}
+#workDrawer .cardPickup{border-top:1px solid #dfe9e6;padding-top:8px;margin-top:auto;gap:8px;justify-content:space-between}
+#workDrawer .cardPickup .showPast{align-self:center;margin:0}
+#workDrawer .pastCard .altered{font-size:12px;margin-bottom:3px}
+#workDrawer .pastCard h3{margin:0;font-size:16px}
+#workDrawer .pickedLinks:empty{display:none}
+#workDrawer .pickupLine .pastTag,#workDrawer .pickupLine .reviewTag{padding:3px 8px;line-height:1.4;font-size:12px}
+#oldDetails .siblingEntry>div{min-width:138px}
+@media(max-width:720px){
+ #drawerNav{display:flex;flex-direction:column;padding:10px}
+ #drawerNav .pickupTools,#drawerNav .pickCommands{gap:5px;justify-content:flex-start}
+ #drawerNav .pickCommands{margin-left:0}
+ #drawerNav #historyPerf{order:6;margin:0}
+ #drawerNav #archiveNote{line-height:1.4}
+ #workDrawer .pickupTools .pickCommands button{padding:4px 6px;font-size:12px}
+ #workDrawer .pastCard .pickupLine time{flex-basis:100%;line-height:1.2}
+ #workDrawer .pastCard .pickupLine{gap:5px}
+ #workDrawer .pastCard .cardPickup{padding-top:6px}
+}

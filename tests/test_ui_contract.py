@@ -19,6 +19,8 @@ from urllib.parse import quote
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(ROOT/"tests"))
+from simulated_vector import native_pdf
 
 BLOCKED = (
     "originpro",
@@ -385,7 +387,8 @@ class UIContract(unittest.TestCase):
         if plan["delivery"]["page"] == "16:9":
             originals += ("layout.json",)
         for name in originals:
-            (folder / name).write_bytes(f"SIMULATED placeholder for {name}".encode())
+            (folder / name).write_bytes(native_pdf(name) if name.endswith(".pdf") else
+                                        f"SIMULATED placeholder for {name}".encode())
         if plan["delivery"]["page"] == "85mm":
             fake = dict(profile=plan["delivery"]["layout"],
                         original=dict(sha256=sha(folder/"origin-original.pdf")),
