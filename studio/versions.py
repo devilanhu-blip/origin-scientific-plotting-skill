@@ -291,6 +291,7 @@ def resume(studio,run_id,*,browser_sha256=None):
         proposal = (session,deepcopy(seed))
         _recheck(studio,session,run_id,request,files)
         studio.proposal = proposal
+        studio.bind_requirements(seed)
         return seed
     except INVALID as exc:
         studio.cancel()

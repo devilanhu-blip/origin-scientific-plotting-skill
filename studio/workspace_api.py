@@ -16,6 +16,7 @@ ACTIONS = {
     "environment": set(),
     "recent": {"scope","offset"},
     "inspect-run": {"scope","run_id","published_sha256"},
+    "review-delivery": {"scope","run_id","published_sha256","plan_id","source","graphics","files"},
     "scope-styles": {"scope"},
     "portable-style": {"scope","ref","include_finish"},
     "relink": {"scope","run_id","published_sha256","replacement_preset","session"},
@@ -136,8 +137,17 @@ def dispatch(app,key,request):
     run=request["run_id"]
     expected=request["published_sha256"]
     _assert_id(run,expected)
+    if key=="review-delivery":
+        from . import visual_review
+        require(request["scope"]=="current","只在当前工作区登记目检，旧工作区保持只读。")
+        def verify():
+            return _checked(runs,run,expected)
+        return visual_review.confirm(runs,verify(),request,verify)
     if key=="inspect-run":
         data=continuation.details(s,runs,run,expected)
+        if data.get("action")=="native" and not data.get("read_only"):
+            from . import visual_review
+            data["local_review"]=visual_review.status(runs,data)
         data["directory"]=str(runs/run)
         data["files"]=[dict(item,url=_grant(app,runs,data,item)) for item in data["files"]]
         return data

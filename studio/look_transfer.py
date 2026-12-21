@@ -236,6 +236,7 @@ def _target(studio,session,choice,known,browser_sha256):
             "需要本次已核对的数据和图义摘要。")
     require(type(choice) is dict,"请先核对当前选图请求。")
     request=request_for(studio.source,choice)
+    studio.check_requirements(request)
     plan=compile_checked(studio.path,request,runs=studio.runs)
     require([plan["digests"][k] for k in ("data_analysis","chart_semantics")]==known,
             "当前数据、样品顺序或分析已变，请重新核对目标。")

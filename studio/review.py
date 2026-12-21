@@ -57,6 +57,7 @@ def prefill(studio, request):
                 "选区与预填方案的摘要不符")
     prepared = _seed(studio,request)
     studio.proposal = (studio.session_id,deepcopy(prepared))
+    studio.bind_requirements(prepared)
     return prepared
 
 
@@ -64,12 +65,16 @@ def _seed(studio, request):
     """Only display a fresh preview of a validated local or resumed selection."""
     require(not set(request).intersection(ROLE_ACK), "预填方案不能代为确认近似角色。")
     try:
-        offer = studio.preview(studio.session_id, request)
+        offer = studio.preview(studio.session_id, request, _loading=True)
     except ChoiceError as exc:
         if len(exc.diagnostics) != 1 or exc.diagnostics[0]["code"] != "SIMILAR_ROLES":
             raise
         offer = exc.diagnostics[0]["pending_seed"]
     try:
+        if not offer.get("requirement_check",{}).get("matched",True):
+            from .requirements import diagnostics
+            issues=diagnostics(offer["requirement_check"])
+            raise ChoiceError(issues[0]["reason"],diagnostics=issues)
         ref = offer["style"].get("style_ref")
         preset_name = studio.read_style(ref)["name"] if ref else ""
         prepared = dict(
@@ -86,7 +91,7 @@ def _seed(studio, request):
             prepared["standards"] = deepcopy(offer["standards"])
         if "errors" in offer:
             prepared.update(errors=offer["errors"],error_bindings=offer["error_bindings"])
-        for key in ("traces","trace_mode","group_by","group_values","arrhenius","temperature","rate","job","partition","replicates","inverse","phases","optical"):
+        for key in ("traces","trace_mode","group_by","group_values","arrhenius","temperature","rate","job","partition","replicates","inverse","phases","optical","requirements","requirement_check"):
             if key in offer:
                 prepared[key] = offer[key]
         if offer.get("pending_roles"):

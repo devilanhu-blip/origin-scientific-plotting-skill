@@ -24,7 +24,7 @@ ROOT = Path(__file__).resolve().parents[1]
 DEMO = ROOT / "examples/SIMULATED_sensor_response.csv"
 RUNS = ROOT / "runs"
 STYLES = {"clean": "清晰", "mono": "单色", "talk": "汇报"}
-KEYS = {"x", "y", "x_unit", "y_unit", "y_quantity", "labels", "data_kind", "formats", "preset",
+KEYS = {"requirements","x", "y", "x_unit", "y_unit", "y_quantity", "labels", "data_kind", "formats", "preset",
         "kind", "connect", "connect_reason", "segments", "fit", *FIELDS, *ERROR_FIELDS,
         "style_ref", "style_overrides", "style_order", "page", "error_columns","group_by","group_values","x_quantity",
         "same_reaction","reaction_order","transform","all_temperatures","temperature_range_k","job","partition","replicates","inverse","phases","optical"}
@@ -69,7 +69,7 @@ def persist(path, obj):
 def request_for(source, choice):
     require(type(choice) is dict and not set(choice) - KEYS, "请求含未登记的选项，请重新选择")
     for k, v in choice.items():
-        if k in ("style_ref", "style_overrides","job","partition","replicates","inverse","phases","optical"):
+        if k in ("style_ref", "style_overrides","job","partition","replicates","inverse","phases","optical","requirements"):
             require(type(v) is dict, f"{k} 需要明确的字段对象")
         elif k=="style_order":
             require(isinstance(v,list),"画笔位置需要由整数构成的列表")
@@ -113,13 +113,21 @@ def native_issue(plan):
     return ""
 
 
-def compile_checked(path, request, *, runs=None):
-    r = prepare(path, request, runs=runs)
+def compile_checked(path, request, *, runs=None, preview=False):
+    comparing=preview and "requirements" in request
+    checked={k:v for k,v in request.items() if k!="requirements"} if comparing else request
+    r = prepare(path, checked, runs=runs)
     if not r["plan"] or r["status"] not in ("PLAN_READY", "OFFLINE_ONLY"):
         raise ChoiceError(
             "；".join(f"{e['location']}　{e['reason']}" for e in r["diagnostics"][:5]) or "请检查列、单位与数据来源",
             diagnostics=r["diagnostics"],
         )
+    if comparing:
+        from .requirements import attach
+        try:
+            attach(r["plan"],request["requirements"])
+        except SourceError as exc:
+            raise ChoiceError(str(exc),diagnostics=[exc.diagnostic]) from exc
     return r["plan"]
 
 
@@ -212,6 +220,8 @@ class Studio:
         self._confirmed = None
         self._look = None
         self.path = self.source = None
+        self._goal=None
+        self._pending_widths=None
         self.browser_import = False
         self.session_id = secrets.token_urlsafe(18)
         if path is not None:
@@ -246,6 +256,74 @@ class Studio:
         self.session_id = secrets.token_urlsafe(18)
         return self.state()
 
+    def bind_requirements(self,seed):
+        """Start from the loaded intent until a valid offer replaces it."""
+        goal=seed.get("requirements")
+        # An explicit delivery or color requirement is independent of unfinished
+        # Y-error evidence. Keep this safeguard out of the serialized goal.
+        self._pending_widths=(self.session_id if seed.get("draft") and any(
+            k.startswith("error_columns[") for k in seed.get("missing",[])) else None)
+        implicit=not goal and seed.get("draft") and "error_columns" in seed.get("choice",{})
+        if implicit:
+            goal={"errors":"dual"}
+        self._goal=(self.session_id,deepcopy(goal),bool(implicit)) if goal else None
+
+    def current_requirements(self):
+        """A display-only copy; never includes an offer, source path or token."""
+        if not self._goal or self._goal[0]!=self.session_id:
+            return None
+        return deepcopy(self._goal[1])
+
+    def pending_widths(self):
+        return self._pending_widths==self.session_id
+
+    def requirement_anchor(self):
+        goal=self.current_requirements()
+        if goal is not None:
+            goal.pop("previous",None)
+        return goal
+
+    def check_width_intent(self,choice):
+        """Do not lose a pending pair when changing a chart or saving a partial choice."""
+        if not self.pending_widths() or "error_columns" in choice:
+            return
+        goal=choice.get("requirements") or {}
+        if isinstance(goal,dict) and (goal.get("errors")=="dual" or (
+                goal.get("errors")=="none" and goal.get("origin")=="user"
+                and goal.get("previous")==self.requirement_anchor())):
+            return
+        self.cancel()
+        message="这份草稿还有两组半宽待核。请补齐原列、来源和定义，或明确确认改为不加误差棒。"
+        raise ChoiceError(message,diagnostics=[dict(code="REQUIREMENT_CHANGE",location="requirements.errors",
+                          field="requirements.errors",expected="dual",reason=message)])
+
+    def check_draft_intent(self,choice):
+        self.check_width_intent(choice)
+        if self.requirement_anchor() and not self._goal[2]:
+            self.check_requirements(choice)
+
+    def check_requirements(self,choice):
+        from .requirements import validate
+        goal=choice.get("requirements")
+        if "requirements" in choice:
+            try:
+                goal=validate(goal)
+            except SourceError as exc:
+                self.cancel()
+                raise ChoiceError(str(exc),diagnostics=[exc.diagnostic]) from exc
+        before=self.requirement_anchor()
+        self.check_width_intent(choice)
+        if not before or goal==self._goal[1]:
+            return
+        if self._goal[2] and "error_columns" in choice and (not goal or goal.get("errors","dual")=="dual"):
+            return
+        if goal and goal.get("origin")=="user" and goal.get("previous")==before:
+            return
+        self.cancel()
+        message="本次明确要求已变。请先确认更改并保留上次要求，不能直接移除。"
+        raise ChoiceError(message,diagnostics=[dict(code="REQUIREMENT_CHANGE",location="requirements.previous",
+                                                  reason=message,expected=before)])
+
     def enabled(self):
         if callable(self.allow_native):
             return bool(self.allow_native(source=self.source))
@@ -266,29 +344,41 @@ class Studio:
             styles=[dict(id=k, name=STYLES[k], color=v[0], size=v[1]) for k, v in PRESETS.items()],
         )
 
-    def preview(self, session, choice):
-        """Read-only comparison; withdraw a previous offer on scientific conflict."""
-        require(session == self.session_id and self.source, "当前表格已更换，请刷新")
-        request = request_for(self.source, choice)
-        try:
-            plan = compile_checked(self.path, request, runs=self.runs)
-        except ChoiceError as exc:
-            if any(d.get("level")=="conflict" or d.get("code","").startswith(
+    def _rejected_preview(self,choice,exc):
+        # A cache miss is not a refusal. This runs only after validation has failed.
+        if (self.requirement_anchor() or (isinstance(choice,dict) and "requirements" in choice)
+                or any(d.get("level")=="conflict" or d.get("code","").startswith(
                     ("INVERSE_","OPTICAL_","SAMPLE_","PARTITION_","CYCLE_","TRACE_","ERROR_",
                      "NUMBER","SOURCE_","MISSING_VALUE","RANGE_CHANGED","PREPARED_CHANGED"))
-                   for d in exc.diagnostics or []):
-                self.cancel()
-                self._look=None
-                self.proposal=None
+                       for d in exc.diagnostics or [])):
+            self.cancel()
+            self._look=None
+            self.proposal=None
+
+    def preview(self, session, choice, *, _loading=False):
+        """Read-only comparison; withdraw a previous offer on scientific conflict."""
+        require(session == self.session_id and self.source, "当前表格已更换，请刷新")
+        try:
+            request = request_for(self.source, choice)
+            self.check_width_intent(request)
+            if not _loading and "requirements" not in request and self.requirement_anchor() and not self._goal[2]:
+                request["requirements"]=deepcopy(self._goal[1])
+            plan = compile_checked(self.path, request, runs=self.runs,preview=True)
+        except ChoiceError as exc:
+            self._rejected_preview(choice,exc)
             raise
         self._look = VerifiedScatter.capture(session,self.path,self.browser_import,request,plan,time.monotonic())
-        return self._display(plan)
+        response=self._display(plan)
+        if not response.get("requirement_check",{}).get("matched",True):
+            self.cancel()
+        return response
 
     def offer(self, session, choice):
         require(session == self.session_id and self.source, "当前表格已更换，请刷新")
         self.current = None
         self._look = None
         request = request_for(self.source, choice)
+        self.check_requirements(request)
         plan = compile_checked(self.path, request, runs=self.runs)
         self._look = VerifiedScatter.capture(session,self.path,self.browser_import,request,plan,time.monotonic())
         return self._authorize(request,plan,self._display(plan))
@@ -299,6 +389,14 @@ class Studio:
             self.cancel()
         require(type(preview) is bool,"请选择明确的预览或确认模式")
         require(session==self.session_id and self.source,"当前表格已更换，请刷新")
+        try:
+            return self._refresh_verified(session,choice,known,preview)
+        except ChoiceError as exc:
+            if preview:
+                self._rejected_preview(choice,exc)
+            raise
+
+    def _refresh_verified(self,session,choice,known,preview):
         cache=self._look
         if cache is None:
             return None
@@ -306,6 +404,11 @@ class Studio:
             self._look=None
             return None
         request=request_for(self.source,choice)
+        self.check_width_intent(request)
+        if preview and "requirements" not in request and self.requirement_anchor() and not self._goal[2]:
+            request["requirements"]=deepcopy(self._goal[1])
+        if not preview:
+            self.check_requirements(request)
         if not cache.matches(self.path,self.source,self.browser_import,request,known):
             return None
         try:
@@ -326,9 +429,18 @@ class Studio:
             self.cancel()
             raise ChoiceError("无法重读原件或样式，请重新核对") from exc
         response=self._display(plan,reuse_rows=True)
+        if not response.get("requirement_check",{}).get("matched",True):
+            self.cancel()
         return response if preview else self._authorize(request,plan,response,compact=True)
 
     def _authorize(self,request,plan,response,*,compact=False):
+        if "requirements" in request:
+            from .requirements import evaluate,diagnostics
+            require(plan.get("requirements")==request["requirements"],"要求已经改变，请重新核对。")
+            errors=diagnostics(evaluate(plan))
+            if errors:
+                self.cancel()
+                raise ChoiceError(errors[0]["reason"],diagnostics=errors)
         data = plan["data_analysis"]
         if "job" in data:
             request["job"]["expected_recipe_sha256"]=data["job"]["recipe_range_sha256"]
@@ -339,6 +451,11 @@ class Studio:
         self.current = dict(
             plan=plan, request=request, token=nonce, until=time.monotonic() + 600, run=name
         )
+        if "requirements" in request:
+            # Only a successfully authorized selection advances the previous
+            # intent. Previews, failed edits and cache misses never reach here.
+            self._goal=(self.session_id,deepcopy(request["requirements"]),False)
+        self._pending_widths=None
         if compact:
             self.current["compact"]=True
         return dict(response,token=nonce,run=name,target=str(self.runs / name))
@@ -361,6 +478,9 @@ class Studio:
             connect_reason=chart.get("connect_reason", ""),
             segments=chart.get("segments", []),
         )
+        if "requirements" in plan:
+            from .requirements import evaluate
+            response.update(requirements=deepcopy(plan["requirements"]),requirement_check=evaluate(plan))
         if "legend" in chart:
             response["legend"] = chart["legend"]
         if reuse_rows:

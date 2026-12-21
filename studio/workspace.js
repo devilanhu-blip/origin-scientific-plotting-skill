@@ -4,7 +4,15 @@ let transferText='',transferPreview=null,changingLink=false;
 const part=(tag,text,css='')=>{const n=element(tag,text);if(css)n.className=css;return n};
 function timeText(value){
  if(!value)return '';
- return value.replace('T',' ').slice(0,16)
+ const text=String(value);
+ if(/(?:Z|[+-]\d{2}:\d{2})$/.test(text)){
+  const stamp=new Date(text.replace(/(\.\d{3})\d+/,'$1'));
+  if(Number.isFinite(stamp.getTime())){
+   const two=n=>String(n).padStart(2,'0');
+   return stamp.getFullYear()+'-'+two(stamp.getMonth()+1)+'-'+two(stamp.getDate())+' '+two(stamp.getHours())+':'+two(stamp.getMinutes())
+  }
+ }
+ return text.replace('T',' ').slice(0,16)
 }
 function versionChanges(row){
  const changes=(row.changed||[]).map(k=>k==='data_analysis'?(row.data_relocated?'仅来源位置或名称':'来源、数据或分析'):changeKey[k]||'其他设置');
@@ -324,6 +332,9 @@ async function openDetails(row){
   $('legacyFallback').hidden=!!item.read_only||!item.style_ref;$('fallbackLook').value='';
   $('useOpened').disabled=!st?.source||!st?.session;
   shareNote(dst,item.action==='native',item.files,item.source_format==='xlsx',true);
+  if(item.action==='native'&&!item.read_only){
+   const check=part('div','');dst.append(check);reviewDelivery(item,check,true)
+  }
   snapshotOptions(item);
   set('drawerStatus',item.issue||(item.style_ref?'若当前工作区没有原预设，请明确指定替代外观。':''));
   $('workDrawer').scrollTop=0;$('backList').focus({preventScroll:true});

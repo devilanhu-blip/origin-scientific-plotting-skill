@@ -11,6 +11,8 @@ Run from the root of the complete checkout using the operator's Python. Check [a
 
 ## Handoff to the local picker
 
+Preserve [explicit chart and delivery requirements](../../../docs/requirements.md). Borrowing a look does not establish an error definition. Keep incomplete paired widths as draft fields attached to their parent columns. Ask for the missing evidence before plotting. Confirm any change of a stated requirement with the user. Comparing two layouts delivers only the selected one. If the operator requests both editions, use a continuous session without `--once` and review and confirm the second edition separately. A saved plan provides no OPJU. Inspect the actual files of each native delivery before recording any visual checks.
+
 Use [source-specific choices](../../../docs/this-table.md) for two measured Y columns with shared phases or for a traceable instrument CSV preparation. Do not infer sample identity, decimal markers, evidence of continuity, or independence. Preview the original lines and units before making a separate value file. Retain the raw copy, mapping and output together. The selected copy is the new input. Treat original measurement line numbers and prepared CSV line numbers separately.
 
 Compare the requested operation to the actual column meanings, units and transformations. Trace each phase to its original endpoints and check adjacent rows on both sides of every break. Check stated conditions, dilution factors, reporting intervals and control tolerances against the selected inputs. A matching proposal ID verifies a choice, not the scientific method. Resolve conflicts before offering that operation. Leave read-only historical outcomes unchanged.

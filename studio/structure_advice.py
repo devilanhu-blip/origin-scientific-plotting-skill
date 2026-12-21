@@ -203,7 +203,10 @@ def structure_facts(snapshot):
 
 
 def structures(source,given):
-    if set(given)&LOCKED:
+    locked=set(given)&LOCKED
+    if given.get("kind","scatter")=="scatter" and given.get("connect",False) is False:
+        locked.difference_update(("kind","connect"))
+    if locked:
         return []
     options=[]
     for candidate in source.get("structure_facts",[]):

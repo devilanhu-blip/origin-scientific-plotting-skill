@@ -15,9 +15,13 @@ from .optical import original as optical_request
 
 
 def _receipt(status, diagnostics, source=None, plan=None):
-    return dict(
+    result=dict(
         status=status, native_execution="NOT_EXECUTED", source=source, diagnostics=diagnostics, plan=plan
     )
+    if plan and "requirements" in plan:
+        from .requirements import evaluate
+        result["requirement_check"]=evaluate(plan)
+    return result
 
 
 def _cell_locations(issues, source):
@@ -69,7 +73,7 @@ def prepare(path, request=None, *, runs=None):
 
 def revise_plan(plan, choice, *, runs=None):
     """Recheck the source and reconstruct the original plan before applying a style or format."""
-    editable = {"preset", "formats", "style_overrides", "style_ref", "style_order", "page", "reset_style"}
+    editable = {"preset", "formats", "style_overrides", "style_ref", "style_order", "page", "reset_style","requirements"}
     if not isinstance(choice, dict) or not choice or set(choice) - editable:
         return _receipt("REJECTED", [issue("REVISION", "choice", "仅可修改风格、局部属性、图件格式或 PDF 页宽。")])
     try:
@@ -180,6 +184,8 @@ def revise_plan(plan, choice, *, runs=None):
             request["segments"] = [
                 {key: part[key] for key in ("start", "end", "label")} for part in chart["segments"]
             ]
+        if "requirements" in plan:
+            request["requirements"]=plan["requirements"]
         path = data["source_ref"]
     except (KeyError, TypeError, IndexError, AttributeError):
         return _receipt("REJECTED", [issue("INVALID_PLAN", "plan", "请提供完整候选计划。")])
@@ -189,6 +195,10 @@ def revise_plan(plan, choice, *, runs=None):
     if digest(original["plan"]) != digest(plan):
         return _receipt("REJECTED", [issue("PLAN_CHANGED", "plan", "候选计划已改变，请重新核对。")])
     choice = dict(choice)
+    if "requirements" in choice and "requirements" in request and choice["requirements"]!=request["requirements"]:
+        before={k:v for k,v in request["requirements"].items() if k!="previous"}
+        if not isinstance(choice["requirements"],dict) or choice["requirements"].get("previous")!=before:
+            return _receipt("REJECTED",[issue("REQUIREMENT_CHANGE","requirements.previous","更改目标请保留上一版明确要求。")])
     if "reset_style" in choice:
         if choice.pop("reset_style") is not True or {"style_ref", "style_overrides", "style_order"} & choice.keys():
             return _receipt("REJECTED", [issue("REVISION","reset_style","恢复基准请单独指定 true，不要同时传入预设引用或局部微调。")])
@@ -278,6 +288,7 @@ def parse_args(argv):
     parser.add_argument("--replicates",help="重复读数布局、水平与统计口径 JSON 对象")
     parser.add_argument("--inverse",help="明确指定线性校准反算的身份、条件、报告范围和稀释规则 JSON 对象")
     parser.add_argument("--optical",help="明确从透光率到吸光度的换算口径、参比和依据 JSON 对象")
+    parser.add_argument("--requirements",help="本次明确的结构、点线和交付要求 JSON 对象")
     args = sys.argv[1:] if argv is None else argv
     seen = set()
     for argument in args:
@@ -309,7 +320,7 @@ def parse_args(argv):
     for role in ("x","y"):
         if role in options and len(options[role])==1:
             options[role]=options[role][0]
-    for field in ("segments", "style_overrides", "style_ref", "error_columns","job","partition","replicates","inverse","phases","optical"):
+    for field in ("segments", "style_overrides", "style_ref", "error_columns","job","partition","replicates","inverse","phases","optical","requirements"):
         if field in options:
             options[field] = json.loads(options[field], object_pairs_hook=_unique_fields)
     if "request" in options:

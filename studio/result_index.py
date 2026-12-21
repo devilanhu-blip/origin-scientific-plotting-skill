@@ -207,6 +207,127 @@ def sharing(data, docs, native):
     return parts
 
 
+def _bounds(low,high,y):
+    # Use short values only if two genuinely distinct endpoints stay distinct.
+    a,b=format(low,".12g"),format(high,".12g")
+    if low<high and not float(a)<y<float(b):
+        a,b=repr(low),repr(high)
+    return a,b
+
+
+def width_details(plan):
+    """Portable row evidence for user-supplied absolute half-widths."""
+    data=plan["data_analysis"]
+    if "replicates" in data or not ("errors" in data or "error" in data):
+        return ""
+    dual="errors" in data
+    legend=plan["chart_semantics"].get("legend",[])
+    labels={v["id"]:v["label"] for v in legend}
+    def coord(col):
+        addr=col.get("header_cell")
+        prefix=f'表头 {addr}' if addr else f'第 {col["column"]} 列'
+        return prefix+" "+col["header"]
+    def origin(col,n):
+        return col["excel_column"]+str(n) if col.get("excel_column") else str(col["column"])
+    def cell(text):
+        return escape(str(text))
+    count=len(data["rows"])*(2 if dual else 1)
+    section=[f'<details class="pred widths"><summary>查看 {count} 个观测的半宽来源和端点</summary>',
+             '<p>每个点沿 Y 轴上下各取一个绝对半宽 h。零半宽两端相同。重合的观测按原行分别保留。</p>']
+    if data.get("sheet"):
+        section.append('<p>工作表 '+cell(data["sheet"])+'　选区 '+cell(data["cell_range"])+'</p>')
+    section.append('<p>X　'+cell(coord(data["x"]))+'</p>')
+    abscissa=["原行","X","Y 格" if data.get("sheet") else "Y 列","Y",
+              "h 格" if data.get("sheet") else "h 列","h","Y − h","Y + h"]
+    for i,binding in enumerate(data["error_bindings"]):
+        axis=data["ys"][i] if dual else data["y"]
+        err=data["errors"][i] if dual else data["error"]
+        require((axis["column"],err["column"])==(binding["y_column"],binding["error_column"]),
+                "半宽与响应原列不一致，停止写入。")
+        label=labels.get(binding["parent_id"],axis["header"])
+        section.extend([f'<h3><bdi>{cell(label)}</bdi> · {cell(axis["unit"])}</h3>',
+          '<p>响应　'+cell(coord(axis))+'　±　'+cell(coord(err))+'</p>',
+          '<p>来源　'+cell(err["source"])+'</p><p>定义　'+cell(err["definition"])+'</p>'])
+        records=data["rows"][binding["first"]-1:binding["last"]]
+        large=len(records)>2000
+        section.append('<div class="pred-table" tabindex="0">')
+        if large:
+            section.append('<pre>'+escape("\t".join(abscissa))+"\n")
+        else:
+            section.append('<table><caption>'+cell(label)+' · '+str(len(records))+' 行</caption><thead><tr>'+
+                           ''.join('<th scope="col">'+name+'</th>' for name in abscissa)+'</tr></thead><tbody>')
+        for n,item in zip(binding["source_rows"],records,strict=True):
+            require(item["source_row"]==n,"半宽记录的来源行发生变化。")
+            if dual:
+                y,h,v,lo,hi=item["ys_text"][i],item["hs_text"][i],item["ys"][i],item["lowers"][i],item["uppers"][i]
+            else:
+                y,h,v,lo,hi=item["y_text"],item["h_text"],item["y"],item["lower"],item["upper"]
+            ends=(y,y) if lo==hi==v else _bounds(lo,hi,v)
+            line=[n,item["x_text"],origin(axis,n),y,origin(err,n),h,*ends]
+            if large:
+                section.append("\t".join(cell(x).strip() for x in line)+"\n")
+            else:
+                section.append('<tr>'+''.join(f'<td data-title="{title}"><bdi>{cell(x)}</bdi></td>'
+                                  for title,x in zip(abscissa,line,strict=True))+'</tr>')
+        section.append(('</pre>' if large else '</tbody></table>')+'</div>')
+    section.append('</details>')
+    return ''.join(section)
+
+
+def _goal_text(goals):
+    titles={"structure":{"shared":"共用 X","partitioned":"按原文分轨","phased":"双列分阶段",
+                         "grouped":"按样品分组","paired":"独立 X / Y"},
+            "kind":KINDS,"errors":{"dual":"双组逐点误差棒","single":"单列逐点误差棒",
+                                    "none":"不加误差棒","stat":"重复观测的统计误差"},
+            "black":{True:"全部用黑色",False:"保留彩色"},"page":PAGE,
+            "opju":{True:"需要可编辑工程",False:"不要求工程"},
+            "connect":{True:"按原序连线",False:"只画点"},
+            "next_edition":{"paper":"另需单栏版","talk":"另需宽屏版"}}
+    result=[]
+    for key,labels in titles.items():
+        if key in goals:
+            result.append(labels[goals[key]])
+    if "series" in goals:result.append(str(goals["series"])+" 个系列")
+    if "formats" in goals:result.append(" + ".join(x.upper() for x in goals["formats"]))
+    return " · ".join(result)
+
+
+def goal_details(plan,native):
+    goals=plan.get("requirements")
+    if not goals:return ""
+    from .requirements import evaluate
+    checks=evaluate(plan)
+    require(checks["matched"],"当前图件与确认要求不一致。")
+    items=['<section class="goals"><h2>这次要什么</h2>',
+           '<p>'+escape(_goal_text(goals))+'</p>']
+    now=checks["actual"]
+    items.append('<p>实际采用　'+escape(_goal_text({k:v for k,v in now.items()
+                                                  if k in ("errors","kind","series","page","formats")}))+'</p>')
+    if goals.get("previous"):
+        items.append('<p>调整前　'+escape(_goal_text(goals["previous"]))+'</p>')
+    if goals.get("next_edition"):
+        items.append('<p>本页仅登记这一版。另一版需要独立确认，请按各自任务记录取件。</p>')
+    if goals.get("opju") and not native:
+        items.append('<p><strong>还需生成 OPJU</strong>　请在支持绘制的环境取回计划，核对原表后另行确认。</p>')
+    elif native:
+        items.append('<p>工程与所选图件已生成，请继续目检。</p>')
+    else:
+        items.append('<p>仅随计划记录要求，未执行绘图。</p>')
+    style=plan["appearance"]
+    pens=style.get("series",[style])
+    legend={t["id"]:t["label"] for t in plan["chart_semantics"].get("legend",[])}
+    details=[]
+    for i,pen in enumerate(pens,1):
+        title=legend.get(pen.get("id"),"第 "+str(i)+" 组")
+        text=title+"　"+pen["color"]
+        if pen.get("error_color") and pen["error_color"]!=pen["color"]:
+            text+="　误差棒 "+pen["error_color"]
+        details.append(text)
+    if style.get("fit_line"):details.append("拟合线　"+style["fit_line"]["color"])
+    items.append("<p>生效颜色　"+escape("　·　".join(details))+"</p>")
+    return ''.join(items)+'</section>'
+
+
 def document(folder, action, plan_id, written, docs):
     plan_raw=(folder/"plan.json").read_bytes()
     require(hashlib.sha256(plan_raw).hexdigest()==written["plan.json"],"索引待核的计划已变化")
@@ -275,6 +396,7 @@ def document(folder, action, plan_id, written, docs):
                 data_section+=(f'<p>{escape(t["label"])}　{escape(axis["header"])}（{escape(address)}）'
                                f'　原行 {t["source_rows"][0]}–{t["source_rows"][-1]}，'
                                f'{len(t["source_rows"])} 点，{len(t["edges"])} 对连接</p>')
+    data_section+=goal_details(plan,native)+width_details(plan)
     if "optical" in d:
         data_section+=optical_details(d)
     if "inverse" in d:
@@ -303,6 +425,8 @@ dd{{margin:0 0 .8rem;font:12px/1.6 Consolas,monospace}}summary{{cursor:pointer}}
 .peaks>p{{grid-column:1/-1;margin:0}}.peaks>div{{background:white;border:1px solid #d6e7e1;border-radius:9px;padding:14px;overflow-wrap:anywhere}}
 .peaks p{{margin:8px 0 3px}}.peaks ul{{margin:0;padding:0;list-style:none}}.peaks li{{font-variant-numeric:tabular-nums;line-height:1.8}}
 .peaks bdi{{white-space:pre-wrap}}.peaks b{{color:#075b4f}}.peaks strong{{font-weight:600}}
+.goals{{padding:12px 16px;margin:12px 0;background:#f3f8f6;border-left:3px solid #006956}}
+.widths h3{{font-size:16px;margin:16px 0 4px}}.widths pre{{background:#fff;padding:12px;white-space:pre;tab-size:16;line-height:1.65}}
 .pred summary{{font-weight:600;color:#075b4f}}.pred-table{{overflow:auto;max-height:60vh}}
 table{{border-spacing:0;background:white;text-align:right;font-size:13px;font-variant-numeric:tabular-nums;width:100%}}
 caption{{text-align:left;font-weight:600;padding:8px 0}}th,td{{padding:8px;border-bottom:1px solid #dee9e6;white-space:nowrap}}

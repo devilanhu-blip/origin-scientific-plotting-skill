@@ -1,8 +1,8 @@
 # Origin scientific plotting skill
 
-[简体中文](README.zh-CN.md) · **v0.18.1-alpha.1** · [Download](https://github.com/devilanhu-blip/origin-scientific-plotting-skill/releases/tag/v0.18.1-alpha.1) · [MIT](LICENSE) · [Validation](docs/validation.md)
+[简体中文](README.zh-CN.md) · **v0.19.0-alpha.1** · [Download](https://github.com/devilanhu-blip/origin-scientific-plotting-skill/releases/tag/v0.19.0-alpha.1) · [MIT](LICENSE) · [Validation](docs/validation.md)
 
-[Review fitted optical limits and sample assignments](docs/scientific-checks.md). Studio checks raw transmittance against the fitted interval, identifies conflicting error-bar labels and blocks connections across recorded cycles. Earlier results that fail rechecking remain available for inspection.
+[Review a pair of error bars and choose your deliverables](docs/requirements.md). Keep unfinished evidence in a draft, check actual colors and columns, and compare layouts before choosing one. When both a paper PDF and a presentation PNG are needed, confirm each independently. Local visual checks stay with the corresponding editable project.
 
 Open a local CSV or select an XLSX area, check the axes and compare three styles in a browser. With the optional Windows connector, Studio creates an editable Origin project, exports PNG and PDF, then reopens a copy to test a cell edit and an axis-title edit. All examples are simulated.
 

@@ -95,6 +95,13 @@ def unsupported(key, location):
 
 
 def validate_options(request):
+    if "requirements" in request:
+        from .requirements import validate
+        try:
+            validate(request["requirements"])
+        except SourceError as exc:
+            yield exc.diagnostic
+        request={k:v for k,v in request.items() if k!="requirements"}
     yield from optical.options(request)
     yield from phases.options(request,check_label)
     yield from inverse.options(request)
@@ -436,7 +443,18 @@ def appearance(preset, count, kind, segmented):
 
 
 def compile_plan(snapshot, request, *, runs=None):
-    return _assemble(snapshot,request,runs,check_selection)
+    if "requirements" not in request:
+        return _assemble(snapshot,request,runs,check_selection)
+    from .requirements import attach, diagnostics, evaluate, validate
+    spec=validate(request["requirements"])
+    choice={k:v for k,v in request.items() if k!="requirements"}
+    status,plan,issues=_assemble(snapshot,choice,runs,check_selection)
+    if plan:
+        check=evaluate(plan,spec)
+        if not check["matched"]:
+            return "REJECTED",None,diagnostics(check)
+        attach(plan,spec)
+    return status,plan,issues
 
 
 def _assemble(snapshot,request,runs,checks):

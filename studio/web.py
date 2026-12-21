@@ -18,7 +18,7 @@ from .artifacts import generated_names
 from . import preferences
 from .result_index import document as result_index
 from .workspace import VERSION
-from . import workspace_api, import_table
+from . import workspace_api, import_table, second_edition
 from .page_layout import dependency_issue
 from .selection import ChoiceError, require, file_hash, ROOT, DEMO, STYLES, redirected, revalidate, persist
 from .agent_entry import _unique_fields
@@ -242,7 +242,8 @@ def picker_page(token):
     for name in ("picker.css", "picker.js", "samples.js", "kinetics.js", "continuous.js", "checks.js",
                  "composition.css", "composition.js", "workspace.css", "workspace.js", "study.css", "study.js",
                  "inverse.css", "inverse.js", "instrument.js", "finish.js", "finish.css", "phase_picker.js",
-                 "continue.js", "continue.css", "response.js", "optical.js", "optical.css"):
+                 "continue.js", "continue.css", "response.js", "optical.js", "optical.css",
+                 "goals.js", "pairs.js", "edition.js", "goals.css"):
         text = HTML.with_name(name).read_text("utf8")
         flag = "/*__" + name.upper().replace(".", "_") + "__*/"
         require(page.count(flag) == 1 and text.strip(), "选图台组件不完整")
@@ -310,10 +311,12 @@ class App:
         self.corrected_image = None
         self.table_preview = None
         self.prepared = None
+        self.first_edition = self.pending_edition = self.edition_parent = None
 
     def publish(self, folder, action):
         approved_id, written = self.studio.verify_publication(folder, action)
         workspace_api.validate_parent(self.studio)
+        second_edition.validate_parent(self,folder)
         self._verified_plan = approved_id
         if action == "native":
             # Do not infer whether Origin ran from a partial file or an unverified receipt.
@@ -382,9 +385,12 @@ class App:
             workspace_api.validate_parent(self.studio)
             require(all(file_hash(folder / item["path"]) == item["sha256"] for item in docs),
                     "交付前检测到文件变化")
-            parent = self.revision_source(folder)
+            prior=second_edition.validate_parent(self,folder)
+            current_plan=json.loads((folder/"plan.json").read_text("utf8"))
+            requirements=current_plan.get("requirements")
+            parent = self.revision_source(folder, prior)
             same_inputs = False
-            if parent:
+            if parent and not prior:
                 rebind = self.studio.proposal[1].get("rebinding") or {}
                 if rebind.get("location_only") or rebind.get("data_relocated"):
                     same_inputs = rebind.get("data_sha256") == json.loads(
@@ -403,19 +409,33 @@ class App:
                 self.job["parent"] = parent
                 if same_inputs:
                     self.job["source_metadata_only"] = True
+            self.first_edition=None
+            if action=="native":
+                self.job["published_sha256"]=file_hash(folder/"published.json")
+            if requirements:
+                self.job["requirements"]=requirements
+                target=requirements.get("next_edition")
+                if target and not prior and not self.once:
+                    self.first_edition=dict(edition=target,run_id=folder.name,plan_id=approved_id,
+                        session=self.studio.session_id,action=action,published_sha256=file_hash(folder/"published.json"))
+                    self.job["next_edition"]=target
+            if prior:
+                self.job["edition_of"]=prior["resumed_from"]
             print(json.dumps(self.job, ensure_ascii=False), flush=True)
             self.complete = self.once
 
-    def revision_source(self, folder):
+    def revision_source(self, folder, prior=None):
         """Link a revision to the verified choice. Never copy execution authority."""
         proposal = getattr(self.studio, "proposal", None)
-        if not proposal or proposal[0] != self.studio.session_id:
+        if not prior and (not proposal or proposal[0] != self.studio.session_id):
             return None
-        seed = proposal[1]
+        seed = prior or proposal[1]
         if not seed.get("resumed_from"):
             return None
         digests = json.loads((folder / "plan.json").read_text("utf8"))["digests"]
         previous = seed["resumed_digests"]
+        if prior:
+            require(all(digests[k]==previous[k] for k in second_edition.CORE),"第二版数据或图义与首版不同。")
         changed = sorted(k for k in digests.keys() | previous.keys() if previous.get(k) != digests.get(k))
         return dict(run=seed["resumed_from"], plan_id=seed["resumed_plan_id"],
                     published_sha256=seed["resumed_record_sha256"], changed=changed)
@@ -544,6 +564,22 @@ class App:
             self.add_preparation(state)
             return state
 
+    def retain_goals(self, state, previous=None):
+        """Keep only declared goals on re-read. Never carry evidence, row bindings or authority."""
+        s=self.studio
+        if not s.source or state.get("session")!=s.session_id:
+            return state
+        if previous and not state.get("proposal"):
+            goal,pending=previous
+            if goal or pending:
+                s.bind_requirements({"draft":True,"requirements":goal,
+                                     "missing":["error_columns[0].header"] if pending else []})
+        goal=s.current_requirements()
+        if goal or s.pending_widths():
+            state["retained_requirements"]=goal
+            state["pending_widths"]=s.pending_widths()
+        return state
+
     def add_preparation(self, state):
         s=self.studio
         if not s.path or not state.get("session") or state["session"]!=s.session_id:
@@ -586,6 +622,7 @@ class App:
             "partition-options": {"session","sample_column","condition_column","cycle_column"},
             **{name: set() for name in EXPERIMENTS},
             "offer": {"session", "choice"},
+            "check-widths": {"session","choice"},
             "preview": {"session", "choice", "known"},
             "refresh-look": {"session", "choice", "known"},
             "versions": {"session"},
@@ -597,6 +634,7 @@ class App:
             "submit": {"token", "plan_id", "action"},
             "folder": set(),
             **{name: fields.copy() for name,fields in workspace_api.ACTIONS.items()},
+            **{name: fields.copy() for name,fields in second_edition.ACTIONS.items()},
         }
         if key == "verify-card":
             # A slow historical snapshot must not monopolize the active selection.
@@ -615,7 +653,7 @@ class App:
                             "工作区状态已变化。")
                     return card
         with self.lock:
-            if (key in workspace_api.continuation.USES_FILE or key in ("submit", "range", "source-page", "group-options", "phase-options", "partition-options", "recipe-area", "resume", "versions", "relink")) and self.studio.browser_import:
+            if (key in workspace_api.continuation.USES_FILE or key in ("check-widths","edition-preview","edition-confirm","submit", "range", "source-page", "group-options", "phase-options", "partition-options", "recipe-area", "resume", "versions", "relink")) and self.studio.browser_import:
                 keys[key].add("browser_sha256")
             require(key in keys and set(data) == keys[key], "不支持的请求")
             require(not self.closing and not self.complete, "当前选择会话已结束")
@@ -624,13 +662,22 @@ class App:
             if key not in ("close","cancel","environment"):
                 self.check_location()
             if (self.prepared and self.prepared["source"]==s.path and
-                    (key in workspace_api.continuation.USES_FILE or key in ("offer","preview","refresh-look","submit","save-style","save-finish","source-page",
+                    (key in workspace_api.continuation.USES_FILE or key in ("check-widths","edition-preview","edition-confirm","offer","preview","refresh-look","submit","save-style","save-finish","source-page",
                             "resume","reload","group-options","phase-options","partition-options"))):
                 try:
                     import_table.verify_copy(self.prepared)
                 except (OSError, ChoiceError) as exc:
                     s.cancel()
                     raise ChoiceError("原件快照、整理规则或值表已变化，请重新整理。") from exc
+            second_parent=None
+            if key in second_edition.ACTIONS:
+                prepared=second_edition.request(self,key,data)
+                if key!="edition-confirm":
+                    return prepared
+                data,second_parent=prepared
+                key="submit"
+            elif key not in ("folder","environment","source-page"):
+                self.pending_edition=None
             if key in workspace_api.ACTIONS:
                 return workspace_api.dispatch(self,key,data)
             if key in ("versions", "resume"):
@@ -648,6 +695,18 @@ class App:
                 return dict(proposal=seed, state=state)
             if key == "source-page":
                 return self.source_page(**data)
+            if key=="check-widths":
+                from .drafts import _draft
+                s.cancel()
+                self.source_snapshot(data["session"],data.get("browser_sha256"))
+                q=data["choice"]
+                require(isinstance(q,dict) and "error_columns" in q,"请先选择两组响应与半宽。")
+                s.check_requirements(q)
+                try:
+                    partial=_draft(s,q)
+                except SourceError as exc:
+                    raise ChoiceError(str(exc),diagnostics=[exc.diagnostic]) from exc
+                return dict(missing=partial["missing"],error_tasks=partial.get("error_tasks",[]))
             if key == "phase-options":
                 snap=self.source_snapshot(data["session"],data.get("browser_sha256"))
                 require(isinstance(data["header"],str) and data["header"] in snap.source["headers"],
@@ -740,7 +799,9 @@ class App:
                 path = {"demo": DEMO, "channels": CHANNELS, "cycle":CYCLE, "calibration": CALIBRATION, "widths": WIDTHS, "reload": s.path}.get(key)
                 if not path:
                     return s.state()
+                goal=(s.current_requirements(),s.pending_widths()) if key=="reload" else None
                 state = s.load(path)
+                if goal:self.retain_goals(state,goal)
                 self.add_preparation(state)
                 state["channels_demo"] = channels_demo(s)
                 state["cycle_demo"] = path.resolve()==CYCLE.resolve()
@@ -758,6 +819,7 @@ class App:
                 seed = getattr(s, "proposal", None)
                 carry = (seed[1] if seed and seed[0] == s.session_id and seed[1].get("draft")
                          and not s.source.get("cell_range") else None)
+                goal=(s.current_requirements(),s.pending_widths())
                 state = s.select_range(data["session"], data["sheet"], data["cell_range"])
                 if carry:
                     from .drafts import draft
@@ -768,6 +830,7 @@ class App:
                         state["proposal"] = draft(s, options)
                     except ChoiceError as exc:
                         state["draft_issue"] = str(exc)
+                self.retain_goals(state,goal)
                 self.job = {"status": "idle"}
                 return self.workbook_status(state)
             if key == "list-styles":
@@ -797,6 +860,9 @@ class App:
                 offer = s.refresh_look(**params, known=known, preview=key=="preview") if known else None
                 if offer is None:
                     offer = s.preview(**params) if key == "preview" else s.offer(**params)
+                anchor=s.requirement_anchor()
+                if anchor:
+                    offer["requirement_anchor"]=anchor
                 offer["baseline"] = base_styles(offer, ({"id":key} for key in STYLES))
                 if offer["delivery"]["page"] in ("85mm", "16:9") and not offer["native_issue"]:
                     offer["native_issue"] = dependency_issue()
@@ -823,6 +889,8 @@ class App:
                 s.cancel()
                 raise
             folder = s.confirm(**data)
+            self.edition_parent=(folder,second_parent) if second_parent else None
+            self.first_edition=None
             self.files.clear()
             self.access.clear()
             self.folder = folder
@@ -952,6 +1020,12 @@ class Handler(BaseHTTPRequestHandler):
                 proposal = getattr(app.studio, "proposal", None)
                 if proposal and state["session"] == proposal[0] and not state["browser_import"]:
                     state["proposal"] = proposal[1]
+                if state.get("session") and not state.get("browser_import"):
+                    app.retain_goals(state)
+                    if state.get("proposal") and state.get("retained_requirements") and (
+                            state["proposal"].get("requirements")!=state["retained_requirements"] and
+                            not (state.get("pending_widths") and not state["proposal"].get("requirements"))):
+                        state.pop("proposal")
                 app.workbook_status(state)
                 app.add_preparation(state)
             return self.send(200, app.with_suggestions(state))

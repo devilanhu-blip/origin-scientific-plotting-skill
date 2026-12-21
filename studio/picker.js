@@ -255,7 +255,7 @@ function applyGallery(){
  const detail=inherited==='mono'&&slots===1?'尚未选择第二组，不套用回程点形。':sample.borrow.join('、')+'。';
  announce('借用“'+sample.title+'”的外观。'+detail+'本表需再核对'+sample.recheck.join('、')+'。未带入模拟数值和方法。')
 }
-$('tryGallery').onclick=()=>{clearHomeChoice();galleryIntent=galleryChoice;chooseLocal()};
+$('tryGallery').onclick=()=>{clearHomeChoice();galleryIntent=galleryChoice;if(galleryChoice==='dual')homeShape='look';chooseLocal()};
 $('csvfile').oncancel=clearHomeChoice;
 
 // A is a display snapshot only. No token or output path enters history.
@@ -298,6 +298,7 @@ function restoreLook(v){
 }
 function travel(from,to){
  if(!from.length||busy)return;
+ if(travelExchange(from,to))return;
  const undo=from===historyBefore;
  to.push(selectedLooks());restoreLook(from.pop());lastEdit='';
  announce(undo?'已撤销上一次外观或图页调整。':'已重做外观或图页调整。');
@@ -444,7 +445,7 @@ function beginRefresh(c){
   resetReadyTiming();$('speed').hidden=true;
   if(anchor)resetCompare()
  }
- syncTools();
+ applyExchangeHistory();syncTools();
  set('binding','');
  if(displayCache){
   const next=localFrame(c);
@@ -478,7 +479,13 @@ async function checkedPicture(c){
  const action=anchor?'preview':known.length?'refresh-look':'offer';
  const payload={session:st.session,choice:c};
  if(action!=='offer')payload.known=known;
- const p=await api(action,payload);
+ let p;
+ try{p=await api(action,payload)}
+ catch(e){
+  if(!c.requirements||action==='preview'||!e.diagnostics?.some(v=>v.code==='REQUIREMENT_MISMATCH'))throw e;
+  p=await api('preview',{...payload,known:[]});
+  if(p.token||p.requirement_check?.matched!==false)throw Error('试排差异已过期，请重新选择。')
+ }
  if(p.reuse_rows){
   if(!displayCache||sourceKey!==pictureKey(c)||core(p).join()!==core(displayCache).join())throw Error('数据核对已过期，请重新选择。');
   for(const k of ['rows','cell_refs','calibration','standards','error_bindings','error_rows','traces','source_rows','arrhenius','job','job_rows','corrected_rows','selection_guide','replicates','inverse','optical'])if(k in displayCache)p[k]=displayCache[k]
@@ -643,7 +650,11 @@ function syncLoaded(){
  if(jobMode()){guideVisible(false);return}
  if(!st?.source||$('work').hidden)return;
  const prompt=st.proposal?.draft;
- if(prompt)suggestTable(true);
+ if(openGalleryPairs&&pairAvailable(choose())){
+  openGalleryPairs=false;guideVisible(false);
+  const active=st.session;
+  queueMicrotask(()=>{if(st?.session===active&&!busy&&!$('pairsDialog').open)reviewPair()})
+ }else if(prompt)suggestTable(true);
  else if(!st.proposal&&!st.source.demo&&!st.channels_demo&&!st.cycle_demo&&!st.widths_demo&&!st.calibration_demo&&!st.workbook_demo){
   suggestTable(st.source.headers.length!==2||!$('x').value||!$('y').value)
  }

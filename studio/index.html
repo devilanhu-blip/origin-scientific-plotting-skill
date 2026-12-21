@@ -218,6 +218,7 @@ dialog{width:min(580px,96vw);max-height:90vh;border:1px solid var(--line);paddin
 /*__FINISH_CSS__*/
 /*__CONTINUE_CSS__*/
 /*__OPTICAL_CSS__*/
+/*__GOALS_CSS__*/
 </style></head><body>
 <header><div><div class="logo"><svg viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" rx="10" fill="#075e57"/><path d="M8 8v20h21" stroke="#fff" stroke-width="1.6" fill="none"/><g fill="#a4efc9"><circle cx="13" cy="21" r="2.4"/><circle cx="19" cy="15" r="2.4"/><circle cx="25" cy="10" r="2.4"/><circle cx="26" cy="19" r="1.6"/></g></svg>Origin Studio<small>科研选图台</small></div>
 <div class="flow"><span class="badge green" id="mode">本机运行</span><button id="openWorkspace" class="link">最近工作</button><button id="environment" class="link">环境与目录</button><button id="close" class="quiet">结束会话</button></div></div></header>
@@ -286,6 +287,7 @@ dialog{width:min(580px,96vw);max-height:90vh;border:1px solid var(--line);paddin
      <button data-gallery="slide" aria-pressed="false">16∶9 宽屏</button>
     </div>
     <div class="galleryApply"><span id="galleryHint">两段点线和给定半宽 · 清晰</span><button id="tryGallery">用我的表试这个外观 →</button></div>
+    <div class="homePair" id="homePair" hidden><span>要保留两组误差棒？选入原表后核对每组响应、半宽和来源。</span><button id="tryPairs" type="button">按双组误差棒选表</button></div>
     <div id="carryCard" aria-live="polite"></div>
    </div>
   </div>
@@ -344,6 +346,21 @@ dialog{width:min(580px,96vw);max-height:90vh;border:1px solid var(--line);paddin
 </details>
 <div id="sourceRenewed" hidden></div>
 <div id="sameSource" class="row" hidden><span id="sameInfo"></span><div class="toolbar"><button id="pinB">固定 B 为新参照</button><button id="exitCompare" class="link">取消比较</button></div></div>
+<section id="brief" aria-label="本次要求与当前结果" hidden>
+ <div class="brief-main">
+  <div class="brief-copy">
+   <div class="brief-title"><b id="briefTitle">本次要求</b><span id="briefStatus" role="status"></span></div>
+   <div id="briefText"></div>
+  </div>
+  <div class="brief-tools">
+   <button type="button" id="pairLaunch" class="primary" hidden>核对双组误差棒</button>
+   <button type="button" id="onlyResponse" hidden>仅画两组原值</button>
+   <button type="button" id="repairGoal" hidden></button>
+   <button type="button" id="editGoal">设置要求</button>
+  </div>
+ </div>
+ <div id="briefSteps"></div>
+</section>
 <div id="purposeBar">
  <div class="purposeGroup"><strong id="purposePrompt">用途</strong><div id="purposes" aria-label="用途组合"></div></div>
  <div id="purposeNote"></div>
@@ -734,8 +751,18 @@ dialog{width:min(580px,96vw);max-height:90vh;border:1px solid var(--line);paddin
 </div>
 <div class="buttons"><button id="save" disabled>保存计划</button><button id="draw" class="primary" disabled>用 Origin 绘制并保存 OPJU</button></div></div>
 </article>
-<div class="out box" id="result" hidden aria-live="polite"><div class="row"><h2 id="status"></h2><button id="folder" class="link">打开结果目录</button></div><p id="msg"></p><div class="chips" id="downloads"></div>
+<div class="out box" id="result" hidden aria-live="polite"><section id="priorReceipt" hidden></section><div class="row"><h2 id="status"></h2><button id="folder" class="link">打开结果目录</button></div><p id="msg"></p><div class="chips" id="downloads"></div>
 <p class="dim" id="totalTime" hidden></p>
+<div id="receiptGoal" hidden></div>
+<div id="visualDecision" hidden></div>
+<details id="savedWidths" class="goalReceipt" hidden><summary id="savedWidthsTitle">查看半宽与原行</summary>
+ <div id="savedWidthsData"></div>
+</details>
+<section id="nextBlock" hidden>
+ <h3 id="nextHeading">另一版</h3><p id="nextHint"></p>
+ <div class="row"><button type="button" id="previewSecond" class="primary">核对第二版</button>
+  <button type="button" id="skipSecond">只保留第一版</button></div>
+</section>
 <section id="savedLight" aria-label="已保存的光学换算" hidden></section>
 <details id="savedInverse" class="inversePanel" hidden>
  <summary id="savedInverseTitle">查看本次逐样结果与质控</summary>
@@ -781,6 +808,56 @@ dialog{width:min(580px,96vw);max-height:90vh;border:1px solid var(--line);paddin
 <dialog id="specimenZoom" aria-labelledby="specimenTitle">
  <div class="row"><h2 id="specimenTitle">放大试排</h2><button id="shrinkSpecimen">返回成品对照</button></div>
  <p class="small" id="specimenNote"></p><div id="specimenPages"></div>
+</dialog>
+<dialog id="goalDialog" aria-labelledby="goalCaption" class="taskDialog">
+ <div class="row"><h2 id="goalCaption">这次必须满足什么</h2><button type="button" id="cancelGoal" class="link">返回</button></div>
+ <p class="dim" id="priorGoal"></p>
+ <div class="briefForm">
+  <label>图中内容<select id="wantShape">
+   <option value="">保留现有内容要求</option><option value="dual">两个响应，各用自己的绝对半宽</option>
+   <option value="raw">两个响应，只画原始散点</option><option value="partitioned">按样品和圈次分轨，只画点</option>
+   <option value="free">解除内容限制，自己选图型</option>
+  </select></label>
+  <label>实际用色<select id="wantColor"><option value="">不限颜色</option><option value="black">全部用黑色</option><option value="color">至少一组有彩色</option></select></label>
+  <label>图幅<select id="wantPage"><option value="">不限图幅</option><option value="origin_default">Origin 默认页</option><option value="85mm">85 mm 单栏</option><option value="16:9">16∶9 宽屏</option></select></label>
+  <label>选定文件<select id="wantFiles"><option value="">不限格式</option><option value="pdf">PDF</option><option value="png">PNG</option><option value="both">PNG 和 PDF</option></select></label>
+ </div>
+ <label class="checks"><input type="checkbox" id="wantProject">我需要可编辑的 OPJU 工程</label>
+ <p class="small" id="wantProjectNote"></p>
+ <div class="goalEdition">
+  <label>还要另一个版本吗<select id="wantNext"><option value="">只交付本版，仍可比较</option>
+   <option value="talk">还要一份彩色宽屏 PNG</option><option value="paper">还要一份黑白单栏 PDF</option>
+  </select></label>
+  <p class="small" id="wantNextNote"></p>
+ </div>
+ <p id="goalWarning" role="status"></p>
+ <div class="row"><button type="button" id="clearGoal">解除全部要求</button><button type="button" class="primary" id="applyGoal">确认要求</button></div>
+</dialog>
+<dialog id="pairsDialog" aria-labelledby="pairsCaption" class="taskDialog">
+ <div class="row"><h2 id="pairsCaption">核对两组逐点误差棒</h2><button type="button" id="exitPairs" class="link">返回选图</button></div>
+ <p id="pairsIntro"></p>
+ <div class="pair-columns" id="pairColumns"></div>
+ <button type="button" class="pairBoth" id="bothSymmetric">确认两组均为逐点对称绝对半宽</button>
+ <details id="pairRecords"><summary id="pairsOriginal">核对原表、重合与上下端点</summary>
+  <p id="pairsAudit"></p>
+  <div class="paired-grid" tabindex="0" aria-label="候选半宽与原始行"><table id="pairsTable"></table></div>
+  <div id="pairPager" class="row" hidden><button type="button" id="pairPrev">上页</button><span id="pairIndicator"></span><button type="button" id="pairNext">下页</button></div>
+ </details>
+ <div class="pair-settings">
+  <label class="checks"><input id="pairPaper" type="checkbox">要求黑白单栏 PDF（85 mm）</label>
+  <label class="checks"><input id="pairProject" type="checkbox">需要 OPJU</label>
+  <label class="checks"><input id="pairTalk" type="checkbox">还要组会彩色宽屏 PNG</label>
+ </div>
+ <p id="pairNotice" class="small"></p>
+ <div class="row bottomActions"><span id="pairState" role="status"></span>
+  <button type="button" id="acceptPairs" class="primary">采用两组并复核</button>
+ </div>
+</dialog>
+<dialog id="secondDialog" class="taskDialog" aria-labelledby="secondHeading">
+ <div class="row"><h2 id="secondHeading">核对另一版</h2><button id="cancelSecond" type="button" class="link">取消第二版</button></div>
+ <p id="secondIntro"></p><div id="secondPlot"></div>
+ <div id="secondChecks"></div><p id="secondIssue" role="alert"></p>
+ <div class="row"><button id="approveSecond" type="button" class="primary" disabled>单独确认第二版</button></div>
 </dialog>
 <dialog id="confirmDialog"><h2>确认本次 Origin 绘图</h2><dl class="summary" id="review"></dl><p class="small">将启动独立的 Origin 实例。若已有 Origin 工程打开，本次不会继续。请勿在运行中操作该实例。</p><div class="row"><button id="cancel">返回调整</button><button id="go" class="primary">确认并开始绘制</button></div></dialog>
 <dialog id="sourceDialog"><h2>核对原始记录</h2><p id="sourceName"></p>
@@ -1643,7 +1720,7 @@ function verifyProposal(p,choice){
  set('proposalNote',matches?(st.proposal.resumed_from?'已复核上一版 · 本次需重新确认':st.sample_review?(p.job?'随包模拟示例 · 可核对配方、切换方向与风格':'随包模拟示例 · 可查看配对、改图型和换风格'):same):'方案已调整 · 请复核设置')
 }
 function choose(){
- if(jobMode())return addOpticalChoice(jobChoices());
+ if(jobMode())return requestGoals(addOpticalChoice(jobChoices()));
  const y=ys().map(e=>e.value);
  const c={x:$('x').value,y:seriesCount===1?y[0]:y,data_kind:$('dataKind').value,preset:style,formats:formats==='both'?['png','pdf']:[formats]};
  if(seriesCount>1){
@@ -1678,9 +1755,10 @@ function choose(){
  if(roleReview&&$('roleAck').checked){
   c.acknowledge_similar_roles=true;c.similar_roles_sha256=roleReview.hash
  }
- return addOpticalChoice(c)
+ return requestGoals(addOpticalChoice(c))
 }
 function unavailable(msg,bad=false){
+ if(st?.source&&!$('work').hidden)conflictNotice(choose());
  set('kindHint',bad?'当前设置未通过核对':'待补齐选项');
  $('traceBar').hidden=true;
  $('widthCheck').hidden=true;$('widthTable').replaceChildren();
@@ -1702,6 +1780,7 @@ function unavailable(msg,bad=false){
 }
 function update(delay=130){
  if(busy||!st?.source)return;
+ $('work').classList.remove('finished','editionResult');
  resetConflictView();
  clearTimeout(timer);const seq=++sequence;plan=null;problem();syncFit();showUnits();
  syncOptical();
@@ -1726,7 +1805,7 @@ function update(delay=130){
  const c=choose();set('kindTag',c.data_kind==='MEASURED'?'实验测量':c.data_kind==='PROCESSED'?'已处理实验数据':c.data_kind==='SIMULATED'?'模拟数据':'类别待确认');
  refreshReorder(c);
  earlyVariableHint(c);lightFeedback(c);
- beginRefresh(c);
+ beginRefresh(c);goalTrack(c);
  if(mappingWait)return unavailable('请先完成选列并核对外观。不会把旧样式自动套给新样品。',true);
  const studyIssue=studyGap(c);
  if(studyIssue)return unavailable(studyIssue);
@@ -1737,6 +1816,8 @@ function update(delay=130){
  }else{
  if(grouped()&&(!c.group_by||c.group_values.length<2||c.group_values.some(v=>!v)))return unavailable('请选择样品列，再逐组指定原文与图例。');
  if(!c.data_kind)return unavailable('请先核实数据类别。');
+ if([...xs(),...ys()].some(sel=>!sel.value)&&userGoal?.errors==='dual'&&pairAvailable(c))
+  return unavailable('两组候选已就绪。请先核对两组原列和半宽，或手动选择。');
  if([...xs(),...ys()].some(sel=>!sel.value))return unavailable($('structureChoices').hidden||$('guide').hidden?
   '请为每个系列选择坐标列。':'本表已有组合建议。请先采用坐标与分组，或手动选列。');
  if(paired()&&!c.x_quantity)return unavailable('请输入各组共用的 X 量名，如时间或电位。');
@@ -1748,7 +1829,12 @@ function update(delay=130){
  if(chartKind!=='scatter'&&!c.connect_reason)return unavailable('请填写连线依据并确认按原始行序连接。');
  if(chartKind!=='scatter'&&!c.connect)return unavailable(c.segments?.length?
   '已保留连线依据。请核对各段首末行，再勾选按原序连接。':'已保留连线依据。请核实原始顺序并勾选连接。');
- if($('useWidth').checked&&halfWidths().some(k=>['Column','Unit','Source','Meaning'].some(f=>!$('width'+f+k).value.trim())))return unavailable('请为每组补充半宽列、单位、来源和定义，或关闭误差棒。');
+ if($('useWidth').checked&&halfWidths().some(k=>['Column','Unit','Source','Meaning'].some(f=>!$('width'+f+k).value.trim()))){
+  const todos=goalTodo(c);
+  unavailable(todos.length?'仍缺　'+todos.map(x=>x[0]).join('、')+'。可先存为草稿。':'请补充半宽列、单位、来源和定义。');
+  if(c.error_columns&&c.y.every(Boolean))auditPartial(c,seq,delay);
+  return
+ }
  if(kinetic()){const pending=kineticIssue(c);if(pending)return unavailable(pending)}
  if(!kinetic()&&hasScreen()&&!$('fitScope').value)return unavailable('请确认标准范围，含未知样的混合表应按角色筛选。');
  if(!kinetic()&&hasScreen()&&!c.all_standards&&(!c.role_column||!c.standard_value))return unavailable('请选择角色列，并填写代表标准的原文。');
@@ -1761,7 +1847,10 @@ function update(delay=130){
    const p=await queuePicture(c,seq);if(seq!==sequence||!p)return;
    if(p.style.preset!==style||p.delivery.formats.join(',')!==c.formats.join(','))throw Error('风格或格式与确认方案不一致，请重新选择。');
    if(p.delivery.page!==$('pageWidth').value)throw Error('页宽与当前选择不符，请重试。');
-   verifyProposal(p,c);verifyLook(p);plan=p;pens(p);drawCards(p);updateLabState();
+   verifyProposal(p,c);verifyLook(p);plan=p;
+   if(p.requirement_anchor)seedGoal=goalCopy(p.requirement_anchor);
+   if(p.token&&p.errors)unfinishedWidths=false;
+   goalTrack(c,p);pens(p);drawCards(p);updateLabState();
    if(refStyle)set('labStatus','正在使用 '+refName+' · v'+refStyle.version+'。');
    fitDisplay(p);widthDisplay(p);if(!p.job)traceDisplay(p);jobDisplay(p);studyDetails(p);showOptical(p);$('chart').removeAttribute('hidden');$('empty').hidden=true;
    set('chartTitle',chartHeading(p,$('presetBadge').textContent));
@@ -1776,7 +1865,14 @@ function update(delay=130){
     set('summary','比较中 · 采用一版后再确认');
     set('detail','两份草图都没有执行许可。图页、点线和字号以实际导出为准。')
    }
-   $('save').disabled=!!anchor;$('draw').disabled=!!anchor||!!p.native_issue||!st.native;
+   const mismatch=p.requirement_check&&!p.requirement_check.matched;
+   $('save').disabled=!!anchor||!p.token||!!mismatch;
+   $('draw').disabled=$('save').disabled||!!p.native_issue||!st.native;
+   if(mismatch){
+    set('summary','当前试排与要求不同 · 尚不可提交');
+    set('detail',goalDiffText(p.requirement_check,p));set('kindHint','请在上方修正差异或确认更改要求');
+    if(st.proposal)set('proposalNote','原要求已保留 · 请核对差异')
+   }
    if(p.job)set('kindHint',p.corrected_rows?'同组端点校正 · 散点':p.optical?'仅换算吸光度 · 散点':'仅原始吸光度 · 散点');
    recordPicture(p);preview();firstFrameReady(p);timingReady(seq,p);
  }catch(e){
@@ -1912,12 +2008,14 @@ async function load(kind,file,supplied=null){
   showShape('shared');$('traceDetails').open=false;resetWidths();resetFit();$('fitDetails').open=false;
   initialChoice='';explicitUnits={};$('proposalNote').hidden=true;
   clearFinish();$('saveFinish').checked=false;
-  acceptedSource(s,kind,file);startFrameTimer(loadedAt);
+  resetRequirements(data,kind,file);$('work').classList.remove('editionResult');
+   acceptedSource(s,kind,file);startFrameTimer(loadedAt);
   if(st.proposal){prefillProposal(st.proposal);return}
   if(kind==='range'&&$('bookJob').checked){
    fillJob({},[]);return
   }
-  if(st.draft_issue)announce('当前选区与草稿选项不兼容，未套用草稿。'+st.draft_issue,true);
+  if(st.retained_requirements&&!st.proposal)announce('明确要求已保留。原表已重新读取，请核对原始列、分组和方法。');
+   if(st.draft_issue)announce('当前选区与草稿选项不兼容，未套用草稿。'+st.draft_issue,true);
   const sample=st.workbook_demo&&s.cell_range===st.table_ranges?.[s.sheet]?s.sheet:'';
   const widths=st.widths_demo===true||sample==='升降温';
   const channels=st.channels_demo===true||sample==='传感器',cycle=st.cycle_demo===true||widths;
@@ -1972,7 +2070,18 @@ for(const b of document.querySelectorAll('[data-load]'))b.onclick=()=>{
   $('csvfile').value='';$('csvfile').click()
  }else load(b.dataset.load)
 };
-$('useWidth').onchange=()=>{if(!$('useWidth').checked)resetWidths();update(0)};
+$('useWidth').onchange=()=>{
+ if(!$('useWidth').checked){
+  if(unfinishedWidths||userGoal?.errors==='dual'||plan?.errors||confirmedSeries?.widths){
+   $('useWidth').checked=true;openGoals();$('wantShape').value='raw';
+   set('goalWarning','改成原始散点会移除本次两组半宽、来源和定义，旧版记录不受影响。');return
+  }
+  resetWidths()
+ }else if(seriesCount===2&&userGoal?.errors!=='dual'){
+  const g=goalCopy(userGoal);g.errors='dual';reviseGoal(g)
+ }
+ update(0)
+};
 for(const k of ['','2']){
  $('widthColumn'+k).onchange=()=>{
   delete explicitUnits['width'+k];delete explicitUnits.error_unit;
@@ -2066,6 +2175,7 @@ $('draw').onclick=()=>{
    ['风格',$('presetBadge').textContent+' · 源自'+label[p.style.preset]+' v'+p.style.revision]];
  if(st.proposal?.from_snapshot)show.splice(1,0,['数据来源','使用归档输入快照，不含外部原件的后续更新。请确认本次确实使用归档数据。']);
  if(st.proposal?.local_draft)show.splice(1,0,['本机草稿','已重读整份输入文件，以下为本次补充后重新核对的选择。']);
+ briefApproval(p,show);
  if(p.style.style_ref)show.push(['版本摘要',p.style.style_ref.sha256.slice(0,16)]);
  if(!p.legend)show.push(['数据样式',penText(p.style,chartKind)]);
  if(p.style.fit_line)show.push(['拟合线',penText(p.style.fit_line,'line')]);
@@ -2121,36 +2231,72 @@ function showChecks(receipt){
  }
  $('fileChecks').open=false;$('fileChecks').hidden=false
 }
-async function submit(action){
- if(!plan||busy||anchor||!plan.token)return;$('confirmDialog').close();lock(true);problem();
- const submitted=plan.inverse?{plan_id:plan.plan_id,inverse:plan.inverse,optical:plan.optical}:null;
- const submittedOptical=plan.optical?{plan_id:plan.plan_id,optical:plan.optical,job:plan.job,job_rows:plan.job_rows,inverse:plan.inverse}:null;
+async function submit(action,second=null){
+ if(busy||anchor||(!second&&!plan?.token))return;
+ const current=second?second.preview:plan;
+ if(!current||current.requirement_check?.matched===false)return;
+ $('confirmDialog').close();lock(true);problem();
+ const submitted=current.inverse?{plan_id:current.plan_id,inverse:current.inverse,optical:current.optical}:null;
+ const submittedOptical=current.optical?{plan_id:current.plan_id,optical:current.optical,job:current.job,job_rows:current.job_rows,inverse:current.inverse}:null;
+ clearEditionView();
+ if(second)rememberFirst(second.from.receipt);
+ $('work').classList.toggle('editionResult',!!second);
+ $('indexPath').value='';$('continueRoot').value='';
+ $('itemLinks').replaceChildren();$('checkList').replaceChildren();$('actual').removeAttribute('src');$('actualCorrected').removeAttribute('src');
  clearLightReview(true);
  clearSavedInverse();
  $('publishedView').hidden=true;$('compare').disabled=true;$('takeaway').hidden=true;
  $('result').hidden=false;$('folder').hidden=true;$('downloads').replaceChildren();set('status','正在核对本次任务');$('status').className='spin';
  $('fileChecks').hidden=true;
- set('msg',action==='native'?'正在调用 Origin，请等待重开与编辑验证完成。':'正在写入计划，不启动 Origin。');set('path',plan.target);
- let start=Date.now();$('totalTime').hidden=true;
+ set('msg',action==='native'?'正在调用 Origin，请等待重开与编辑验证完成。':'正在写入计划，不启动 Origin。');set('path',second?'第二版 · 正在重新核对，尚未交付':current.target);
+ const start=Date.now();let confirmed=null;$('totalTime').hidden=true;
  try{
-  const submitBody={token:plan.token,plan_id:plan.plan_id,action};
-  if(st.browser_import)submitBody.browser_sha256=await originalDigest();
-  let r=await api('submit',submitBody);plan=null;
+  const submitBody=second?{...await editionParams(second.from),action,second_id:current.plan_id,preview_id:second.preview_id}:
+    {token:current.token,plan_id:current.plan_id,action};
+  if(!second&&st.browser_import)submitBody.browser_sha256=await originalDigest();
+  let r=await api(second?'edition-confirm':'submit',submitBody);plan=null;
+  if(r.status==='running')set('path',r.folder);
   if(st.proposal)set('proposalNote',action==='native'?'已确认 · 正在绘制':'正在保存计划');
   while(r.status==='running'){set('status','正在处理　'+Math.floor((Date.now()-start)/1000)+' 秒');await new Promise(ok=>setTimeout(ok,900));r=await api('status')}
   const outcome=r.status==='done'?(action==='native'?'工程已生成 · 待目检':'离线计划已保存'):'任务未完成';
-  $('folder').hidden=!st.can_open_folder;set('status',outcome);
+  if(r.status==='done'){
+   if(r.plan_id!==current.plan_id||r.action!==action||second&&r.edition_of!==second.from.run_id){
+    throw Error('回执未对应刚刚确认的版本，不能将其当作本版交付。')
+   }
+   confirmed=r
+  }
+  $('folder').hidden=!st.can_open_folder;set('status',(second?'第二版 · ':'')+outcome);
   if(st.proposal)set('proposalNote',outcome);
   set('msg',r.status==='failed'?describeFailure(r):r.message);set('path',r.folder);
   if(r.status==='done'){
    $('totalTime').hidden=false;
    set('totalTime',(action==='native'?'确认绘制至回执':'保存计划至回执')+' '+((Date.now()-start)/1000).toFixed(1)+' 秒，含来源核对与状态查询。');
    showChecks(r);
-   presentResult(r);showDelivery(r);
+   presentResult(r);showDelivery(r);editionReceipt(r,current);
+   reviewDelivery(r,$('visualDecision'),false);
    savedInverse(r,submitted);savedOptical(r,submittedOptical);
    if(action==='plan')set('summary','已保存离线计划 · 未生成工程或图件')
   }else set('summary','任务未完成 · 无可交付文件');
- }catch(e){if(st.proposal)set('proposalNote','未完成提交');set('status','未完成提交');set('msg',e.message+'。请核对来源及任务状态，勿重复提交。')}
+ }catch(e){
+  if(confirmed){
+   // A display failure cannot roll back an independently confirmed publication.
+   const delivered=action==='native'?'工程已生成 · 待目检':'离线计划已保存';
+   clearEditionView();
+   if(second)rememberFirst(second.from.receipt);
+   const message='部分回执未能显示。请在本次目录打开 result.html 核实内容，勿重复提交。';
+   set('status',(second?'第二版 · ':'')+delivered);set('msg',message);
+   set('summary',delivered);set('path',confirmed.folder);
+   if(st.proposal)set('proposalNote',delivered);
+   return
+  }
+  if(second){
+   set('path','第二版没有已核实的交付目录。');
+   set('summary','第二版未确认完成，第一版独立保留。')
+  }
+  const title=second?'第二版未完成':'未完成提交';
+  if(st.proposal)set('proposalNote',title);
+  set('status',title);
+  set('msg',editionMessage(e,!!second)+'请核对来源及任务状态，勿重复提交。')}
  finally{
   $('status').className='';lock(false);$('save').disabled=$('draw').disabled=true;
   set('detail','重新选择风格或格式可另存新版');updateLabState();
@@ -2160,6 +2306,7 @@ async function submit(action){
    for(const el of document.querySelectorAll('button,input,select,textarea'))el.disabled=true;
    for(const el of $('takeaway').querySelectorAll('button,input'))el.disabled=false;
    $('continueRoot').disabled=false;$('preparedFolder').disabled=false;
+    for(const el of $('savedWidths').querySelectorAll('button'))if(el.dataset.usable==='yes')el.disabled=false;
    set('detail',action==='plan'?'请在下方查看本次计划状态与记录。':'可在下方查看结果，图件仍需目检。')
   }
   $('result').scrollIntoView({block:'start'})
@@ -2194,5 +2341,8 @@ $('close').onclick=async()=>{
 /*__CONTINUE_JS__*/
 /*__RESPONSE_JS__*/
 /*__OPTICAL_JS__*/
+/*__GOALS_JS__*/
+/*__PAIRS_JS__*/
+/*__EDITION_JS__*/
 window.addEventListener('resize',()=>preview());load('state');
 </script></body></html>

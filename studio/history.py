@@ -101,6 +101,9 @@ def _verify_snapshot(folder,plan,request,missing):
     data=plan["data_analysis"]
     source=folder/snapshot_name(data)
     options=deepcopy(request)
+    intent=options.pop("requirements",None)
+    require(("requirements" in request)==("requirements" in plan) and
+            digest(intent)==digest(plan.get("requirements")),"历史明确要求与确认记录不一致")
     if missing:
         for field in ("style_ref","style_overrides","style_order"):
             options.pop(field,None)
@@ -154,6 +157,10 @@ def _verify_snapshot(folder,plan,request,missing):
         scope["similar_roles_sha256"]=request["similar_roles_sha256"]
     if missing:
         _reconstruct_look(plan,fresh,request)
+    if intent is not None:
+        from .requirements import evaluate, validate
+        fresh["requirements"]=validate(intent)
+        require(evaluate(fresh)["matched"],"历史计划与明确要求不一致")
     body={k:v for k,v in fresh.items() if k not in ("digests","plan_id")}
     require(digest(body)==plan["plan_id"] and
             digest(body)==digest({k:v for k,v in plan.items() if k not in ("digests","plan_id")})
@@ -430,6 +437,13 @@ def _inspect(runs,run_id,details):
         if details:
             result["diagnostics"]=review_only
     if details:
+        if "requirements" in plan:
+            from .requirements import evaluate
+            result["requirements"]=deepcopy(plan["requirements"])
+            result["requirement_check"]=evaluate(plan)
+            if marker["action"]=="native":
+                result["requirement_check"]["pending_native"]=False
+                result["requirement_check"]["actual"]["opju"]=True
         result.update(source_name=data["name"],sheet=data.get("sheet"),cell_range=data.get("cell_range"),
                       labels=[item["label"] for item in chart.get("legend",[])],
                       recipe_sheet=data.get("job",{}).get("recipe_sheet"),recipe_range=data.get("job",{}).get("recipe_range"),
@@ -574,6 +588,7 @@ def relink(studio,runs,run_id,*,browser_sha256=None,replacement_preset=None,expe
         studio.source=candidate.source
         studio.session_id=candidate.session_id
         studio.proposal=(studio.session_id,proposal)
+        studio.bind_requirements(proposal)
         studio._confirmed=None
         return seed
     except FAILURES as exc:

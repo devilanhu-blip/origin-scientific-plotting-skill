@@ -3,6 +3,7 @@ from copy import deepcopy
 import re
 
 from .agent_entry import prepare
+from . import width_advice, requirements
 from .calibration import ROLE_ACK
 from .choices import _number, column_kind, purpose_defaults, quantity_title
 from .half_width import FIELDS as ERRORS
@@ -170,7 +171,7 @@ def _rank_scan(source,given,columns,ordered):
 def suggestions(source, given=None, *, included=None):
     """Return alternatives only. Column order, monotonicity and filenames are not intent."""
     given=given or {}
-    result = dict(x=[], y=[], stages=[], excluded=[], choice={}, groups=[],evidence=[],decisions=[],structures=[])
+    result = dict(x=[], y=[], stages=[], excluded=[], choice={}, groups=[],evidence=[],decisions=[],structures=[],dual_widths=[])
     if not source:
         return result
     if isinstance(given.get("job"),dict):
@@ -276,6 +277,7 @@ def suggestions(source, given=None, *, included=None):
             choice["y_quantity"] = "电压"
         result["groups"].append(dict(choice=choice,unit=cols[0]["unit"],
                                      reason="原列单位相同，请确认量名、图例和是否需要共同比较。"))
+    result["dual_widths"]=width_advice.suggestions(source,given,result["groups"])
     if source.get("format")=="xlsx" and not source.get("cell_range"):
         result["decisions"]=[dict(field="sheet",reason="请选择可见工作表。"),
                              dict(field="cell_range",reason="请明确含表头的值区。")]
@@ -345,9 +347,20 @@ def _draft(studio, request):
     choice = deepcopy({k:v for k,v in request.items() if k not in BINDINGS})
     if source.get("simulated"):
         choice.setdefault("data_kind","SIMULATED")
+    if "requirements" in choice:
+        requirements.validate(choice["requirements"])
+    partial=width_advice.normalize(choice)
     # Validate UI field types even if the workbook is still waiting for a region.
     request_for(dict(source,format="csv"),choice)
-    problems = list(validate_options(choice))
+    checked=dict(choice)
+    checked.pop("requirements",None)
+    if partial:
+        checked.pop("error_columns")
+        # The draft's actual paired style is checked by _style. A plain-axis
+        # validation pass cannot determine compatibility with a two-error preset.
+        for name in ("style_order","style_ref","style_overrides"):
+            checked.pop(name,None)
+    problems = list(validate_options(checked))
     if problem := validate_kind(source,choice):
         problems.append(problem)
     check_connection(choice,problems)
@@ -374,7 +387,8 @@ def _draft(studio, request):
         require(source.get("range_sha256") and source["range_sha256"]==request["expected_range_sha256"],
                 "选区与草稿摘要不一致")
     waiting = book and not source.get("cell_range")
-    bound = dict(choice,expected_sha256=source["sha256"]) if waiting else request_for(source,choice)
+    tasks=[] if waiting else width_advice.tasks(source,choice)
+    bound = dict(checked,expected_sha256=source["sha256"]) if waiting else request_for(source,checked)
     if "phases" in choice and "y" not in choice and "labels" in choice:
         values=choice["labels"]
         require(len(values)==2,"双列阶段需要两个样品名称")
@@ -407,6 +421,20 @@ def _draft(studio, request):
                 delivery=dict(page=choice.get("page","origin_default"),formats=deepcopy(choice.get("formats",["png","pdf"]))))
     if purpose:
         seed["purpose"]=purpose
+    if "requirements" in choice:
+        seed["requirements"]=deepcopy(choice["requirements"])
+        if result["plan"] and not partial:
+            check=requirements.evaluate(result["plan"],choice["requirements"])
+            seed["requirement_check"]=check
+            unmet=requirements.diagnostics(check)
+            seed["missing"].extend(d["location"] for d in unmet)
+            seed["diagnostics"].extend(unmet)
+        else:
+            seed["requirement_check"]=dict(matched=False,actual=None,differences=[],
+                                            pending_native=bool(choice["requirements"].get("opju")))
+    if tasks:
+        seed["error_tasks"]=tasks
+        seed["missing"].extend(k for task in tasks for k in task["missing"])
     if saved:
         seed.update(preset=saved["preset"],preset_name=saved["name"])
         seed["choice"]["preset"] = saved["preset"]
@@ -470,10 +498,13 @@ def _draft(studio, request):
 def draft(studio,request):
     """Build a display-only seed. Never create an offer or import an execution backend."""
     studio.cancel()
+    if isinstance(request,dict):
+        studio.check_draft_intent(request)
     studio.proposal = None
     try:
         seed = _draft(studio,request)
     except SourceError as exc:
         raise ChoiceError(str(exc),diagnostics=[exc.diagnostic]) from exc
     studio.proposal = (studio.session_id,deepcopy(seed))
+    studio.bind_requirements(seed)
     return seed

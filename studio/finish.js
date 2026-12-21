@@ -26,11 +26,15 @@ function structureCaption(item){
 function showStructureCards(src,s,given){
  if(!s.structures?.length||plan||anchor||refStyle||chartKind!=='scatter'||hasScreen()||
     $('useWidth').checked||$('segmentMode').value||st.proposal&&!st.proposal.draft||
-    Object.keys(given).some(k=>!['x','y','formats','page','preset','data_kind','x_unit','y_unit','y_quantity'].includes(k)))return false;
+    given.kind&&given.kind!=='scatter'||given.connect===true||
+    Object.keys(given).some(k=>!['x','y','formats','page','preset','data_kind','x_unit','y_unit','y_quantity',
+      'kind','connect','requirements'].includes(k)))return false;
  const selectedX=$('x').value,selectedY=ys().map(s=>s.value);
  const cards=s.structures.filter(v=>{
   const c=v.choice;
   if(!c||v.truncated||v.missing?.length||!c.x||!c.y)return false;
+  const intent=given.requirements;
+  if(intent?.errors==='dual'||intent?.structure&&intent.structure!==(v.mode==='raw'?'shared':v.mode))return false;
   if(v.sha256!==src.sha256||v.range_sha256&&v.range_sha256!==src.range_sha256)return false;
   if(selectedX&&selectedX!==c.x)return false;
   return selectedY.every((header,i)=>!header||header===[c.y].flat()[i])
@@ -163,7 +167,7 @@ async function renderFinishes(alsoDaily=false){
       next.delivery.page!==item.page||next.delivery.formats.join()!==item.formats.join()){
     throw Error('本表、分析或交付已变化。请重新核对。')
    }
-   const p={...current,style:next.style,delivery:next.delivery};
+   const p={...current,style:next.style,delivery:next.delivery,requirement_check:next.requirement_check};
    const key=JSON.stringify([signature(p),item.page,item.formats]);
    if(seen.has(key)){panel.remove();continue}
    seen.add(key);
@@ -180,9 +184,18 @@ async function renderFinishes(alsoDaily=false){
     $('specimenZoom').showModal();$('specimenZoom').scrollTop=0
    };
    panel.append(zoom,makePart('p','finishDesc',purposeFacts(p,item)));
+    if(p.requirement_check){
+     const fits=p.requirement_check.matched;
+     panel.append(makePart('div',fits?'goal-match':'goal-conflict',fits?'符合当前图件要求':'可比较 · '+goalDiffText(p.requirement_check,p)))
+    }
+    const pens=penEntries(p);
+    const widths=p.errors?'　·　两组误差棒':p.error?'　·　含误差棒':'　·　无误差棒';
+    panel.append(makePart('p','finishDesc',pens.map(v=>v.name+' '+v.pen.color).join('　')+widths));
    const hold=st.native&&next.native_issue;
    const cap=hold?'原生条件待核实':st.native?'确认后含 OPJU · '+graphs.length+' 个图页':'当前只存计划 · 拟出 '+graphs.length+' 个图页';
    panel.append(makePart('p','finishFiles',cap));
+    panel.append(makePart('p','finishDesc',(st.native?'交付　':'拟出　')+p.delivery.files.join('、')+
+      (item.formats.length===1?'。'+(item.formats[0]==='pdf'?'PNG':'PDF')+' 仅供核验。':'')));
    if(hold)panel.append(makePart('small','finishBlocked',next.native_issue));
    const take=makePart('button','primary','采用'+item.title);
    take.disabled=!!hold;

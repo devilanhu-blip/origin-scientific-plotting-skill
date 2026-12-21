@@ -10,7 +10,7 @@ const tasksForPicker={
 };
 let entryGoal='',homeIntent='',comparisonView='page',zoomSide='',pendingHistory=false;
 function clearHomeChoice(){
- homeIntent='';galleryIntent='';pendingHistory=false
+ homeIntent='';galleryIntent='';pendingHistory=false;homeShape=''
 }
 function chooseLocal(goal=''){
  homeIntent=goal;$('csvfile').value='';$('csvfile').click()
@@ -34,7 +34,8 @@ $('selectForResume').onclick=()=>{
 function showGallery(key){
  const sample=galleries[key];if(!sample)return;
  set('galleryHint',sample.desc);
- set('tryGallery',key==='slide'?'用我的表试宽屏与汇报配色 →':'用我的表试这个外观 →');
+ $('homePair').hidden=key!=='dual';
+ set('tryGallery',key==='dual'?'只借外观，选择表格 →':key==='slide'?'用我的表试宽屏与汇报配色 →':'用我的表试这个外观 →');
  for(const btn of $('galleryNav').children)btn.setAttribute('aria-pressed',String(btn.dataset.gallery===key));
  const graph=$('galleryGraph');graph.src=sample.source;graph.alt='Origin 导出的模拟'+sample.title;
  const panel=$('carryCard');panel.replaceChildren();

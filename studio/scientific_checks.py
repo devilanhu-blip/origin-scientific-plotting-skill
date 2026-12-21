@@ -355,15 +355,15 @@ def samples(snapshot,q):
         else:
             continue
         ec=lookup(snapshot,e.get("header"))
-        if not ec:
-            continue
         for field in ("header","source","definition"):
+            if not ec and (field=="header" or prefix=="error"):
+                continue
             value=e.get(field)
             if opposite(parent,identity(ec["quantity"] if field=="header" else value)):
                 where=("error_column" if field=="header" else "error_"+field) if prefix=="error" else prefix+"."+field
-                d=conflict(snapshot,ec,"SAMPLE_WIDTH",where,"样品半宽配对",value,name,
+                d=conflict(snapshot,ec or col,"SAMPLE_WIDTH",where,"样品半宽配对",value,name,
                            "请核对该样品对应的半宽列、来源和定义，不能交换误差父列。")
-                d.update(parent_header=name,error_header=ec["header"])
+                d.update(parent_header=name,error_header=ec["header"] if ec else None,field=where)
                 yield d
                 break
     for role in ("x","y"):

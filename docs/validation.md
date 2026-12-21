@@ -1,5 +1,9 @@
 # Validation record
 
+## v0.19.0-alpha.1 · Review paired error bars and deliver paper and talk editions separately
+
+Checks use simulated inputs on one Windows workstation. They cover incomplete error-bar evidence, source and label mismatches, changes of intent, color overrides, cancellation, separate paper and presentation receipts and local visual review. Native verification includes reopening editable projects and changing individual values and widths in copies. Offline plans contain no OPJU. Raw measurement conditions, usability outside this test group and portability to other hosts remain unverified.
+
 ## v0.18.1-alpha.1 · Check fitted optical limits, sample widths and cycle boundaries
 
 Simulated checks cover positive and negative optical slopes, nonzero residuals, exact and neighbouring limits, quality controls, cycle labels, paired widths, workbook offsets and earlier results. The native checks reopen each project, edit separate copies and restore the original. A changed optical input too close to a boundary for the live worksheet to resolve leaves estimates empty pending reimport. Label and method checks cover explicit conflicts only. This is a local Windows alpha with no claim of instrument or cross-machine validation.

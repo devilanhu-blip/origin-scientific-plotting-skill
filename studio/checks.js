@@ -351,11 +351,12 @@ function moveWidths(previous,order){
  restoreErrors(order.map(i=>previous.widths[i]),true);
  updateParents()
 }
-function exchangeSeries(i){
+function exchangeSeries(i,stacks){
  if(busy||anchor||mappingWait)return;
  if(phasedMode()){exchangePhaseSamples();return}
  const j=i+1,c=choose(),ids=sampleKeys(c),order=ids.map((_,k)=>k);
  if(j>=ids.length||new Set(ids).size!==ids.length)return;
+ rememberExchange(c,stacks);
  [order[i],order[j]]=[j,i];
  const exchange=fields=>{
   const a=fields[i],b=fields[j];

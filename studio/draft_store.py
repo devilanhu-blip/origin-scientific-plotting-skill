@@ -9,8 +9,10 @@ from copy import deepcopy
 from datetime import datetime, timezone
 
 from .calibration import ROLE_ACK
+from .choices import purpose_defaults
 from .drafts import draft
 from .selection import ChoiceError, KEYS, Studio, file_hash, redirected, require
+from .style_presets import StyleLibrary
 from .source import is_managed_csv
 from .workspace import root_path
 
@@ -34,7 +36,7 @@ def _directory(runs):
 
 
 def _choice(choice):
-    require(type(choice) is dict and not set(choice) - KEYS and not set(choice).intersection(ROLE_ACK),
+    require(type(choice) is dict and not set(choice) - KEYS - {"purpose"} and not set(choice).intersection(ROLE_ACK),
             "草稿只接受当前绘图选项，不包含路径、角色确认或执行许可。")
     require(len(_serialize(choice)) < LIMIT, "草稿内容过长。")
     def checked(value):
@@ -84,8 +86,51 @@ def _read(runs, draft_id):
     return data
 
 
-def _summary(draft_id, data, *, details=False):
-    q = data["choice"]
+def _safe_shape(q,missing):
+    """Display only bounded counts and known values, never names taken from the source."""
+    require(all(isinstance(q.get(k,{}),dict) for k in ("partition","phases","replicates","job")),
+            "草稿结构无效。")
+    y=q.get("y")
+    series=len(y) if isinstance(y,list) else (1 if y else None)
+    if "partition" in q:
+        series=len(q["partition"].get("groups",[])) or None
+    elif "phases" in q:
+        series=2*len(q["phases"].get("values",[])) or None
+    elif "job" in q:
+        series=2
+    elif "replicates" in q:
+        series=1
+    elif q.get("group_values") or q.get("segments"):
+        series=len(q.get("group_values") or q["segments"])
+    mode="none"
+    if q.get("replicates",{}).get("mode") in ("mean_sd","mean_sem"):
+        mode="stat"
+    elif "error_columns" in q:
+        mode="dual"
+    elif any(k.startswith("error_") for k in q):
+        mode="single"
+    require(isinstance(q.get("requirements",{}),dict),"草稿要求无效。")
+    if (any(k.startswith("error_") for k in missing) or
+            (q.get("requirements",{}).get("errors") in ("dual","single","stat") and mode=="none")):
+        mode="pending"
+    formats=q.get("formats",["png","pdf"])
+    kind=q.get("kind","scatter")
+    require(kind in ("scatter","line","linesymbol") and isinstance(formats,list)
+            and formats and all(f in ("pdf","png") for f in formats)
+            and q.get("page","origin_default") in ("origin_default","85mm","16:9")
+            and q.get("preset","clean") in ("clean","mono","talk"),"草稿显示选项无效。")
+    return dict(kind=kind,series=series,has_error=mode in ("single","dual","stat"),
+                error_mode=mode,formats=[f for f in ("png","pdf") if f in formats],purpose=q.get("purpose"))
+
+
+def _summary(runs,draft_id,data,*,details=False):
+    q=dict(data["choice"])
+    if "style_ref" in q:
+        style=StyleLibrary(runs).read(q["style_ref"])
+        require(q.get("preset",style["preset"])==style["preset"],"已选基准与固定预设不一致。")
+        q["preset"]=style["preset"]
+    if "purpose" in q:
+        q={**purpose_defaults(q["purpose"]),**q}
     result = dict(draft_id=draft_id, saved=data["saved"], status="draft",
                   pending=len(data["missing"]), format=data["source"]["format"],
                   page=q.get("page", "origin_default"), preset=q.get("preset", "clean"),
@@ -93,6 +138,13 @@ def _summary(draft_id, data, *, details=False):
                       ("phases", "双列分阶段"), ("partition", "样品分组"), ("replicates", "重复测量"),
                       ("segments", "分段"), ("standards_only", "标准点"), ("fit", "拟合"),
                       ("group_by", "分组")) if key in q), "坐标与图形"))
+    result.update(_safe_shape(q,data["missing"]))
+    if q.get("fit")=="arrhenius":
+        result["method"]="一级反应 · Arrhenius"
+    if "optical" in q:
+        result["method"]="透光率换算 · "+result["method"]
+    if "partition" in q and q["partition"].get("cycle_column"):
+        result["method"]="样品分圈"
     if details:
         result.update(note=data["note"], source=data["source"], missing=data["missing"],
                       x=q.get("x"), y=q.get("y"), has_style="style_ref" in q)
@@ -101,7 +153,7 @@ def _summary(draft_id, data, *, details=False):
 
 def detail(runs, draft_id):
     try:
-        return _summary(draft_id, _read(runs, draft_id), details=True)
+        return _summary(runs,draft_id,_read(runs,draft_id),details=True)
     except ChoiceError:
         raise
     except (OSError, TypeError, ValueError, RecursionError, OverflowError) as exc:
@@ -117,7 +169,7 @@ def recent(runs, *, offset=0, limit=6):
     items = []
     for name in names[offset:offset + limit]:
         try:
-            items.append(_summary(name, _read(runs, name)))
+            items.append(_summary(runs,name,_read(runs,name)))
         except (OSError, ChoiceError, TypeError, ValueError, RecursionError, OverflowError):
             items.append(dict(status="invalid", draft_id=name))
     return dict(entries=items, offset=offset, more=len(names) > offset + limit)
@@ -162,6 +214,7 @@ def save(studio, session, choice, *, note="", browser_sha256=None):
     studio.cancel()
     try:
         _choice(choice)
+        studio.check_draft_intent(choice)
         note = _note(note)
         fresh = _fresh(studio, session, browser_sha256)
         require(fresh.source.get("format") != "xlsx" or fresh.source.get("cell_range"),
@@ -181,7 +234,7 @@ def save(studio, session, choice, *, note="", browser_sha256=None):
                 "工作区或来源已变化，未保存草稿。")
         with (folder / (draft_id + ".json")).open("xb") as f:
             require(f.write(raw) == len(raw), "草稿没有写入完整。")
-        return _summary(draft_id, _read(studio.runs, draft_id), details=True)
+        return _summary(studio.runs,draft_id,_read(studio.runs,draft_id),details=True)
     except ChoiceError:
         raise
     except (OSError, TypeError, ValueError, OverflowError, RecursionError) as exc:
@@ -201,6 +254,7 @@ def restore(studio, runs, draft_id, *, session, browser_sha256=None):
         seed.update(local_draft=draft_id, draft_note=data["note"])
         studio.session_id, studio.source = fresh.session_id, fresh.source
         studio.proposal = (studio.session_id, deepcopy(seed))
+        studio.bind_requirements(seed)
         studio.linked_record = None
         studio._confirmed = None
         return seed

@@ -13,6 +13,10 @@ _RESPONSE=r"响应电压|响应电流|响应值|实测值|电压|电流|信号|�
 _WIDTH=r"对称绝对半宽|绝对半宽|误差半宽|半宽|误差棒|误差|偏移量|halfwidth|errorbar|error|width"
 _PROBE=r"探头|传感器|probe|sensor"
 _OFF=r"不是|并非|不来自|不使用|不用|不取|排除|而非|非|勿用|not|without"
+_OWNER_LINK=r"来自|取自|属于|归属|对应于?|适用于|用于|只供|仅供|采用|提供给|提供的?|给出的?|给定的?|记录的|测得的"
+_OWNER_NEGATED=re.compile(rf"(?:{_OFF}|不|没有|禁止|不得|不应|不能|不要|不允许|未)(?:{_OWNER_LINK})?$")
+_OWNER_PREFIX=re.compile(rf"(?:{_OWNER_LINK}|仪器|[,、:。;])$")
+_OWNER_SUFFIX=re.compile(rf"(?:{_PROBE}|{_RESPONSE}|{_WIDTH}|样|的|逐行|逐点|测量|给定|(?:模拟)?仪器|提供|对应|记录|而非|[,、:。;])")
 _CROSS=re.compile(r"(?:不同|跨|两个)(?:探头|通道|电极|传感器)(?:之间|间)?(?:也|要|仍|应|按原序|全部|首尾)*"
                   r"(?:相连|连接|连线|连起来)|(?:connect|join) (?:across|between) (?:different )?(?:probes|sensors|channels)")
 _NO_CROSS=re.compile(r"(?:不|禁止|避免|不得|不要|不能|不可|拒绝|无需|do not|never|avoid)\s*$")
@@ -60,11 +64,11 @@ def _subject(text,names,*,label=False):
             continue
         for m in re.finditer(re.escape(name),title):
             left,right=title[:m.start()],title[m.end():]
-            if re.search(f"({_OFF})$",left):
+            if _OWNER_NEGATED.search(left):
                 continue
-            if (not left or re.search(r"(?:来自|提供的|给出的|给定的|记录的|测得的|属于|对应|取自|采用|仪器|[,、:。;])$",left)
+            if (not left or _OWNER_PREFIX.search(left)
                     or re.match(r"(?:探头|传感器|样品|样响应|响应电压)",right)):
-                if not right or re.match(rf"(?:{_PROBE}|{_RESPONSE}|{_WIDTH}|样|的|逐行|逐点|测量|给定|仪器|提供|对应|记录|[,、:。;])",right):
+                if not right or _OWNER_SUFFIX.match(right):
                     found.add(name)
     return next(iter(found)) if len(found)==1 else None
 
@@ -90,17 +94,17 @@ def _pairs(snapshot,q):
             continue
         entry=errors[i]
         width=lookup(snapshot,entry.get("header"))
-        if not width:
-            continue
         for field in ("header","source","definition"):
+            if field=="header" and not width:
+                continue
             stated=_stem(width["quantity"],True) if field=="header" else _subject(entry.get(field),names)
             if stated!=other:
                 continue
-            yield problem(snapshot,width,"SAMPLE_WIDTH",f"error_columns[{i}].{field}",
+            yield problem(snapshot,width or col,"SAMPLE_WIDTH",f"error_columns[{i}].{field}",
                           "误差归属指向另一条响应列",entry.get(field),col["header"],
                           "请逐组核对响应列、半宽原列、来源和定义，调换次序时整组移动。",
-                          parent_header=col["header"],error_header=width["header"],
-                          parent_column=col["column"],error_column=width["column"])
+                          parent_header=col["header"],error_header=width["header"] if width else None,
+                          parent_column=col["column"],error_column=width["column"] if width else None)
             break
 
 

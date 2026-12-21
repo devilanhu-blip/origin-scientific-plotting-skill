@@ -9,7 +9,7 @@ from .source import is_managed_csv
 
 VISUAL = frozenset(("preset","page","formats","style_order","style_overrides","style_ref"))
 BASIC = frozenset(("data_kind","x","y","x_unit","y_unit","y_quantity","labels",
-                   "kind","connect","connect_reason","expected_sha256"))
+                   "kind","connect","connect_reason","expected_sha256","requirements"))
 TTL = 600
 MIN_ROWS = 2400
 

@@ -2,7 +2,7 @@
 
 [简体中文](../README.zh-CN.md) · [English](../README.md) · [Agent](agent.md) · [模板与颜色](appearance.md)
 
-先看[用途、成品比例与重合记录](composition.md)。
+先看[用途、成品比例与重合记录](composition.md)。若需要保留两组半宽，或要论文和组会各一版，可先[用一张表练习核对和取件](requirements.md)。
 
 ## 一张表，两份草图，一次确认
 

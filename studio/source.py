@@ -304,6 +304,10 @@ def table_snapshot(path, raw, headers, records):
     facts=structure_facts(snapshot)
     if facts:
         source["structure_facts"]=facts
+    from .width_advice import facts as width_facts
+    widths=width_facts(snapshot)
+    if widths:
+        source["width_facts"]=widths
     return snapshot
 
 

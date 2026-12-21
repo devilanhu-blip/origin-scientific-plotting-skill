@@ -1,0 +1,47 @@
+{
+  "data_kind": "SIMULATED",
+  "preset": "mono",
+  "formats": [
+    "pdf"
+  ],
+  "x": "时间 [s]",
+  "y": [
+    "乙响应 [mV]",
+    "甲响应 [mV]"
+  ],
+  "labels": [
+    "乙样",
+    "甲样"
+  ],
+  "y_quantity": "响应电压",
+  "error_columns": [
+    {
+      "header": "乙半宽 [mV]",
+      "source": "模拟仪器乙逐行提供的偏移量",
+      "definition": "乙样响应电压的逐点对称绝对半宽"
+    },
+    {
+      "header": "甲半宽 [mV]",
+      "source": "模拟仪器甲逐行提供的偏移量",
+      "definition": "甲样响应电压的逐点对称绝对半宽"
+    }
+  ],
+  "kind": "scatter",
+  "connect": false,
+  "page": "85mm",
+  "requirements": {
+    "structure": "shared",
+    "series": 2,
+    "kind": "scatter",
+    "connect": false,
+    "errors": "dual",
+    "page": "85mm",
+    "formats": [
+      "pdf"
+    ],
+    "black": true,
+    "opju": true,
+    "next_edition": "talk",
+    "origin": "agent"
+  }
+}

@@ -2,6 +2,8 @@
 
 | Capability | Studio browser | Optional native worker | Original CLI |
 | --- | --- | --- | --- |
+| [Keep paired error-bar drafts and check requested output](requirements.md) | Draft, preview or save a plan | Requires complete evidence and confirmation | No |
+| [Deliver paper and presentation editions](requirements.md) | Separate previews and plans in a continuous session | Each requires independent confirmation and review | No |
 | [Review a proposal](agent.md) or classify provided, processed values | Yes | Explicit operator decision | No |
 | [Purpose, page comparison and coincident points](composition.md) | Four editable presets, side-by-side pages and original rows | Confirm adopted settings before rendering | No |
 | [Source-specific layout choices](this-table.md) | Combined axis and grouping suggestions, separate raw points and page previews | Only a selected, rechecked plan may run | No |

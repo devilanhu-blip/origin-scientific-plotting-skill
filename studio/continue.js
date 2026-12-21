@@ -14,6 +14,7 @@ function draftOptions(){
  for(const k of ['similar_roles_sha256','acknowledge_similar_roles'])delete q[k];
  function clean(obj){
   for(const [k,v] of Object.entries(obj)){
+   if(k==='requirements')continue;
    if(v==null||v===''||v===false){delete obj[k];continue}
    if(Array.isArray(v)){
     if(v.every(x=>x===''||x==null)){delete obj[k];continue}
@@ -34,7 +35,8 @@ function draftOptions(){
  return q
 }
 function draftField(k){
- return actionNames[k]||({'inverse':'反算方法','inverse.blank':'空白处理','inverse.reason':'反算依据','inverse.x_range':'测液区间',
+ if(k.startsWith('requirements.'))return '要求 · '+({errors:'误差棒',black:'颜色',formats:'文件',structure:'分组',kind:'图型',page:'图幅',connect:'连线',series:'组数'})[k.slice(13)];
+ return widthTaskName(k)||actionNames[k]||({'inverse':'反算方法','inverse.blank':'空白处理','inverse.reason':'反算依据','inverse.x_range':'测液区间',
   'inverse.dilution':'稀释倍数','inverse.independent':'响应独立性','inverse.homoscedastic':'同方差条件',
   'inverse.min_abs_slope':'最小绝对斜率','inverse.id_column':'样号列','inverse.unknown_value':'未知样角色',
   'inverse.qc_tolerance':'质控容差','job.species_basis':'物种依据','phases.column':'阶段列','phases.values':'阶段',
@@ -64,17 +66,24 @@ $('storeDraft').onclick=async()=>{
  }catch(e){set('draftReport',e.message);$('storeDraft').disabled=false}
  finally{memoWriting=false;lock(false);update(0)}
 };
+function draftFacts(v){
+ const mode=errorCaption[v.error_mode]||'核对误差';
+ const method=[v.series?v.series+' 组':'系列待选',kinds[v.kind]||'图型待选',mode];
+ const finish=[layoutName(v.page),v.formats?.length?formatName(fromFormats(v.formats)):'格式待选',label[v.preset]||'基准待核'];
+ return {content:method.join(' · '),delivery:finish.join(' · ')}
+}
 function draftCard(v){
  const a=part('article','','pastCard');
  if(v.status!=='draft'){
   a.append(part('h3','草稿已隔离'),part('p','内容或位置发生变化。请保留文件并核对。','blocked'));return a
  }
  const stamp=timeText(v.saved),pending=v.pending?v.pending+' 项待补':'待复核';
+ const facts=draftFacts(v);
  a.append(part('span','草稿 · '+pending,'pastTag'),part('h3',v.method),
-  part('p',v.format.toUpperCase()+'　·　'+layoutName(v.page)+'　·　'+(label[v.preset]||'')),
+  part('p',v.format.toUpperCase()+' · '+facts.content),part('p',facts.delivery),
   part('small',stamp+' · '+v.draft_id.slice(-6)));
  const b=part('button','查看草稿','showPast');b.onclick=()=>viewDraft(v.draft_id);
- b.setAttribute('aria-label','查看草稿 · '+v.method+' · '+stamp+' · '+v.draft_id.slice(-6));
+ b.setAttribute('aria-label','查看草稿 · '+v.method+' · '+facts.content+' · '+facts.delivery+' · '+stamp+' · '+v.draft_id.slice(-6));
  a.append(b);return a
 }
 async function viewDraft(draft_id){
@@ -92,6 +101,7 @@ async function viewDraft(draft_id){
   const name=[src.name,src.sheet,src.cell_range].filter(Boolean).join('　·　');
   const axes=[info.x,info.y].map(x=>x?[x].flat().join(' / '):'待选');
   $('oldDetails').replaceChildren(part('h3',name),part('p',axes.join(' → ')),
+    part('p',draftFacts(info).content+'　·　'+draftFacts(info).delivery),
     part('p',info.note||'没有附加备注','dim'),part('p',info.pending?'仍需补充　'+info.missing.map(draftField).join('、'):'选项已填，仍需重新核对。','returnNote'),
     part('small','草稿编号　'+info.draft_id),part('p',src.original_sha256?'请按原有整理目录加载受管值表。':'仅保存原表摘要，不含工作簿或表格副本。','dim'));
   set('drawerStatus','草稿从未授权绘制。请核对原表和选区。');
