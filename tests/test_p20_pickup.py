@@ -185,7 +185,9 @@ class Pickup(unittest.TestCase):
                         if f["purpose"]=="delivery":
                             actual,b=workspace_api.requested_file(self.app,f["url"])
                             self.assertEqual(b,(destination/f["path"]).read_bytes())
-                            self.assertEqual(actual,destination/f["path"])
+                            expected=destination.resolve(strict=True)/f["path"]
+                            self.assertEqual(actual,expected)
+                            self.assertTrue(actual.samefile(expected))
 
     def test_invalid_review_not_confused_with_a_missing_project(self):
         self.review.write_text("not a record",encoding="utf8")

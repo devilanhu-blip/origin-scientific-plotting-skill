@@ -17,7 +17,7 @@ from .source import CSV_LIMIT, SourceError, inspect_csv
 from .artifacts import generated_names
 from . import preferences
 from .result_index import document as result_index
-from .workspace import VERSION
+from .workspace import VERSION, safe_job
 from . import workspace_api, import_table, second_edition, pickup, receipt_notes
 from .page_layout import dependency_issue
 from .selection import ChoiceError, require, file_hash, ROOT, DEMO, STYLES, redirected, revalidate, persist
@@ -398,11 +398,13 @@ class App:
                     same_inputs = rebind.get("data_sha256") == json.loads(
                         (folder / "plan.json").read_text("utf8"))["digests"]["data_analysis"]
             additions = receipt_notes.additions(self.studio, current_plan) if not prior else []
+            # Pin immediate links to the same checked root as history, including Windows short names.
+            grant_root = safe_job(self.studio.runs, folder)
             index = seal_publication(folder, action, approved_id, written, docs, receipt["native_execution"], parent,
                                      additions=additions, edition_of=prior["resumed_from"] if prior else None)
             pub_digest = file_hash(folder / "published.json")
             record = pickup.Reference(folder.name, pub_digest, "missing:" if action=="native" else "not_applicable:")
-            self.files.update({entry["url"]:pickup.Grant("current", folder.parent, record,
+            self.files.update({entry["url"]:pickup.Grant("current", grant_root, record,
                                                         entry["path"], entry["sha256"])
                                for entry in docs if "url" in entry})
             self.actual_image = ((folder / "graph.png", receipt["sha256"]["graph.png"])
@@ -421,7 +423,7 @@ class App:
             if action=="native":
                 self.job["published_sha256"]=pub_digest
                 if not self.once:
-                    self.job["collection"]=pickup.grant(self,pickup.Grant("current",folder.parent,record))
+                    self.job["collection"]=pickup.grant(self,pickup.Grant("current",grant_root,record))
             if additions:
                 self.job["width_additions"]=additions
             if requirements:

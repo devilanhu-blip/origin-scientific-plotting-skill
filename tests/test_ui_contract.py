@@ -742,6 +742,60 @@ class UIContract(unittest.TestCase):
             self.assertEqual(call(url)[0], 400)
             self.worker.assert_not_called()
 
+    def test_immediate_and_history_links_share_one_checked_root(self):
+        # A spelling which does not need 8.3 names to be enabled on this volume.
+        anchor = self.path.parent / "SIMULATED_anchor"
+        anchor.mkdir()
+        self.runs = anchor / ".." / self.runs.name
+        self.studio = selection.Studio(self.path, runs=self.runs)
+        self.app = web.App(self.studio)
+        self.app.dispatch("submit", submission(self.offer()))
+        job = self.finish()
+        self.assertEqual(job["status"], "done")
+        folder = self.app.folder
+        canonical = self.runs.resolve(strict=True)
+        self.assertNotEqual(self.runs, canonical)
+        with self.local_http() as call:
+            for ref in job["files"]:
+                self.assertEqual(self.app.files[ref["url"]].root, canonical)
+                self.assertEqual(call(ref["url"]), (200, (folder / ref["path"]).read_bytes()))
+            detail = self.app.dispatch("inspect-run", dict(
+                run_id=folder.name, scope="current", published_sha256=sha(folder / "published.json")))
+            history_link = detail["files"][0]["url"]
+            self.assertEqual(call(history_link)[0], 200)
+            rows = folder / "rows.csv"
+            original = rows.read_bytes()
+            rows.write_bytes(original + b"!")
+            self.assertEqual(call(history_link)[0], 400)
+            rows.write_bytes(original)
+            for ref in job["files"]:
+                self.assertNotIn(ref["url"], self.app.files)
+                self.assertNotEqual(call(ref["url"])[0], 200)
+        self.worker.assert_not_called()
+
+    def test_immediate_collection_pins_the_verified_workspace(self):
+        anchor = self.path.parent / "SIMULATED_anchor"
+        anchor.mkdir()
+        self.runs = anchor / ".." / self.runs.name
+        self.studio = selection.Studio(self.path, runs=self.runs)
+        self.app = web.App(self.studio)
+        result = self.mock_submit("ok")
+        self.assertEqual(result["status"], "done", result["message"])
+        key = result["collection"]
+        self.assertEqual(self.app.access[key].root, self.runs.resolve(strict=True))
+        for ref in result["files"]:
+            self.assertEqual(self.app.files[ref["url"]].root, self.app.access[key].root)
+        self.app.dispatch("collect-run", {"collection": key})
+        other = self.runs.parent / "SIMULATED_other"
+        shutil.copytree(self.runs, other)
+        self.studio.runs = other
+        with self.assertRaises(selection.ChoiceError):
+            self.app.dispatch("collect-run", {"collection": key})
+        self.studio.runs = self.runs
+        self.assertNotIn(key, self.app.access)
+        for ref in result["files"]:
+            self.assertNotIn(ref["url"], self.app.files)
+
     def test_http_import_reimport_cancel_and_submit(self):
         self.studio = selection.Studio(runs=self.runs)
         self.app = web.App(self.studio)
