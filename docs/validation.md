@@ -1,5 +1,9 @@
 # Validation record
 
+## v0.18.1-alpha.1 · Check fitted optical limits, sample widths and cycle boundaries
+
+Simulated checks cover positive and negative optical slopes, nonzero residuals, exact and neighbouring limits, quality controls, cycle labels, paired widths, workbook offsets and earlier results. The native checks reopen each project, edit separate copies and restore the original. A changed optical input too close to a boundary for the live worksheet to resolve leaves estimates empty pending reimport. Label and method checks cover explicit conflicts only. This is a local Windows alpha with no claim of instrument or cross-machine validation.
+
 ## v0.18.0-alpha.1 · From transmittance to checked absorbance
 
 Local simulated checks cover percent and fraction inputs, direct absorbance controls, invalid readings, reference and method conflicts, exact sample keys, standards, dilution, quality control, independent endpoint baselines and tied observations. Native checks use reopened projects, input edits on separate copies and restoration. Reports retain the original text and worksheet locations. Individual observations from a controlled example do not establish instrument accuracy, a universal chemical model or cross-machine performance.

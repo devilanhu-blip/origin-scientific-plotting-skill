@@ -165,6 +165,12 @@ def inverse_details(data, native):
               f'<p>{source}。原样浓度 = 测液 X × 倍数。浓度、质控偏差和标准不确定度 u 均以 {xu} 表示。</p>',
               table("未知样",["样号","原行",response,"倍数","测液 X","测液 u","原样浓度","原样 u","测液范围"],unknown),
               '<p>“—”表示该项无报告值。按计算精度判断端点，显示值可能经过舍入。残差接近零时 u 不可估。</p>']
+    if "optical" in data:
+        sections.append("<p>按原始透光率及全部入模标准的拟合端点判定，等于端点时纳入。"
+                        "实测标准值与拟合端点可能不同。先判测液，再乘稀释倍数。</p>")
+        if native:
+            sections.append("<p>修改工程副本后，Prediction 的状态 4 表示读数接近判定边界。"
+                            "请重新导入原表复核。状态 3 表示质控未通过，各未知样均无报告值。</p>")
     if inv["qc"]:
         qc=[[r["id"] or "（无样号）",r["source_row"],fmt(r["y"]),fmt(r["x"]),
              fmt(r["x_measured"]),fmt(r["abs_error"]),"通过"] for r in inv["qc"]]

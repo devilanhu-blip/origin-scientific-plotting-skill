@@ -4,7 +4,7 @@ import json
 import re
 import unicodedata
 from . import arrhenius, continuous, inverse, optical, partitions, phases, replicates
-from .scientific_checks import check_selection
+from .scientific_checks import check_selection, _original_checks, _published_checks
 
 from .calibration import FIELDS, MIN_STANDARDS, calibrate, filter_standards, validate_calibration
 from .half_width import FIELDS as ERROR_FIELDS, bind_error, validate_error, bind_dual, dual_options
@@ -637,7 +637,8 @@ def _assemble(snapshot,request,runs,checks):
     if calibration:
         data.update(model="linear", source_rows=source_rows, calibration=calibration)
         if "inverse" in request:
-            data["inverse"]=inverse.calculate(request,observations,data)
+            data["inverse"]=inverse.calculate(request,observations,data,
+                optics=optics if "optical" in request and checks not in (_original_checks,_published_checks) else None)
             chart["inverse"]=True
         if "optical" in request:
             optical.attach(data,chart,optics)

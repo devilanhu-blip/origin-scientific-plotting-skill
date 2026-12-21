@@ -41,7 +41,8 @@ def conflicting_connection(value):
         compact=re.sub(r"(?<=[一-鿿])\s+(?=[一-鿿])","",clause.strip(" ."))
         if NO_BASIS.search(compact):
             return True
-        if DENY_LINE.search(compact) and not BOUNDARY.search(compact):
+        if DENY_LINE.search(compact) and not BOUNDARY.search(compact) and not re.search(
+                r"不同(?:探头|通道|电极|传感器)(?:之间|间)|跨(?:探头|通道|电极|传感器)",compact):
             return True
         if CROSS_LINK.search(compact) and not NO_CROSS.search(compact):
             return True
@@ -49,6 +50,11 @@ def conflicting_connection(value):
 
 
 def role_of(col):
+    from .binding_checks import cycle_column, sample_column
+    if cycle_column(col["quantity"]):
+        return "cycle"
+    if sample_column(col):
+        return "sample"
     name=key(col["quantity"])
     return next((k for k,v in ROLES.items() if name in v),None)
 

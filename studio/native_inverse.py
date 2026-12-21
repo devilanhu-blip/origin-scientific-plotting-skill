@@ -8,7 +8,7 @@ import sys
 from fractions import Fraction
 
 from .selection import require, file_hash, persist
-from . import native_optical
+from . import native_limits, native_optical
 
 TAB = "Prediction"
 NAME = "[StudioData]"+TAB
@@ -174,11 +174,18 @@ def validate(plan,folder,headers):
     n=len(ax)
     b=(n*sum(x*y for x,y in zip(ax,ay,strict=True))-sum(ax)*sum(ay))/(n*sum(x*x for x in ax)-sum(ax)**2)
     a=(sum(ay)-b*sum(ax))/n
+    if optical:
+        native_limits.references(data)
+        sides=native_limits.decisions(data)
     for sample in inv["unknowns"]:
-        xv=(exact(sample["y"])-a)/b
-        original_code=-1 if xv<exact(lo) else 1 if xv>exact(hi) else 0
-        require(original_code==CODES.get(sample["status"]),"Exact inverse interval mismatch")
-        code,x,original,u,uo=evaluate(model,inv,sample["y"],sample["dilution"],original_code)
+        if optical:
+            code,x,original,u,uo=native_limits.measured(
+                model,inv,sample["y"],sample["dilution"],sides[sample["source_row"]],True)
+        else:
+            xv=(exact(sample["y"])-a)/b
+            original_code=-1 if xv<exact(lo) else 1 if xv>exact(hi) else 0
+            require(original_code==CODES.get(sample["status"]),"Exact inverse interval mismatch")
+            code,x,original,u,uo=evaluate(model,inv,sample["y"],sample["dilution"],original_code)
         require(CODES.get(sample["status"])==code and sample["uncertainty_status"]==
                 (inv["uncertainty_status"] if code==0 else "out_of_range") and
                 all(match(sample[key],v,hi*mult) for key,v,mult in
@@ -186,7 +193,10 @@ def validate(plan,folder,headers):
                      ("u_measured",u,1),("u_original",uo,sample["dilution"]))),
                 "Range decision, concentration or uncertainty disagrees with independent calculation")
     for qc in inv["qc"]:
-        code,x,_,_,_=evaluate(model,inv,qc["y"],1.)
+        if optical:
+            code,x,_,_,_=native_limits.measured(model,inv,qc["y"],1.,sides[qc["source_row"]],True)
+        else:
+            code,x,_,_,_=evaluate(model,inv,qc["y"],1.)
         require(code==0 and qc["passed"] is True and lo<=qc["x"]<=hi and match(x,qc["x_measured"],hi)
                 and match(qc["abs_error"],abs(x-qc["x"]),hi) and qc["abs_error"]<=q["qc_tolerance"],
                 "Quality-control check failed")
@@ -203,7 +213,10 @@ def formulas(data=None):
     if optical:
         safe="min(XYData!F)<1 || col(AC)!=1 || isna(col(C)) || isna(col(R)) || "+safe
     extra=native_optical.formulas(data,"prediction") if optical else {}
-    return {**extra,
+    if optical:
+        limits=native_limits.formulas(value,tol,safe)
+        extra["AF"]=limits["AF"]
+    expressions={**extra,
         "R":"(FitLinearCurve1!col(B)[501]-FitLinearCurve1!col(B)[1])/"
             "(FitLinearCurve1!col(A)[501]-FitLinearCurve1!col(A)[1])+0*col(C)",
         "S":"FitLinearCurve1!col(B)[1]-col(R)*FitLinearCurve1!col(A)[1]",
@@ -221,10 +234,14 @@ def formulas(data=None):
             "sqrt(1+1/col(W)+(col(F)-col(T))^2/col(U)),NANUM)",
         "I":"if(col(E)==0 && col(Z)!=2 && col(V)>col(X),col(H)*col(D),NANUM)",
     }
+    if optical:
+        expressions.update(limits)
+    return expressions
 
 
 def metadata(data):
     a=data["inverse"]
+    optical="optical" in data
     return {
         "Inverse analysis":"Prediction / one independent response per sample / no extrapolation",
         "X interval":f"Measured X in [{a['x_min']}, {a['x_max']}] {a['x_unit']} before dilution",
@@ -233,8 +250,11 @@ def metadata(data):
                     "Common factor = "+str(a["dilution"])),
         "Blank":("Previously corrected" if a["blank"]=="already_corrected" else "No subtraction required")
                 +" / no new correction / source row = "+str(a["blank_row"]),
-        "Status":"E = 0 accepted, -1 below X, 1 above X, 2 invalid model or D, 3 QC failure",
-        "Resolution":"Z = original exact range code or 2 for QC. Originally excluded rows stay blank inside the edge tolerance.",
+        "Status":"E = 0 accepted, -1 below X, 1 above X, 2 invalid model or D, 3 QC failure"
+                 +(", 4 reimport to resolve edited limit" if optical else ""),
+        "Resolution":("Z = range verified from raw T or 2 for QC. AF = 1 while reviewed inputs match. "
+                      "Edit only D in XYData and AA in Prediction. Reimport for critical limits."
+                      if optical else "Z = original exact range code or 2 for QC. Originally excluded rows stay blank inside the edge tolerance."),
         "Predictions":"F = measured X, G = original X = F * D, H and I = conditional u. Empty cells have no result.",
         "Conditions":"Fixed X and D / independent equal-variance responses / first-order u, not a confidence interval",
         "User basis":"Method = "+a["reason"],
@@ -278,7 +298,9 @@ def configure(s,data):
     n=len(base["C"])
     keys,titles,labels=layout(data)
     if optical:
-        base.update(dict(zip(keys[26:],native_optical.vectors(data,base["J"]),strict=True)))
+        base.update(dict(zip(keys[26:29],native_optical.vectors(data,base["J"]),strict=True)))
+        s.prediction_refs=native_limits.references(data)
+        base.update(s.prediction_refs)
     w.cols=len(keys)
     for j,(name,unit) in enumerate(zip(titles,labels,strict=True)):
         values=base.get(keys[j],[None]*n)
@@ -305,6 +327,9 @@ def layout(data):
         titles[2]="Derived absorbance A"
         titles.extend(native_optical.labels(data))
         labels.extend(native_optical.units(data))
+        keys.extend(native_limits.KEYS)
+        titles.extend(native_limits.TITLES)
+        labels.extend([native_optical.units(data)[0],"1","1","1"]+[data["inverse"]["x_unit"]]*4)
     return keys,titles,labels
 
 
@@ -326,6 +351,7 @@ def inspect_sheet(s,*,source_only=False):
         originals=native_optical.vectors(data,fields["J"],
                   {override["source_row"]:override["raw_after"]} if override else {})
         fields["AA"]=originals[0]
+        fields.update(s.prediction_refs)
     for j,letter in enumerate(keys):
         expected=expressions.get(letter,"")
         require(w.obj[j].GetStrProp("formula")==expected, "Prediction formula changed in column "+letter)
@@ -336,7 +362,7 @@ def inspect_sheet(s,*,source_only=False):
             require(observed==fields[letter], "Inverse input or binding changed in column "+letter)
         columns[letter]=observed
     if "optical" in data and not source_only:
-        native_optical.validate_series(data,fields["J"],[columns[k] for k in keys[26:]],columns["C"],
+        native_optical.validate_series(data,fields["J"],[columns[k] for k in keys[26:29]],columns["C"],
                          {override["source_row"]:override["raw_after"]} if override else {})
     return dict(sheet=TAB,n=n,titles=titles,units=labels,columns=columns,
                 formulas=expressions,input_edit=s.prediction_edit)
@@ -352,7 +378,7 @@ def verify(obs,data,edit=None,reading_edit=None):
             and all(len(col)==view["n"] for col in cols.values()),"Prediction worksheet unavailable or altered")
     base=inputs(inv,reading_edit)
     if "optical" in data:
-        native_optical.validate_series(data,base["J"],[cols[k] for k in keys[26:]],cols["C"],
+        native_optical.validate_series(data,base["J"],[cols[k] for k in keys[26:29]],cols["C"],
                   {reading_edit["source_row"]:reading_edit["raw_after"]} if reading_edit else {})
         require(all(native_optical.close(v,e) for v,e in zip(cols["C"],base.pop("C"),strict=True)),
                 "Derived unknown or QC response changed")
@@ -363,16 +389,34 @@ def verify(obs,data,edit=None,reading_edit=None):
     scale=max(abs(v) for v in model["y_range"]+obs["plots"][0]["y"])
     require(match(obs["fit"]["intercept"],a,scale) and match(obs["fit"]["slope"],b),
             "Prediction and FitLinear disagree")
-    calc=[evaluate(model,inv,y,d,prior) for y,d,prior in zip(cols["C"],cols["D"],cols["Z"],strict=True)]
+    optical="optical" in data
+    if optical:
+        sides,rechecked=native_limits.check_inputs(data,cols,obs["optical"]["input_edit"],reading_edit)
+        calc=[native_limits.measured(model,inv,y,d,sides[int(row)],bool(same))
+              for y,d,row,same in zip(cols["C"],cols["D"],cols["J"],cols["AF"],strict=True)]
+        band=EPS*(abs(lo)+abs(hi))+inv["residual_floor"]/abs(b)
+    else:
+        calc=[evaluate(model,inv,y,d,prior) for y,d,prior in zip(cols["C"],cols["D"],cols["Z"],strict=True)]
     checks=[]
     for j,(code,x,*_) in enumerate(calc):
         qc=base["Z"][j]==2
         error=abs(x-base["K"][j]) if qc and code==0 else None
         ok=not qc or (code==0 and lo<=base["K"][j]<=hi and error<=inv["qc_tolerance"]+EPS*hi)
+        if optical and qc and code==0:
+            ok=lo<=base["K"][j]<=hi and (error<=inv["qc_tolerance"]+band if cols["AF"][j]
+                                        else error+band<inv["qc_tolerance"])
         checks.append(ok)
         require(match(cols["L"][j],error,hi) and cols["M"][j]==int(ok),
                 "Quality-control result disagrees with the recheck")
     passed=all(checks)
+    if optical and passed:
+        require(rechecked is not None,"A failed optical control still exposed results")
+        for j,sample in enumerate(rechecked["unknowns"]):
+            if calc[j][0]!=4:
+                require(CODES[sample["status"]]==calc[j][0],"Changed optical response is on the wrong side")
+                for k,name in zip("FGHI",("x_measured","x_original","u_measured","u_original"),strict=True):
+                    scale_x=hi*(sample["dilution"] if k in "GI" else 1)
+                    require(match(cols[k][j],sample[name],scale_x),"Source T and linked result disagree in "+k)
     plain=edit is None and reading_edit is None
     if plain:
         require(passed,"Quality control did not pass on reopening")
@@ -404,10 +448,35 @@ def changed_standard(data):
     require(False,"No distinct response for the edit test")
 
 
-def change_response(s,inv,*,qc=False):
+def limit_probe(data):
+    """If possible, move an included sample to a different, proven fitted endpoint."""
+    if "optical" not in data:
+        return None
+    inv=data["inverse"]
+    codes=native_limits.decisions(data)
+    samples=inv["unknowns"]+inv["qc"]
+    values=native_optical.by_line(data)
+    choices=[]
+    for k,target in enumerate(samples):
+        n=target["source_row"]
+        if codes[n] not in ("lower","upper"):continue
+        raw=values[n]["raw_value"]
+        for j,source in enumerate(inv["unknowns"]):
+            if source["status"]!="in_range":continue
+            delta=abs(values[source["source_row"]]["raw_value"]-raw)
+            if delta>0:choices.append((delta,j,k))
+    return min(choices)[1:] if choices else None
+
+
+def change_response(s,inv,*,qc=False,edge=None):
     """Exercise either one unknown response or one quality-control response on a separate copy."""
     lo,hi=inv["y_range"]
-    if qc:
+    if edge is not None:
+        j,k=edge
+        row=inv["unknowns"][j]
+        target=(inv["unknowns"]+inv["qc"])[k]
+        trial=target["y"]
+    elif qc:
         j=len(inv["unknowns"])
         row=inv["qc"][0]
         choices=(hi+(hi-lo),lo-(hi-lo))
@@ -420,17 +489,24 @@ def change_response(s,inv,*,qc=False):
     optical=getattr(s,"optical_data",None)
     if optical and qc:
         choices=(*choices, hi+max(0.05,abs(hi)*1e-5), 0.)
-    trial=next((x for x in choices if finite(x) and x!=row["y"] and
-                (not optical or native_optical.to_raw(optical,x) is not None)
-                and (x<lo or x>hi if qc else lo<=x<=hi)),None)
+    if edge is None:
+        trial=next((x for x in choices if finite(x) and x!=row["y"] and
+                    (not optical or native_optical.to_raw(optical,x) is not None)
+                    and (x<lo or x>hi if qc else lo<=x<=hi)),None)
     require(trial is not None,"No independent edit possible in this response interval")
     s.check("prediction-edit")
     w=s.op.find_sheet("w",NAME)
     w.activate()
     # The row index and finite numeric literal are generated by this probe.
     input_column="AA" if optical else "C"
-    value=native_optical.to_raw(optical,trial) if optical else trial
-    require(s.op.lt_exec(f"col({input_column})[{j+1}]={value:.17g};"),"Calibration response edit failed")
+    if edge is not None:
+        # Copy a reviewed value in the sheet without a text conversion to LabTalk.
+        value=native_optical.by_line(optical)[target["source_row"]]["raw_value"]
+        change=f"col(AD)[{k+1}]"
+    else:
+        value=native_optical.to_raw(optical,trial) if optical else trial
+        change=format(value,".17g")
+    require(s.op.lt_exec(f"col({input_column})[{j+1}]={change};"),"Calibration response edit failed")
     s.prediction_edit=dict(cell=f"{input_column}{j+1}",role="qc" if qc else "unknown",
                            source_row=row["source_row"],before=row["y"],after=trial)
     if optical:
@@ -438,6 +514,9 @@ def change_response(s,inv,*,qc=False):
         raw=native_optical.by_line(optical)[row["source_row"]]["raw_value"]
         require(native_optical.close(actual,value) and raw!=actual,"Raw prediction input did not change")
         s.prediction_edit.update(raw_before=raw,raw_after=actual,derived_cell=f"C{j+1}")
+        if edge is not None:
+            require(value==actual,"The exact endpoint changed during the edit probe")
+            s.prediction_edit["endpoint_row"]=target["source_row"]
     recalculate(s)
     return s.prediction_edit
 
@@ -465,10 +544,14 @@ def report_text(data):
     if "optical" in data:
         lines.extend(["响应为换算后的吸光度 A。原始透光率、原文、原格和依据见 optical.txt。",
                       "修改副本时，标准输入在 XYData 的 D 列，未知样与质控输入在 Prediction 的 AA 列。",
-                      "条件标准不确定度只在已确认的吸光度模型下计算，不另传播透光率仪器误差。"])
+                       "范围依据为原始透光率和整组标准的拟合端点，恰好等于端点时纳入。先核测液，再乘稀释倍数。",
+                       "Prediction 的 AF 列为 1 时输入与复核记录一致。修改后若接近判定边界，E=4 时不出估计，请重新导入。",
+                       "AD–AK 是复核辅助列，AG 以吸光度记录与参照响应的差。编辑副本请保留这些列和公式。",
+                       "条件标准不确定度只在已确认的吸光度模型下计算，不另传播透光率仪器误差。"])
     if any(v["status"]!="in_range" and any(fmt(v["y"])==fmt(y) for y in spec["y_range"])
            for v in spec["unknowns"]):
-        lines.append("有超限响应和端点按显示精度相同。判定用未舍入的拟合系数，不能据显示值改为范围内。")
+        lines.append("超限响应与端点的显示值相同，按原始透光率复核后仍超限。" if "optical" in data else
+                     "有超限响应和端点按显示精度相同。判定用未舍入的拟合系数，不能据显示值改为范围内。")
     if spec["blank_row"] is not None:
         lines.append(f"留存原行 {spec['blank_row']}，响应 {fmt(spec['blank_y'])} [{y}]，不参与拟合。")
     lines.extend(["","质控"])

@@ -647,6 +647,8 @@ def report_text(r):
                         "，".join(literal(p["sample"])+" / x="+f(p["x"]) for p in points))
     note=("表中分数按当前方向计算。x、A、A₀、ΔA 列保留复算值，透光率原文见换算报告。"
           if "optical" in r else "表中分数按当前方向计算。数值显示保留至多 12 位有效数字，原始 A 保留录入文本。")
+    if "optical" in r and not on:
+        note="表中分数按当前方向计算。x 和 A 保留复算值。未校正，A₀ 和 ΔA 列均为空。透光率原文见换算报告。"
     def numeric(value):
         return str(value) if "optical" in r and value is not None else f(value)
     rows.extend(["",note,

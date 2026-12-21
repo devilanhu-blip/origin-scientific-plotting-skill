@@ -10,7 +10,7 @@ from .agent_entry import prepare
 from .artifacts import generated_names
 from .calibration import ROLE_ACK, review_roles
 from .plan import PRESETS, digest, _assemble
-from .scientific_checks import _original_checks
+from .scientific_checks import _original_checks, _published_checks
 from .review import _seed
 from .selection import ChoiceError, Studio, require, rows_digest, snapshot_name
 from .source import Snapshot, SourceError, inspect_csv
@@ -113,16 +113,24 @@ def _verify_snapshot(folder,plan,request,missing):
             options.pop(key,None)
     result=prepare(source,options,runs=folder.parent)
     review_only=[]
-    if (not result["plan"] and result["diagnostics"]
-            and all(d.get("level") in ("conflict","needs_review") for d in result["diagnostics"])):
+    optical="optical" in data and "inverse" in data
+    changed=(optical and result["plan"] and
+             digest(data["inverse"])!=digest(result["plan"]["data_analysis"].get("inverse")))
+    if changed or (not result["plan"] and result["diagnostics"]
+            and all(d.get("level") in ("conflict","needs_review")
+                    or optical and d["code"] in ("INVERSE_QC","INVERSE_PRECISION")
+                    for d in result["diagnostics"])):
         # Old calculations stay private. This fallback must reproduce the complete historical
         # identity and row table; no request flag or newly compiled plan leaves this verifier.
-        review_only=result["diagnostics"]
+        review_only=result["diagnostics"] if not changed else [
+            dict(code="INVERSE_BOUNDARY_CHANGED",location="inverse.x_range",level="conflict",
+                 reason="按原始透光率重新核实后，旧反算结果或端点判定已变化。请用原表重新核对并另存。")]
         archived=(inspect_xlsx(source,options["sheet"],options["cell_range"])
                   if data.get("format")=="xlsx" else inspect_csv(source))
         require(archived.source["sha256"]==data["sha256"],"历史原件已变化")
         def original_proof():
-            _,body,issues=_assemble(archived,options,folder.parent,_original_checks)
+            proof=_published_checks if optical else _original_checks
+            _,body,issues=_assemble(archived,options,folder.parent,proof)
             return dict(plan=body,diagnostics=issues,source=archived.source)
         result=original_proof()
     if has_ack:

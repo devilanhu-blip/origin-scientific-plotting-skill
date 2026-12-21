@@ -506,6 +506,13 @@ def job_checks(snapshot,job,recipe):
 
 def check_selection(snapshot,request,recipe=None):
     """Return additional scientific contradictions; structural validation still belongs to prepare()."""
+    from .binding_checks import current_checks
+    current=list(current_checks(snapshot,request))
+    return current or _published_checks(snapshot,request,recipe)
+
+
+def _published_checks(snapshot,request,recipe=None):
+    """P18 rules for proving a sealed historical result, never for issuing permission."""
     from .scientific_scope import scope_checks
     if "phases" in request:
         from .phases import check

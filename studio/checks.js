@@ -150,7 +150,13 @@ function diagnosticTarget(d){
  if(input)return ['data','cv-'+input[1]+'-'+input[2]];
  if(/^job\.(reason|confirm_baseline|fraction|baseline)/.test(key))return ['analysis','jobReason'];
  if(/^job\./.test(key))return ['data','recipeArea'];
- if(/^error_columns\[1\]/.test(key))return ['analysis','widthColumn2'];
+ const width=/^error_columns\[(0|1)\](?:\.(source|definition|unit|header))?$/.exec(key);
+ if(width){
+  const id=({source:'widthSource',definition:'widthMeaning',unit:'widthUnit'})[width[2]]||'widthColumn';
+  return ['analysis',id+(width[1]==='1'?'2':'')]
+ }
+ const label=/^labels\[(\d+)\]$/.exec(key);
+ if(label)return ['data','tag'+label[1]];
  if(/^error/.test(key))return ['analysis','widthColumn'];
  if(/standard|^role/.test(key))return ['analysis','fitScope'];
  if(/connect|segments/.test(key))return ['analysis','reason'];
@@ -171,7 +177,8 @@ function scientificIssues(diagnostics){
   if(d.operation&&d.header&&d.reason&&(!d.observed||!d.expected||!d.consequence)){
    item.append(element('p',issueText(d.reason,360)))
   }
-  const facts=[['位置',place],['当前',issueText(d.observed)],['需要',issueText(d.expected)],
+  const sample=d.code==='SAMPLE_WIDTH'||d.code==='SAMPLE_LABEL';
+  const facts=[['位置',place],['当前',issueText(d.observed)],[sample?'对应响应':'需要',issueText(d.expected)],
     [d.basis_field==='fit_reason'?'拟合依据':'方法依据',issueText(d.basis,500)]];
   if(d.sample_ids?.length)facts.push(['涉及样号',d.sample_ids.slice(0,8).map(v=>issueText(v,64)).join('、')+
        (d.sample_ids.length>8?' 等 '+d.sample_ids.length+' 份':'')]);
@@ -180,23 +187,37 @@ function scientificIssues(diagnostics){
   }
   if(d.consequence)item.append(element('strong',issueText(d.consequence)));
   if(d.expected_segments?.length)item.append(element('p','原表阶段　'+segmentEvidence(d.expected_segments)));
-  if(d.blocked_edges?.length)item.append(element('p','不应相连　'+d.blocked_edges.slice(0,6).map(v=>v.join(' → ')).join('、')));
+  const edges=d.blocked_edges||d.edges;
+  if(edges?.length)item.append(element('p','不应相连　'+edges.slice(0,6).map(v=>v.join(' → ')).join('、')));
   if(d.recovery)item.append(element('p',issueText(d.recovery)));
   if(d.source_rows?.length>1)item.append(element('p','涉及原行 '+rowList(d.source_rows)));
   if(isWorkbook()&&d.cells?.length>1)item.append(element('p','涉及单元格 '+rowList(d.cells)));
+  if(d.code==='SAMPLE_WIDTH'||d.code==='SAMPLE_LABEL'){
+   const group=String(d.field).match(/\[(\d+)\]/);
+   const control=diagnosticTarget(d)[1];
+   const role=control.startsWith('tag')?'图例':control.startsWith('widthSource')?'半宽来源':
+     control.startsWith('widthMeaning')?'半宽定义':'半宽列';
+   if(group){
+    const fix=element('button','检查第 '+(1+Number(group[1]))+' 组'+role);
+    fix.type='button';fix.onclick=()=>focusIssue(d);item.append(fix)
+   }
+  }
   box.append(item)
  }
  if(list.length>selected.length)box.append(element('p','共 '+list.length+' 处待核对，先处理以上各项。'));
  const d=selected[0],row=d.source_rows?.[0];
  const commands=element('div','');commands.className='row checkActions';
- const [section,id]=diagnosticTarget(d);
- const edit=element('button',section==='data'?'检查选列':'检查分析设置');
- edit.onclick=()=>{
+ function focusIssue(problem){
+  const [section,id]=diagnosticTarget(problem);
   showPanel(section);const control=$(id);
   const target=control&&!control.disabled&&control.getClientRects().length?control:$('formNav');
   target.scrollIntoView({block:'center'});target.focus({preventScroll:true})
- };
- commands.append(edit);
+ }
+ if(d.code!=='SAMPLE_WIDTH'&&d.code!=='SAMPLE_LABEL'){
+  const [section]=diagnosticTarget(d);
+  const edit=element('button',section==='data'?'检查选列':'检查分析设置');
+  edit.onclick=()=>focusIssue(d);commands.append(edit)
+ }
  const proposed=list.find(item=>item.expected_segments?.length)?.expected_segments;
  if(proposed&&seriesCount===1&&!studyMode()&&!jobMode()&&[2,3].includes(proposed.length)){
   const src=st.source.columns.filter(c=>{
@@ -241,6 +262,7 @@ function scientificIssues(diagnostics){
  };
  $('empty').hidden=true;
  set('chartTitle','已暂停当前方案');
+ set('kindHint','核对前不生成图件或估计值');
  set('facts','不删除记录，不自动更改计算方法');
  set('detail',issueText(d.recovery||d.reason,140));
 }
@@ -268,6 +290,7 @@ function scienceFacts(p,c){
   const v=p.inverse;
   add('入模原列',p.x.header+' → '+p.y.header+(p.optical?'，以换算后的 A 为响应':'，使用所选响应原值，不自动换算'));
   add('测液范围',v.x_range.join(' 至 ')+' '+v.x_unit+'，先判区间再还原倍数');
+  if(p.optical)add('边界核对','按原始透光率与全部入模标准的拟合端点判定，等于端点时纳入。');
   add('稀释',v.dilution_column?'逐行取「'+v.dilution_column+'」':'统一 '+v.dilution+' 倍');
   add('空白',v.blank==='none'?'方法无需扣除':'已在上游扣除，本次不再扣');
   add('质控',v.qc_value?'绝对偏差 ≤ '+v.qc_tolerance+' '+v.x_unit:'未指定质控，不作合格判定');
@@ -302,6 +325,12 @@ function scienceFacts(p,c){
  if(p.optical){
   add('换算',opticalLabel(p.optical)+' · 同一参比 '+p.optical.reference);
   add('换算依据',p.optical.reason)
+ }
+ if(p.errors)for(const [i,e] of p.errors.entries()){
+  const label=p.legend[i].label,axis=p.ys[i],pen=p.style.series[i];
+  const fill=pen.fill==='solid'?'实心':'空心';
+  const shape=({circle:'圆',square:'方形',triangle:'三角',diamond:'菱形'})[pen.symbol]||pen.symbol;
+  add(label,axis.header+' ± '+e.header+'　·　'+pen.color+' '+fill+shape+'　·　'+e.source+'　·　'+e.definition)
  }
  if(p.connect)add('连接依据',p.connect_reason);
  return rows

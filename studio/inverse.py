@@ -5,7 +5,7 @@ import math
 import re
 import sys
 
-from .calibration import check_reason, role_key, unresolved_role
+from .calibration import check_reason, preserve_standards, role_key, unresolved_role
 from .scientific_checks import (CONDITIONS, ROLE_NAMES, STANDARD, address, affirmative, key,
                                 norm, physical_value)
 from .source import MISSING_VALUE, SourceError, issue, read_number, unit_key
@@ -86,7 +86,7 @@ def _basis(spec,fit_reason):
     if not re.search(r"测量|测定|读数|实验|响应|校准|单次|独立|同方差|等方差|模型|方法|方案|标准|"
                      r"\b(?:method|protocol|independen\w*|response\w*|measurement\w*|calibration|homoscedastic)\b",evidence):
         return "仅声明确认不足以反算，请给出测量和模型适用依据。"
-    text=norm(fit_reason)+"。"+evidence
+    text=preserve_standards(norm(fit_reason)+"。"+evidence)
     # Scope the exception to the excluded interval itself. A separate request
     # to report a confidence interval must still be refused.
     text=re.sub(r"(?:(?:不|未|没有|无需|不再|禁止)(?:要求)?(?:作为|作|做|用|给出?|提供|计算|估算|报告|列出|绘制)?|"
@@ -388,7 +388,22 @@ def _exact(value):
     return Fraction(str(value))
 
 
-def calculate(request,records,data):
+def optical_limits(data,*,raw_by_row=None):
+    """Read-only classification of unknowns and controls, even if a control fails."""
+    from .optical_range import OpticalRange, edited_inputs
+    block,records=edited_inputs(data,raw_by_row)
+    model=OpticalRange(block,records["standard"],data["inverse"]["x_range"])
+    return {r["source_row"]:model.side(r["source_row"]) for group in ("unknown","qc") for r in records[group]}
+
+
+def recheck_optical(data,*,raw_by_row=None):
+    """Recompute from verified row text, never reuse a previously reported result."""
+    from .optical_range import edited_inputs
+    block,records=edited_inputs(data,raw_by_row)
+    return calculate(dict(inverse=original(data["inverse"])),records,data,optics=block,edited=True)
+
+
+def calculate(request,records,data,*,optics=None,edited=False):
     """Use rational input decimals for closed-boundary decisions without rounding displayed coefficients."""
     spec=deepcopy(request["inverse"])
     fit=data["calibration"]
@@ -403,7 +418,7 @@ def calculate(request,records,data):
     sxx=sum((x-mean)**2 for x in xs)
     slope=sum((x-mean)*y for x,y in zip(xs,ys,strict=True))/sxx
     intercept=sum(ys)/n-slope*mean
-    if (fit["slope"],fit["intercept"])!=(_finite(slope),_finite(intercept)):
+    if not edited and (fit["slope"],fit["intercept"])!=(_finite(slope),_finite(intercept)):
         raise SourceError("INVERSE_RECHECK","fit","标准复算的斜率或截距不一致，请核对精度。")
     rss=sum((y-intercept-slope*x)**2 for x,y in zip(xs,ys,strict=True))
     variance=rss/(n-2)
@@ -416,15 +431,43 @@ def calculate(request,records,data):
     scale=max(abs(v) for v in (*ys,*fitted_ends,_exact(blank["y"]) if blank else 0))
     floor=64*sys.float_info.epsilon*_finite(scale)
     slope_floor=max(floor/_finite(max(xs)-min(xs)),2*sy/math.sqrt(_finite(sxx)))
-    if abs(slope)<_exact(spec["min_abs_slope"]) or abs(fit["slope"])<=slope_floor:
+    if abs(slope)<_exact(spec["min_abs_slope"]) or abs(_finite(slope))<=slope_floor:
         raise SourceError("INVERSE_SLOPE","inverse.min_abs_slope",
                           "绝对斜率低于方法下限，或未超过精度与残差筛查门槛。不能可靠反算。")
     if _finite(endpoints[0])>=_finite(endpoints[1]):
         raise SourceError("INVERSE_PRECISION","inverse.x_range","端点响应在当前量级无法区分。")
     status="estimated" if sy>floor else "not_estimable"
+    model=None
+    if optics is not None:
+        from .optical_range import OpticalRange
+        model=OpticalRange(optics,standards,spec["x_range"])
+        if model.slope*slope<=0:
+            raise SourceError("INVERSE_PRECISION","fit","透光率原文与拟合方向不一致，请核对标准点。")
     for row in records["qc"]:
         target=_exact(row["x"])
+        line=row["source_row"]
+        side=model.side(line) if model else None
         check=(_exact(row["y"])-intercept)/slope
+        limit=_exact(spec["qc_tolerance"])
+        if model:
+            if side in ("below_range","above_range") or not x_low<=target<=x_high:
+                outside=[]
+                if not x_low<=target<=x_high:
+                    outside.append("质控已知 X "+("低于下限" if target<x_low else "高于上限"))
+                if side in ("below_range","above_range"):
+                    outside.append("质控回算 X "+("低于下限" if side=="below_range" else "高于上限"))
+                low,high=spec["x_range"]
+                raise SourceError("INVERSE_QC",model.location[line],"，".join(outside)+
+                                  f"。允许范围为 [{low}, {high}] {data['x']['unit']}，停止全部反算。")
+            check=model.measured(line,side,check)
+            left=model.compare(line,target-limit)
+            right=model.compare(line,target+limit)
+            if left==0 or right==0:
+                check=target-limit if left==0 else target+limit
+            elif (left>=0 and right<=0)!=(abs(check-target)<=limit):
+                check=model.mean+(model.log[line][0]-model.y_mean)/model.slope
+            if (left>=0 and right<=0)!=(abs(check-target)<=limit):
+                raise SourceError("INVERSE_PRECISION",model.location[line],"质控处于精度边界，请复核原始读数。")
         error=abs(check-target)
         if not (x_low<=target<=x_high and x_low<=check<=x_high and error<=_exact(spec["qc_tolerance"])):
             unit=data["x"]["unit"]
@@ -440,17 +483,23 @@ def calculate(request,records,data):
                 shown=str(float(error))
                 amount=f"为 {shown}" if _exact(shown)>_exact(limit) else f"略大于 {limit}"
                 detail=f"质控绝对偏差{amount} {unit}，允许上限为 {limit} {unit}。"
-            raise SourceError("INVERSE_QC",f"row[{row['source_row']}].column[{data['y']['column']}]",
+            raise SourceError("INVERSE_QC",model.location[line] if model else f"row[{row['source_row']}].column[{data['y']['column']}]",
                               "质控已知 X 或回算结果越界，或绝对偏差超过同单位容差，停止全部反算。"+detail)
         row.update(x_measured=_finite(check),abs_error=_finite(error),passed=True)
     for row in records["unknown"]:
-        measured=(_exact(row["y"])-intercept)/slope
-        if measured<x_low or measured>x_high:
-            direction="below_range" if measured<x_low else "above_range"
+        line=row["source_row"]
+        side=model.side(line) if model else None
+        if not model:
+            measured=(_exact(row["y"])-intercept)/slope
+            side="below_range" if measured<x_low else "above_range" if measured>x_high else "in_range"
+        if side in ("below_range","above_range"):
+            direction=side
             row.update(status=direction,x_measured=None,x_original=None,u_measured=None,u_original=None,
                        uncertainty_status="out_of_range",
-                       diagnostic="测液 X "+("低于下限" if measured<x_low else "高于上限")+"，不提供外推值或不确定度。")
+                       diagnostic="测液 X "+("低于下限" if direction=="below_range" else "高于上限")+"，不提供外推值或不确定度。")
             continue
+        if model:
+            measured=model.measured(line,side,(_exact(row["y"])-intercept)/slope)
         factor=_exact(row["dilution"])
         row.update(status="in_range",x_measured=_finite(measured),x_original=_finite(factor*measured),
                    uncertainty_status=status,u_measured=None,u_original=None,diagnostic="")

@@ -1,5 +1,5 @@
 {
-  "candidate": "v0.18.0-alpha.1",
+  "candidate": "v0.18.1-alpha.1",
   "authorization": "MAINTAINER_REQUESTED_STAGED_RELEASE",
   "scope": "Origin Studio and the offline two-series workflow. Only listed project files and simulated examples. Third-party software, workstations, experiments and private outcomes excluded.",
   "groups": [
@@ -482,6 +482,19 @@
         "tests/test_optical_web.py",
         "tests/test_p18_job.py",
         "tests/test_p18_optical.py"
+      ]
+    },
+    {
+      "purpose": "v0.18.1-alpha.1 new files",
+      "rights_review": "Project-authored resources, simulated data or tests only.",
+      "files": [
+        "studio/binding_checks.py",
+        "studio/native_limits.py",
+        "studio/optical_range.py",
+        "tests/native_limits_contract.py",
+        "tests/test_p181_choices.py",
+        "tests/test_p181_range.py",
+        "tests/test_p181_web.py"
       ]
     }
   ]

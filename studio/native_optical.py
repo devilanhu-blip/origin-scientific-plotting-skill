@@ -117,11 +117,14 @@ def formulas(data, kind):
     a,b,c=(f"col({k})" for k in (raw,ratio,valid))
     limit=maximum(data)
     gate=f"min({c})" if kind=="standards" else c
-    return {
+    result={
         valid:f"if(isna({a}),0,if({a}>0 && {a}<={limit},1,0))",
         ratio:f"if({c}==1,{a}/{limit},NANUM)",
         response:f"if({gate}==1,-log({b}),NANUM)",
     }
+    if kind=="standards" and "inverse" in data:
+        result["I"]="if(col(F)==1 && abs(col(D)-col(G))==0 && abs(col(A)-col(H))==0,1,0)"
+    return result
 
 
 def vectors(data, lines, overrides=None):
@@ -133,17 +136,32 @@ def vectors(data, lines, overrides=None):
 
 def validate_series(data, rows, columns, absorbance, overrides=None):
     expected=vectors(data,rows,overrides)
-    require(len(columns)==3 and columns[0]==expected[0] and columns[2]==expected[2]
-            and all(a==b or math.isclose(a,b,rel_tol=3e-15,abs_tol=0)
-                    for a,b in zip(columns[1],expected[1],strict=True))
-            and all(close(y,reading(data,v)) for v,y in zip(columns[0],absorbance,strict=True)),
+    require(len(columns)==3 and columns[0]==expected[0] and columns[2]==expected[2],
             "The optical sheet no longer matches the selected raw transmittance")
+    # A calculated cell may be returned to 15 significant decimal places.
+    # The source column above must still round-trip exactly. No derived cell
+    # is used to decide membership of the original optical interval.
+    for row,ratio,ref,value,y in zip(rows,columns[1],expected[1],columns[0],absorbance,strict=True):
+        require(type(ratio) in (int,float) and 0<ratio<=1 and
+                (ratio==float(format(ref,".15g")) or math.isclose(ratio,ref,rel_tol=3e-15,abs_tol=0)),
+                f"Calculated optical fraction differs at source row {row}")
+        require(close(y,reading(data,value)),f"Absorbance differs at source row {row}")
+
+
+def standard_columns(d):
+    lines=[v["source_row"] for v in d["rows"]]
+    data,names,dimensions=vectors(d,lines),labels(d),units(d)
+    if "inverse" in d:
+        data.extend([data[0][:],[row["x"] for row in d["rows"]],[1]*len(lines)])
+        names.extend(["Reviewed input T","Reviewed concentration","Inputs unchanged"])
+        dimensions.extend([dimensions[0],d["x"]["unit"],"1"])
+    return data,names,dimensions
 
 
 def configure_standards(s, w, d):
-    lines=[v["source_row"] for v in d["rows"]]
-    w.cols=6
-    for j,(values,name,unit) in enumerate(zip(vectors(d,lines),labels(d),units(d),strict=True),3):
+    data,names,dimensions=standard_columns(d)
+    w.cols=3+len(data)
+    for j,(values,name,unit) in enumerate(zip(data,names,dimensions,strict=True),3):
         w.from_list(j,values,lname=name,units=unit,axis="N")
     w.activate()
     require(s.op.lt_exec("page.xlcolname=0;"), "Cannot lock the column notation")
@@ -160,16 +178,23 @@ def standards(s,w):
     lines=[r["source_row"] for r in d["rows"]]
     changed=s.optical_edit
     expr=formulas(d,"standards")
-    require(w.rows==len(lines) and w.cols==6 and w.to_list(0)==[r["x"] for r in d["rows"]]
-            and w.to_list(2)==lines and w.get_labels("U")[3:]==units(d)
-            and w.get_labels("L")[3:]==labels(d)
-            and all(w.obj[i].GetStrProp("formula")==expr.get(k,"") for i,k in enumerate("ABCDEF")),
+    data,names,dimensions=standard_columns(d)
+    require(w.rows==len(lines) and w.cols==3+len(data) and w.to_list(0)==[r["x"] for r in d["rows"]]
+            and w.to_list(2)==lines and w.get_labels("U")[3:]==dimensions
+            and w.get_labels("L")[3:]==names
+            and all(w.obj[i].GetStrProp("formula")==expr.get(chr(65+i),"") for i in range(w.cols)),
             "Source, standard identity, headings, units or formula changed")
     values=[w.to_list(i) for i in (3,4,5)]
     response=w.to_list(1)
     overrides={lines[0]:changed["after"]} if changed else {}
     validate_series(d,lines,values,response,overrides)
-    return dict(source_rows=lines,raw=values[0],fraction=values[1],valid=values[2],absorbance=response,
+    extra={}
+    if "inverse" in d:
+        reference=[w.to_list(j) for j in (6,7,8)]
+        if changed:data[5][0]=0
+        require(reference==data[3:],"Original optical inputs or change indicators differ")
+        extra=dict(reviewed_raw=reference[0],reviewed_x=reference[1],unchanged=reference[2])
+    return dict(**extra,source_rows=lines,raw=values[0],fraction=values[1],valid=values[2],absorbance=response,
                 formulas=expr,columns=list(SLOTS["standards"]),input_edit=changed)
 
 

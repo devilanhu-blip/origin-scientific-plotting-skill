@@ -267,10 +267,20 @@ class Studio:
         )
 
     def preview(self, session, choice):
-        """Read-only comparison. Leave an independent final selection untouched."""
+        """Read-only comparison; withdraw a previous offer on scientific conflict."""
         require(session == self.session_id and self.source, "当前表格已更换，请刷新")
         request = request_for(self.source, choice)
-        plan = compile_checked(self.path, request, runs=self.runs)
+        try:
+            plan = compile_checked(self.path, request, runs=self.runs)
+        except ChoiceError as exc:
+            if any(d.get("level")=="conflict" or d.get("code","").startswith(
+                    ("INVERSE_","OPTICAL_","SAMPLE_","PARTITION_","CYCLE_","TRACE_","ERROR_",
+                     "NUMBER","SOURCE_","MISSING_VALUE","RANGE_CHANGED","PREPARED_CHANGED"))
+                   for d in exc.diagnostics or []):
+                self.cancel()
+                self._look=None
+                self.proposal=None
+            raise
         self._look = VerifiedScatter.capture(session,self.path,self.browser_import,request,plan,time.monotonic())
         return self._display(plan)
 
@@ -303,6 +313,7 @@ class Studio:
                 current=hashlib.sha256(stream.read(CSV_LIMIT+1)).hexdigest()
             if current!=cache.sha256 or str(self.path.resolve(strict=True))!=cache.resolved:
                 self._look=None
+                self.cancel()
                 raise ChoiceError("原表已变化，请重新选择本次来源")
             problems=list(validate_options(request))
             if problems:
@@ -312,6 +323,7 @@ class Studio:
             raise ChoiceError(str(exc),diagnostics=[exc.diagnostic]) from exc
         except OSError as exc:
             self._look=None
+            self.cancel()
             raise ChoiceError("无法重读原件或样式，请重新核对") from exc
         response=self._display(plan,reuse_rows=True)
         return response if preview else self._authorize(request,plan,response,compact=True)

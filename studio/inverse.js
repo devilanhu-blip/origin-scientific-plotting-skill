@@ -211,7 +211,8 @@ function showInverse(p){
  set('inverseRange','测液 X　'+v.x_range.join(' – ')+' '+xu+'　·　拟合响应　'+v.y_range.map(fmt).join(' – ')+yu);
  set('inversePolicy','仅标准点入图。浓度与 u 均为 '+xu+'。原样浓度 = 测液 X × 稀释倍数。'+
    (held?'超限不外推。':'')+(uncertain?'残差接近零，无法可靠估计 u。':'u 仅计响应波动，非置信区间。')+
-   (nearPrintedEdge(v)?'有超限读数与端点在显示精度下相同。请按原表及未舍入拟合判断，不能用显示值重算。':'')+'点原行可查输入。');
+   (p.optical?'按原始透光率和拟合端点判定，含两端。':'')+
+   (nearPrintedEdge(v)?'有超限读数与端点在显示精度下相同，不能用显示值重算。':'')+'点原行可查输入。');
  const grid=$('inverseGrid');grid.replaceChildren();inverseTable(grid,p,false);
  const checks=$('inverseControls');checks.replaceChildren();
  checks.append(element('p',blankNames[v.blank]+'。本次没有再扣除。'+
@@ -248,7 +249,8 @@ function savedInverse(receipt,confirmed){
   inverseTable(root,confirmed,true,true)
  }else root.append(element('p','无质控记录，未进行质控判定。'));
  root.append(element('p',blankNames[v.blank]+'。'+(v.blank_row===null?'':'保留空白原行 '+v.blank_row+'。')+
-       '取未舍入的拟合结果判定范围。原样浓度按给定的倍数折算。'),
+       (confirmed.optical?'已按原始透光率核对拟合端点，包含两端。':'取未舍入的拟合结果判定范围。')+
+        '原样浓度按给定的倍数折算。'),
     element('p',v.limitations.join(' ')),
     element('p','完整明细在 plan.json 的 data_analysis.inverse。rows.csv 仅含标准点。'));
  box.hidden=false

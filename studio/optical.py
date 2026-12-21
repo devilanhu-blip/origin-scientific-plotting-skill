@@ -102,10 +102,16 @@ def _same_reference(a,b):
     return bool(first and first==second)
 
 
-def _conditions(snapshot,q):
+EXTRA_WAVELENGTH={"采样波长","采集波长","读数波长","samplingwavelength","acquisitionwavelength","readingwavelength"}
+
+
+def _conditions(snapshot,q,*,extra_wavelength=False):
     from .continuous import unclear_reference
     spec=q["optical"]
     intended=spec["reference"]
+    if extra_wavelength and not any(key(c["quantity"]) in EXTRA_WAVELENGTH
+                                    for c in snapshot.source["columns"]):
+        return
     text="。".join(norm(t) for t in (spec["reason"],q.get("fit_reason"),(q.get("job") or {}).get("reason"),
                                      (q.get("inverse") or {}).get("reason")))
     for m in affirmative(REF,text):
@@ -117,7 +123,11 @@ def _conditions(snapshot,q):
         name=key(col["quantity"])
         bound=(q.get("job") or {}).get("reading",{})
         header=col["header"]
-        if name in REFERENCE or header==bound.get("reference"):
+        if extra_wavelength:
+            if name not in EXTRA_WAVELENGTH:
+                continue
+            kind="wavelength"
+        elif name in REFERENCE or header==bound.get("reference"):
             kind="reference"
         elif name in WAVELENGTH or header==bound.get("wavelength"):
             kind="wavelength"

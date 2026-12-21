@@ -1,5 +1,9 @@
 # Changes
 
+## v0.18.1-alpha.1 · Check fitted optical limits, sample widths and cycle boundaries
+
+[Review fitted optical limits and sample assignments](docs/scientific-checks.md). Studio checks raw transmittance against the fitted interval, identifies conflicting error-bar labels and blocks connections across recorded cycles. Earlier results that fail rechecking remain available for inspection.
+
 ## v0.18.0-alpha.1 · From transmittance to checked absorbance
 
 [Read original transmittance and derived absorbance side by side](docs/optical.md). Try the simulated calibration or the paired worksheet example. Review the reference, scale and method before fitting standards, estimating unknowns or applying each group's own endpoint baseline. Reopen an editable Origin project to check linked readings.

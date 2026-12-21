@@ -494,7 +494,8 @@ def checked_session(folder, plan):
             if "replicates" in data:
                 native_replicates.inspect_sheet(self,sheet)
             else:
-                require(sheet.cols == len(self.expected) + (4 if "optical" in data else 1) and sheet.rows == len(data["rows"]),
+                extra=1+len(native_optical.standard_columns(data)[0]) if "optical" in data else 1
+                require(sheet.cols == len(self.expected) + extra and sheet.rows == len(data["rows"]),
                         "已登记工作表的范围发生变化")
                 if "arrhenius" in data:
                     native_kinetics.inspect_sheet(sheet,data,self.kinetic_edits)
@@ -912,7 +913,7 @@ def read_plot(op, layer, p, i, col, source=XY, *, graph_name=GRAPH):
     )
 
 
-def compare(o, plan, edit=None, h_edit=None, *, temperature_swap=False, reading_edit=None):
+def compare(o, plan, edit=None, h_edit=None, *, temperature_swap=False, reading_edit=None, center_only=False):
     data = plan["data_analysis"]
     repeated = "replicates" in data
     if repeated:
@@ -937,7 +938,7 @@ def compare(o, plan, edit=None, h_edit=None, *, temperature_swap=False, reading_
         native_errors.compare(o["errors"], data, styles, edit, h_edit)
         native_errors.check_extent(o["y_limits"], native_errors.verify_rows(data, edit, h_edit))
     titles = [axis_text(data[k]) for k in ("x", "y")]
-    if edit is not None:
+    if edit is not None and not center_only:
         titles[0] = "Studio edit check"
     require(
         o["units"] == (native_replicates.layout(data)[1][:-1] if repeated else
@@ -1021,6 +1022,37 @@ def check_width_edit(s, plan, probes, pristine, reopened):
                 edited_sha256=file_hash(changed))
 
 
+def check_center_edit(s, plan, probes, pristine, reopened):
+    """Keep both half-width inputs intact while shifting only B1 on a fresh copy."""
+    s.check("probe-single-center")
+    old=reopened["plots"][0]["y"][0]
+    value=0.125 if old==0 else 0.
+    width=reopened["errors"][0]["h"][0]
+    sheet=s.op.find_sheet("w",XY)
+    sheet.activate()
+    require(s.op.lt_exec(f"col(B)[1]={value};"),"Cannot edit the first response alone")
+    s.y_override=value
+    s.check("verify-single-center")
+    graph=s.op.find_graph(GRAPH)
+    graph.activate()
+    native_errors.ensure_extent(graph[0],native_errors.verify_rows(plan["data_analysis"],value,width))
+    del sheet,graph
+    changed=s.save(probes/"center-only.opju")
+    s.reopen(changed)
+    observed=observe(s)
+    compare(observed,plan,edit=value,h_edit=width,center_only=True)
+    require(observed["plots"][1:]==reopened["plots"][1:] and observed["errors"][1:]==reopened["errors"][1:]
+            and observed["errors"][0]["h"]==reopened["errors"][0]["h"]
+            and observed["errors"][0]["endpoints"][1:]==reopened["errors"][0]["endpoints"][1:],
+            "A response edit changed a width, another row or another sample")
+    persist(probes/"center-only.json",observed)
+    s.restore_values=True
+    s.reopen(pristine)
+    require(observe(s)==reopened,"Original changed after the single response edit")
+    return dict(first_response=[old,value],edited_column="B",row=1,other_pair_unchanged=True,
+                edited_sha256=file_hash(changed))
+
+
 def check_temperature_edit(s, plan, probes, pristine, reopened):
     """Swap two distinct temperatures on a copy, keeping input rates and the fitted interval."""
     t = reopened["kinetics"]["temperature"]
@@ -1050,11 +1082,11 @@ def check_temperature_edit(s, plan, probes, pristine, reopened):
                 unchanged_rates=True,edited_sha256=file_hash(target),physical=replay["physical"])
 
 
-def check_prediction_edit(s,plan,probes,pristine,reopened,*,qc=False):
+def check_prediction_edit(s,plan,probes,pristine,reopened,*,qc=False,edge=None):
     """Edit a response without touching the standards, then restore from the immutable copy."""
     inv=plan["data_analysis"]["inverse"]
-    test=native_inverse.change_response(s,inv,qc=qc)
-    name="qc" if qc else "unknown"
+    test=native_inverse.change_response(s,inv,qc=qc,edge=edge)
+    name="limit" if edge is not None else "qc" if qc else "unknown"
     changed=s.save(probes/(name+".opju"))
     s.reopen(changed)
     state=observe(s)
@@ -1069,8 +1101,13 @@ def check_prediction_edit(s,plan,probes,pristine,reopened,*,qc=False):
                 "A failing quality control left reportable unknown values")
     else:
         i=after["J"].index(test["source_row"])
-        require(after["F"][i] is not None and after["F"][i]!=before["F"][i]
-                and all(before[k][j]==after[k][j] for k in before for j in range(len(before[k])) if i!=j),
+        if edge is not None:
+            require(after["AF"][i]==0 and after["E"][i]==4 and all(after[k][i] is None for k in "FGHI"),
+                    "An edited limiting transmittance requires a fresh source check")
+        else:
+            require(after["F"][i] is not None and after["F"][i]!=before["F"][i],
+                    "Editing this reading did not update the concentration")
+        require(all(before[k][j]==after[k][j] for k in before for j in range(len(before[k])) if i!=j),
                 "Changing a sample failed to update its own result in isolation")
     s.restore_values=True
     s.reopen(pristine)
@@ -1130,10 +1167,14 @@ def exercise(s, out, plan):
         require(observe(s) == reopened, "Plot changed after restoring error parent visibility")
     if s.dual_errors:
         checks["width_only_edit"] = check_width_edit(s,plan,probes,copy,reopened)
+        checks["center_only_edit"] = check_center_edit(s,plan,probes,copy,reopened)
     if s.arrhenius:
         checks["temperature_edit"]=check_temperature_edit(s,plan,probes,copy,reopened)
     if "inverse" in plan["data_analysis"]:
         checks["inverse_unknown"]=check_prediction_edit(s,plan,probes,copy,reopened)
+        edge=native_inverse.limit_probe(plan["data_analysis"])
+        if edge is not None:
+            checks["inverse_limit"]=check_prediction_edit(s,plan,probes,copy,reopened,edge=edge)
         if plan["data_analysis"]["inverse"]["qc"]:
             checks["inverse_qc"]=check_prediction_edit(s,plan,probes,copy,reopened,qc=True)
     s.check("probe")

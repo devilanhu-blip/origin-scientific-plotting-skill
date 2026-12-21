@@ -1,8 +1,8 @@
 # Origin scientific plotting skill
 
-[简体中文](README.zh-CN.md) · **v0.18.0-alpha.1** · [Download](https://github.com/devilanhu-blip/origin-scientific-plotting-skill/releases/tag/v0.18.0-alpha.1) · [MIT](LICENSE) · [Validation](docs/validation.md)
+[简体中文](README.zh-CN.md) · **v0.18.1-alpha.1** · [Download](https://github.com/devilanhu-blip/origin-scientific-plotting-skill/releases/tag/v0.18.1-alpha.1) · [MIT](LICENSE) · [Validation](docs/validation.md)
 
-[Read original transmittance and derived absorbance side by side](docs/optical.md). Try the simulated calibration or the paired worksheet example. Review the reference, scale and method before fitting standards, estimating unknowns or applying each group's own endpoint baseline. Reopen an editable Origin project to check linked readings.
+[Review fitted optical limits and sample assignments](docs/scientific-checks.md). Studio checks raw transmittance against the fitted interval, identifies conflicting error-bar labels and blocks connections across recorded cycles. Earlier results that fail rechecking remain available for inspection.
 
 Open a local CSV or select an XLSX area, check the axes and compare three styles in a browser. With the optional Windows connector, Studio creates an editable Origin project, exports PNG and PDF, then reopens a copy to test a cell edit and an axis-title edit. All examples are simulated.
 

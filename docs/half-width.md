@@ -38,6 +38,12 @@ Supply `error_unit` if the header does not establish the unit. The quantities mu
 
 This profile accepts one Y and a separate column of absolute half-widths supplied by the user. It does not estimate uncertainty, convert relative errors, infer SD, SEM or confidence levels, assign weights or run a simultaneous fit. If the data provide another definition, preserve it and resolve the scientific method before drawing bars.
 
+## 两个样品共用 X
+
+打开[双组半宽示例](../examples/SIMULATED_dual_width.csv)核对每组 Y、绝对半宽 h、来源、定义及图例。h 为零的行保留在图中。若两组同坐标，按原行和端点区分。对于有明确样品归属的表，单独调换两个半宽会把误差标给另一个样品，须先核对。整组换序时来源、定义和手工画笔随样品。
+
+原生核验将半宽和中心值放在独立副本中分别试改。只改首个半宽时，中心和另一组不变。只改首个响应时，对应两端点一起移动，两个半宽列和另一组保持不变。
+
 ## Native verification
 
 - `rows.csv` preserves source-row numbers and the original X, Y and h tokens. `plan.json` records the definition, units, endpoints, segment ranges and expected pairings. `XYData` contains X, Y, Y Error and source row. `Provenance` records the supplied error source and definition.

@@ -79,7 +79,6 @@ DRIVER=re.compile(
 STAGE=re.compile(r"阶段|温程|行程|过程|进程|往返|扫向|方向|段别|分段|程别|stage|phase|direction",re.I)
 GROUP=re.compile(r"^(?:样品|试样|样本|样品组|分组|样品名|样品名称|组别|组|样品代号|通道名|sample|sample.?group|group|specimen)$",re.I)
 ROLE=re.compile(r"角色|样品类型|样品类别|样品属性|标样类别|标准[/、]质控|^类型$|^类别$|role|sample.?type",re.I)
-CYCLE=re.compile(r"^(?:第几圈|圈号?|循环(?:数|号|编号)?|cycle(?:[ _-]?(?:no|id|number))?)$",re.I)
 META=re.compile(
     r"^(?:(?:原始|原|源)?记录(?:起始)?行|原行|源行|原始行|原始数据行|"
     r"(?:source|original)[ _-]*(?:record[ _-]*)?(?:row|line)(?:[ _-]*(?:no\.?|number))?)"
@@ -97,13 +96,14 @@ ERROR=re.compile(
 def column_kind(col):
     """Use original quantity names, never infer an axis from a unit alone."""
     name=quantity_title(col["quantity"])
-    if CYCLE.search(name):
+    from .binding_checks import cycle_column, sample_column
+    if cycle_column(name):
         return "cycle"
     if META.search(name):
         return "metadata"
     if ERROR.search(name):
         return "error"
-    if GROUP.search(name):
+    if GROUP.search(name) or sample_column(col):
         return "sample"
     if ROLE.search(name):
         return "role"

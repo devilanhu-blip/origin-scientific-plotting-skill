@@ -1,8 +1,8 @@
 # Origin 科研绘图 Skill
 
-[English](README.md) · **v0.18.0-alpha.1** · [下载](https://github.com/devilanhu-blip/origin-scientific-plotting-skill/releases/tag/v0.18.0-alpha.1) · [MIT 许可证](LICENSE) · [验收范围](docs/validation.md)
+[English](README.md) · **v0.18.1-alpha.1** · [下载](https://github.com/devilanhu-blip/origin-scientific-plotting-skill/releases/tag/v0.18.1-alpha.1) · [MIT 许可证](LICENSE) · [验收范围](docs/validation.md)
 
-[从透光率到吸光度](docs/optical.md)。点首页的 **透光率换算** 或 **透光率双表**，逐行核对原值、比例和 A。支持标准曲线、未知样反算和双表逐组端点校正。保留原表位置、生成时报告与可重算的 Origin 公式。
+[核对拟合端点、半宽归属与圈次](docs/scientific-checks.md)。用原始透光率判定反算范围，区分拟合端点与实测标准值。两组误差棒错配或连线跨圈时，页面指出涉及的列与原行。受影响的旧记录可查阅，重新作图须重新核对。
 
 选入 UTF-8 CSV 或 XLSX，核对坐标和单位，在浏览器比较三种风格。装有受支持版本 Origin 的 Windows 用户，可以让 Studio 创建原生工作簿和图页、导出图件，并在副本上验证保存后仍能编辑。所有公开样例均为模拟数据。
 

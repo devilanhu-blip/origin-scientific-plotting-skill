@@ -85,11 +85,20 @@ def requests_unsupported_method(phrase, *, inverse=False):
     return False
 
 
+def preserve_standards(text):
+    """Only normalize the prohibition itself; keep any subsequent instruction."""
+    return re.sub(r"(?:禁止|不得|不应|不允许|不要|不能|严禁|不)(?:按|以|依据|根据)?"
+                  r"(?:吸光度|响应值?|a)?(?:取值)?(?:范围|区间|大小|阈值)?(?:来)?"
+                  r"(?:删除|剔除|排除|去掉|舍弃)(?:任何|部分)?标准(?:点|行|样)?",
+                  "保留标准点",text)
+
+
 def check_reason(value, *, inverse=False):
     if not isinstance(value, str) or len(value) > 500:
         return "请提供不超过 500 字的线性模型依据。"
     text = " ".join(unicodedata.normalize("NFKC", value).casefold().replace("’", "'").split())
     if inverse:
+        text=preserve_standards(text)
         text=re.sub(r"(?:未|没有)(?:采用|使用|进行)?(?=加权|外推|固定截距|反算)","不",text)
         text=re.sub(r"(?:超出|超过|超|不在)(?:报告|校准|标准|指定)?(?:范围|区间|限)(?:外|时|部分|的样品|者)?(?:不|不作|不做|禁止|不得)(?:进行)?反算",
                     "限区间内反算",text)

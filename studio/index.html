@@ -1681,7 +1681,10 @@ function choose(){
  return addOpticalChoice(c)
 }
 function unavailable(msg,bad=false){
+ set('kindHint',bad?'当前设置未通过核对':'待补齐选项');
  $('traceBar').hidden=true;
+ $('widthCheck').hidden=true;$('widthTable').replaceChildren();
+ $('inverseGrid').replaceChildren();$('inverseControls').replaceChildren();$('inverseStats').replaceChildren();
  clearScienceSummary();
  $('inverseResult').hidden=$('toInverse').hidden=true;
  $('levelCursor').hidden=true;

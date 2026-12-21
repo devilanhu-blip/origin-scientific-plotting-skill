@@ -439,6 +439,7 @@ function beginRefresh(c){
  boundSlots=protectLook(c);
  const key=pictureKey(c);
  if(sourceKey!==key){
+  if(sourceKey)withdrawPreviousPicture();
   displayCache=null;sketch=null;sourceKey=key;cachedStats=null;clearHistory();
   resetReadyTiming();$('speed').hidden=true;
   if(anchor)resetCompare()
@@ -456,6 +457,15 @@ function beginRefresh(c){
  }
 }
 let pictureQueue=Promise.resolve();
+function withdrawPreviousPicture(){
+ // An incomplete field may never reach offer(). Withdraw even if the last
+ // request was already in flight when the user changed a scientific input.
+ const session=st.session;
+ const withdrawal=pictureQueue.then(async()=>{
+  if(st?.session===session)await api('cancel',{})
+ });
+ pictureQueue=withdrawal.catch(()=>{problem('未能撤销上一份核对，请重新读表后再确认。')})
+}
 function queuePicture(c,seq){
  // Only the newest visual request may enter the single-source compiler.
  // An in-flight job completes against its own selection. Stale requests are skipped.
@@ -505,7 +515,13 @@ function recordPicture(p){
  let evidence=p.arrhenius?columnName(p.temperature)+' → K　／　'+columnName(p.rate)+' → s⁻¹ · 原行 '+rowList(p.arrhenius.included_rows):
   p.traces?p.traces.map(t=>t.label+' · '+evidenceFor(t)).join('　／　'):columnName(p.x)+' → '+(p.ys||[p.y]).map(columnName).join('、');
  if(p.job)evidence=p.job.reading_source.sheet+' '+p.job.reading_source.cell_range+' ↔ '+p.job.recipe_sheet+' '+p.job.recipe_range+'　·　'+p.x.quantity;
- if(p.errors)evidence=p.errors.map((e,i)=>p.legend[i].label+'　'+columnName(p.ys[i])+' ± '+columnName(e)).join('　／　');
+ if(p.errors)evidence=p.errors.map((e,i)=>{
+  const y=p.ys[i],first=p.cell_refs?.[0];
+  const pair=first&&y.header_cell&&e.header_cell?
+   '表头 '+y.header_cell+' ± '+e.header_cell+'，首个观测 '+first[y.column-1]+' ± '+first[e.column-1]:
+   columnName(y)+' ± '+columnName(e);
+  return p.legend[i].label+'　'+pair
+ }).join('　／　');
  if(p.segments?.length)evidence=p.segments.map(s=>s.label+' '+s.start+'–'+s.end).join(' · ')+' · '+(p.connect?(p.rows.length-p.segments.length)+' 对段内连线':'未连线');
  if(p.standards||p.calibration)evidence='标准原行 '+rowList((p.standards||p.calibration).standard_rows);
  if(p.replicates)evidence=columnName(p.x)+' → '+p.replicates.axes.map(columnName).join('、')+'　·　按水平核对原始记录';
